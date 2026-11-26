@@ -1,6 +1,6 @@
 # S15: agents and history
 
-**Status:** Planned.
+**Status:** In progress: item 7 (agent tool-call queries read with `scan --agent-telemetry`; `check` refuses deleting them from both spans and log events). Open: items 1–6, and item 7's `propose` cap.
 
 **Done when:** `--as-of` shows each lab state with no leakage, and MCP and CLI answers match.
 

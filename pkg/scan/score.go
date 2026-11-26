@@ -22,6 +22,11 @@ const (
 	// sent straight to its Mimir and Loki APIs are logged without text. A
 	// gap, not a log, so it is left out of LogCoverage.
 	SourceCloudDirectQueries = "grafana cloud direct queries"
+	// SourceAgentTelemetry is agents' own tool-call telemetry (S15 item
+	// 7): extra evidence of agent reads, not a log of every query, so it
+	// is left out of LogCoverage. Its gap lists tool calls whose
+	// arguments a cap cut short.
+	SourceAgentTelemetry = "agent telemetry"
 )
 
 // viewCoverage is the coverage of whichever view source the scan read:

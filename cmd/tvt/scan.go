@@ -27,6 +27,7 @@ import (
 	"github.com/opsmastery/tvt/internal/httpx"
 	"github.com/opsmastery/tvt/internal/telemetry"
 	"github.com/opsmastery/tvt/pkg/collect"
+	"github.com/opsmastery/tvt/pkg/collect/agenttel"
 	"github.com/opsmastery/tvt/pkg/collect/grafana"
 	"github.com/opsmastery/tvt/pkg/collect/kube"
 	"github.com/opsmastery/tvt/pkg/collect/loki"
@@ -81,6 +82,9 @@ type scanOptions struct {
 	MimirQueryLogs stringList
 	LokiQueryLogs  stringList
 	GrafanaLogs    stringList
+	// AgentTelemetry are OTLP JSON files (the Collector's file exporter)
+	// holding agents' tool-call spans and log events (S15 item 7).
+	AgentTelemetry stringList
 	// ProbeWait is how long to wait for the probe marker to appear in a
 	// query log before recording the log as unproven.
 	ProbeWait time.Duration
@@ -118,6 +122,7 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&o.PromQueryLogs, "prom-query-log", "Prometheus query log file or glob (repeatable; .gz is read)")
 	fs.Var(&o.MimirQueryLogs, "mimir-query-log", "Mimir log file or glob with query-frontend query stats lines (repeatable; .gz is read)")
 	fs.Var(&o.LokiQueryLogs, "loki-query-log", "Loki log file or glob with metrics.go query lines (repeatable; .gz is read)")
+	fs.Var(&o.AgentTelemetry, "agent-telemetry", "OTLP JSON file or glob of AI agent traces or logs (the Collector's file exporter): the queries their tool calls ran count as agent reads (repeatable; .gz is read)")
 	fs.DurationVar(&o.ProbeWait, "probe-wait", 30*time.Second, "how long to wait for tvt's probe query to appear in each query log")
 	fs.Var(&o.GrafanaLogs, "grafana-log", "Grafana log file or glob with router logging on (repeatable; .gz is read)")
 	fs.IntVar(&o.LabelTop, "label-top", 50, "collect per-label cardinality for this many of the largest metrics")
@@ -564,6 +569,15 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 				in.RuleEvaluations = append(in.RuleEvaluations, evals...)
 			}
 		}
+	}
+
+	if len(o.AgentTelemetry) > 0 {
+		src, queries, err := readAgentTelemetry(ctx, o.AgentTelemetry, since, out)
+		if err != nil {
+			return err
+		}
+		in.Sources = append(in.Sources, src)
+		in.Queries = append(in.Queries, queries...)
 	}
 
 	// Label-only selectors in rules, panels and logged queries
@@ -1358,6 +1372,30 @@ func (ql *queryLog) read(ctx context.Context, since time.Time, nonce string, wai
 	}
 	fmt.Fprintf(out, "%-12s %s, coverage %s (%s)\n", ql.label, plural(len(queries), "query", "queries"), percent(src.Coverage), proof)
 	return src, queries, nil
+}
+
+// readAgentTelemetry reads the queries agents' tool calls ran (S15 item
+// 7). They are agent reads like an MCP client's in a query log, and often
+// the only record of one: a query sent through a proxy, or one Grafana
+// Cloud logs without its text. Tool calls whose arguments a cap cut short
+// are a gap: what they read may be more than the text that was kept.
+func readAgentTelemetry(ctx context.Context, paths []string, since time.Time, out io.Writer) (graph.SourceCoverage, []collect.LoggedQuery, error) {
+	res, err := (&agenttel.Log{Paths: paths}).Read(ctx, since)
+	if err != nil {
+		return graph.SourceCoverage{}, nil, err
+	}
+	src := graph.SourceCoverage{Source: scan.SourceAgentTelemetry, Configured: true, Coverage: 1, WindowStart: since}
+	if res.Capped > 0 {
+		src.Gap = fmt.Sprintf("%s had arguments cut short by a cap, so they may have read more than the kept text names (cap a query argument with a marker, or keep the names tvt extracts)",
+			plural(res.Capped, "agent tool call", "agent tool calls"))
+	}
+	agents := "no agent ran a telemetry query"
+	if len(res.Agents) > 0 {
+		agents = "from " + strings.Join(res.Agents, ", ")
+	}
+	fmt.Fprintf(out, "%-12s %s, %s (%s)\n", "agent tel", plural(res.ToolCalls, "tool call", "tool calls"),
+		plural(len(res.Queries), "query", "queries"), agents)
+	return src, res.Queries, nil
 }
 
 // waitForProbe re-reads the log until the marker for nonce shows up or

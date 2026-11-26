@@ -385,6 +385,10 @@ type LoggedQuery struct {
 	Samples int64
 	Bytes   int64
 	Instant bool
+	// Agent names the AI agent that ran the query, when the source itself
+	// says so: a tool call in agent telemetry (S15 item 7). The scan then
+	// reads the query as an agent's, whatever its client.
+	Agent string
 }
 
 // RuleEvaluationSource reads the evaluations a datasource's own ruler
