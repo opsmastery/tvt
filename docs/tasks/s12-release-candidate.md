@@ -1,6 +1,6 @@
 # S12: release candidate
 
-**Status:** Done (Nov 21) for rc1, except two clean-machine checks that need Jason. `v0.1.0-rc2` followed on Nov 23. `v0.1.0-rc3` comes next from main, because the org rename changed the module path and the signing identity; the two checks run on rc3, and v0.1.0 is tagged on the same commit. Items 1 to 6 are done:
+**Status:** Done (Nov 21) for rc1. `v0.1.0-rc2` followed on Nov 23 and `v0.1.0-rc3` on Nov 27. The two clean-machine checks ran on rc3 on Dec 3 and passed (below). Next: v0.1.0, tagged on the same commit as rc3. Items 1 to 6 are done:
 
 - **Item 1 (#170).** Reproducible builds: `-trimpath`, and the commit's time in `mod_timestamp`, `version.Date` and archive mtimes. CI's `reproducible` job builds every target twice from two checkout paths and diffs the hashes. Dependabot runs weekly for Go modules and actions. The release checklist is `docs/release.md`. Cosign signing, govulncheck and gitleaks were already in place.
 - **Item 2 (#170).** `SECURITY.md` and `docs/install.md`.
@@ -20,7 +20,7 @@ The two Dependabot PRs that waited at rc1 landed before rc2: #181 raised the Go 
 - **macOS** (the Mac mini's existing user, arm64, and the MacBook, amd64): checksums passed, `tvt version` matched, and `tvt report` wrote the same 201 KB page.
 - **Reproducible:** `goreleaser build --clean --single-target` on a clean worktree of the tag gave the release's darwin/amd64 binary byte for byte (`ad9cf810...`).
 
-Still open, for Jason:
+Still open after rc1, for Jason (both done on rc3, below):
 - A **fresh macOS user**: creating an account is a system change.
 - **Opening the HTML report in a browser** on both machines: the pages were written and are in `~/rc1-verify` on the Mac mini (`report-mac.html`, `report-linux.html`), but nobody has looked at them yet.
 
@@ -35,7 +35,17 @@ Still open, for Jason:
 - R8: every flag in each command's `-h` is on its page. `version` had no page; `docs/version.md` adds it.
 - R4 of the checklist, `lab-pr.sh patch` on the Mac mini with a main build (03b5f3a): the scan and report ran clean, every evidence gap was already acknowledged (32), and nothing new. The patch step wrote nothing at first, and still said it had: tvt-lab's `tvt.yaml` kept the old org in its four `repo:` lines, so the script's `--checkout github.com/opsmastery/tvt-lab` matched no pipeline and all 1,252 recommendations were skipped as "no --checkout", with exit 0. Fixed on both sides: tvt-lab #55 renames the repos, and `tvt propose` now refuses a `--checkout` no pipeline names, listing the repos `tvt.yaml` does name (with a hint when only the case differs). Rerun with the old name mapped: 1,164 drops written, all four configs valid in their own validators (Prometheus v3.5.0, Alloy v1.10.0, Fluent Bit 5.2.0, Collector contrib 0.165.0), and `tvt check --skip-confirmation` passes the patch. Without the flag, check refuses all 1,161 drops, each as `unconfirmed_drop`, as it should with no owner confirms recorded.
 
-**Still open:** tag rc3; R2 (archives, checksums and Sigstore bundle), R6 (rebuild one binary, same SHA-256), R7 (`go install ...@latest` without `GOPRIVATE`); R3, a fresh macOS user, and R4, a fresh Ubuntu VM (Jason); then v0.1.0 on the same commit, with the machines and results recorded here.
+**rc3 after the tag (Nov 28):** R2: cosign printed `Verified OK` for `checksums.txt` and every archive matched it; `tvt version` printed `tvt 0.1.0-rc3 (commit cd3a243, built 2026-11-28T02:07:11Z)`. R6: linux/amd64 rebuilt from the tag gave the release's binary byte for byte (`2db5b373...`). R7: `go install github.com/opsmastery/tvt/cmd/tvt@latest` with no `GOPRIVATE` resolves v0.1.0-rc3.
+
+**rc3 clean-machine checks (Dec 3), R3 and R4, by docs/install.md.** Downloaded from the release page with `curl`, with no `gh` login:
+
+- **R3, macOS, a separate non-admin user** (`testuser` on the Mac mini, macOS 15.4.1, arm64; created Nov 22, never used for tvt, no Homebrew tools, no `gh` login): cosign v3.1.6 printed `Verified OK` for `checksums.txt` with `--bundle checksums.txt.sigstore.json` and the `opsmastery/tvt` identity; `shasum -a 256 --ignore-missing -c` passed; `tvt version` printed `tvt 0.1.0-rc3 (commit cd3a243, built 2026-11-28T02:07:11Z)`; `tvt report` on the lab's Nov 27 scan wrote `report-mac.html` (198,706 bytes: 50 recommendations of 4,872 candidates, 317.45 USD a month in metrics, 32 evidence gaps).
+- **R4, fresh Linux** (a new `ubuntu:24.04` container, Ubuntu 24.04.5, under Podman on the Mac mini, arm64, as for rc1): the same cosign, `sha256sum --ignore-missing -c`, `tvt version` and report checks passed. `report-linux.html` is byte-identical to the macOS page. Not run in a Parallels VM on the MacBook.
+- **Reproducible, darwin/arm64:** a `go build` with the `.goreleaser.yaml` flags (go1.27.4, `-trimpath`, the same ldflags) on a clean worktree of `v0.1.0-rc3`, on the MacBook (arm64), gave the release's `tvt` byte for byte (`514c31a9...`).
+- **The report in a browser:** at 1280x900 every section renders (recommendations, evidence per service, dormant, intervals, level tiers, rules, pipelines, SLO coverage, query load, evidence sources), the evidence folds open, there are no console errors and no horizontal scroll, and the only external link is to GitHub. Also opened in Safari on the Mac mini.
+- **Found:** `docs/install.md` downloads with `gh release download`, which a fresh user without a `gh` login can't run; the release page with `curl` works, and the guide should show it. Its examples still say `0.1.0-rc1`.
+
+**Still open:** tag v0.1.0 on rc3's commit (`cd3a243`), then repeat R2 and R7 on it.
 
 **Done when:** `v0.1.0-rc1` is tagged, and the install guide works on a clean machine.
 
