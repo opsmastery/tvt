@@ -70,6 +70,9 @@ type scope struct {
 	// reduced: this selector's labels don't all reach the result (see
 	// Ref.ResultLabels).
 	reduced bool
+	// countOnly: the node is the direct operand of count or group (see
+	// Ref.CountOnly). Only parentheses keep it.
+	countOnly bool
 }
 
 func (s scope) with(f func(*scope)) scope {
@@ -103,6 +106,11 @@ func (w *promWalker) labelNames(s *scope, names []string, what string) []string 
 }
 
 func (w *promWalker) walk(node parser.Node, s scope) {
+	switch node.(type) {
+	case *parser.ParenExpr, *parser.StepInvariantExpr, *parser.VectorSelector:
+	default:
+		s.countOnly = false
+	}
 	switch n := node.(type) {
 	case nil:
 	case *parser.ParenExpr:
@@ -133,6 +141,7 @@ func (w *promWalker) walk(node parser.Node, s scope) {
 			} else {
 				s.grouping = append(s.grouping, labels...)
 			}
+			s.countOnly = n.Op == parser.COUNT || n.Op == parser.GROUP
 			if n.Op == parser.COUNT_VALUES {
 				if v, ok := stringArg(n.Param); ok {
 					s.created = append(s.created, w.labelNames(s, []string{v}, "created")...)
@@ -335,6 +344,7 @@ func (w *promWalker) selectorRef(vs *parser.VectorSelector, s scope) Ref {
 	r.Created = sortedSet(s.created)
 	r.AllLabels = allLabels
 	r.ResultLabels = !s.reduced
+	r.CountOnly = s.countOnly
 	r.Reasons = sortedSet(reasons)
 	r.Assumed = len(r.Reasons) > 0
 	return r

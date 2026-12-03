@@ -67,25 +67,49 @@ func TestAssumedAdhocReadKeepsDormant(t *testing.T) {
 	})
 
 	t.Run("resolved by the backend", func(t *testing.T) {
-		in := base()
-		in.Queries = []collect.LoggedQuery{q(`topk(8, count by (__name__) ({job="shop"}))`)}
-		in.SelectorMetrics = map[string][]string{`{job="shop"}`: {"shop_cart_operations_total", "shop_queue_backlog"}}
-		out, err := Build(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, r := range out.References {
-			if r.SignalID == errs {
-				t.Errorf("%s: referenced by %s, but {job=\"shop\"} doesn't select it", errs, r.ConsumerID)
+		sm := map[string][]string{`{job="shop"}`: {"shop_cart_operations_total", "shop_queue_backlog"}}
+		for _, c := range []struct{ expr, backlog string }{
+			// Counting the series of every metric with a label is an
+			// inventory, a sweep: it reads no value, so the queue-depth
+			// signal stays dormant.
+			{`topk(8, count by (__name__) ({job="shop"}))`, "dormant"},
+			{`count({job="shop"})`, "dormant"},
+			{`group by (__name__) ({job="shop"})`, "dormant"},
+			// A query that uses the values reads them: exact, resolved by
+			// the backend, so a candidate.
+			{`sum(rate({job="shop"}[5m]))`, "candidate"},
+			// Counting named metrics reads them (as before).
+			{`count({job="shop", __name__=~"shop_.+"})`, "candidate"},
+		} {
+			in := base()
+			in.Queries = []collect.LoggedQuery{q(c.expr)}
+			in.SelectorMetrics = sm
+			out, err := Build(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range out.References {
+				if r.SignalID == errs {
+					t.Errorf("%s: %s references %s, but {job=\"shop\"} doesn't select it", c.expr, r.ConsumerID, errs)
+				}
+			}
+			got := classes(t, in)
+			if got[errs] != [2]string{"dormant", "error signal"} {
+				t.Errorf("%s: %s: class %v, want dormant", c.expr, errs, got[errs])
+			}
+			if got[backlog][0] != c.backlog {
+				t.Errorf("%s: %s: class %v, want %s", c.expr, backlog, got[backlog], c.backlog)
 			}
 		}
-		got := classes(t, in)
-		if got[errs] != [2]string{"dormant", "error signal"} {
-			t.Errorf("%s: class %v, want dormant", errs, got[errs])
-		}
-		// An exact read, resolved by the backend: read ad hoc, a candidate.
-		if got[backlog] != [2]string{"candidate", ""} {
-			t.Errorf("%s: class %v, want candidate", backlog, got[backlog])
+	})
+
+	t.Run("counted and named by the same query", func(t *testing.T) {
+		// Naming the metric anywhere in the query makes it a read.
+		in := base()
+		in.Queries = []collect.LoggedQuery{q(`count({job="shop"}) + shop_queue_backlog`)}
+		in.SelectorMetrics = map[string][]string{`{job="shop"}`: {"shop_cart_operations_total", "shop_queue_backlog"}}
+		if got := classes(t, in)[backlog]; got != [2]string{"candidate", ""} {
+			t.Errorf("%s: class %v, want candidate", backlog, got)
 		}
 	})
 
