@@ -501,40 +501,6 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 			plural(len(in.Runbooks), "link", "links"), failed)
 	}
 
-	// Label-only selectors in rules and panels ({asserts_metric_request=
-	// "total"}): ask the backend which metrics carry those labels, so they
-	// don't protect every metric. A failure keeps the conservative reading.
-	var exprs []string
-	for _, r := range in.Rules {
-		if len(r.Queries) > 0 { // Grafana-managed: one query per datasource
-			for _, q := range r.Queries {
-				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
-					exprs = append(exprs, q.Expr)
-				}
-			}
-		} else if r.Language == "promql" {
-			exprs = append(exprs, r.Expr)
-		}
-	}
-	for _, d := range in.Dashboards {
-		for _, p := range d.Panels {
-			for _, q := range p.Queries {
-				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
-					exprs = append(exprs, q.Expr)
-				}
-			}
-		}
-	}
-	if sels := scan.LabelOnlySelectors(exprs); len(sels) > 0 {
-		sm, err := pc.SelectorMetrics(ctx, sels)
-		if err != nil {
-			fmt.Fprintf(out, "%-12s %s not resolved (%v): they read every metric\n", "selectors", plural(len(sels), "label-only selector", "label-only selectors"), err)
-		} else {
-			in.SelectorMetrics = sm
-			fmt.Fprintf(out, "%-12s %d of %s resolved to the metrics carrying their labels\n", "selectors", len(sm), plural(len(sels), "label-only selector", "label-only selectors"))
-		}
-	}
-
 	// Usage evidence. Each source is recorded, configured or not, so the
 	// report can say what the scan couldn't see.
 	grafanaLog := graph.SourceCoverage{Source: sourceGrafanaLog}
@@ -597,6 +563,20 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 			} else {
 				in.RuleEvaluations = append(in.RuleEvaluations, evals...)
 			}
+		}
+	}
+
+	// Label-only selectors in rules, panels and logged queries
+	// ({asserts_metric_request="total"}, {job="shop"}): ask the backend
+	// which metrics carry those labels, so they don't read every metric.
+	// A failure keeps the conservative reading.
+	if sels := labelOnlySelectors(in); len(sels) > 0 {
+		sm, err := pc.SelectorMetrics(ctx, sels)
+		if err != nil {
+			fmt.Fprintf(out, "%-12s %s not resolved (%v): they read every metric\n", "selectors", plural(len(sels), "label-only selector", "label-only selectors"), err)
+		} else {
+			in.SelectorMetrics = sm
+			fmt.Fprintf(out, "%-12s %d of %s resolved to the metrics carrying their labels\n", "selectors", len(sm), plural(len(sels), "label-only selector", "label-only selectors"))
 		}
 	}
 
@@ -1644,4 +1624,52 @@ func readRewrites(ps []config.Pipeline) (map[string][]propose.Rewrite, []string)
 		}
 	}
 	return out, errs
+}
+
+// labelOnlySelectors lists the label-only selectors the scan asks the
+// backend to resolve: those in rules and dashboard panels first, then
+// those in logged PromQL queries (an ad hoc count({job="shop"}) would
+// otherwise read every metric), up to scan.MaxSelectorLookups.
+func labelOnlySelectors(in scan.Inputs) []string {
+	var exprs []string
+	for _, r := range in.Rules {
+		if len(r.Queries) > 0 { // Grafana-managed: one query per datasource
+			for _, q := range r.Queries {
+				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
+					exprs = append(exprs, q.Expr)
+				}
+			}
+		} else if r.Language == "promql" {
+			exprs = append(exprs, r.Expr)
+		}
+	}
+	for _, d := range in.Dashboards {
+		for _, p := range d.Panels {
+			for _, q := range p.Queries {
+				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
+					exprs = append(exprs, q.Expr)
+				}
+			}
+		}
+	}
+	sels := scan.LabelOnlySelectors(exprs)
+	seen := map[string]bool{}
+	for _, k := range sels {
+		seen[k] = true
+	}
+	var logged []string
+	for _, q := range in.Queries {
+		if q.Language == "promql" {
+			logged = append(logged, q.Expr)
+		}
+	}
+	for _, k := range scan.LabelOnlySelectors(logged) {
+		if len(sels) >= scan.MaxSelectorLookups {
+			break
+		}
+		if !seen[k] {
+			sels = append(sels, k)
+		}
+	}
+	return sels
 }
