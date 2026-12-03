@@ -27,6 +27,9 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  # The install script is covered by checksums.txt, so by its signature.
+  extra_files:
+    - glob: ./scripts/install.sh
 
 # Keyless signing of the checksum file with cosign (Sigstore), as one
 # Sigstore bundle: cosign v3 (cosign-installer v4) signs only in the bundle
@@ -48,6 +51,9 @@ signs:
 release:
   # A tag with a pre-release suffix (v0.0.1-rc.1) publishes a pre-release.
   prerelease: auto
+  # curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | sh
+  extra_files:
+    - glob: ./scripts/install.sh
 
 changelog:
   sort: asc

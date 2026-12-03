@@ -14,6 +14,7 @@ on:
       - .github/workflows/release.yml
       - .github/workflows/release-dry-run.yml
       - .goreleaser.yaml
+      - scripts/install.sh
   workflow_dispatch:
 
 permissions:
@@ -45,3 +46,10 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             dist/checksums.txt
           (cd dist && sha256sum --ignore-missing -c checksums.txt)
+      - name: Install from the snapshot with scripts/install.sh, signature required
+        run: |
+          grep -E ' install\.sh$' dist/checksums.txt
+          TVT_VERSION="$(jq -r .version dist/metadata.json)" \
+            TVT_BASE_URL="file://$PWD/dist" TVT_VERIFY=strict \
+            TVT_INSTALL_DIR="$RUNNER_TEMP/bin" sh scripts/install.sh
+          "$RUNNER_TEMP/bin/tvt" version

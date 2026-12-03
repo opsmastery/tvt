@@ -2,6 +2,35 @@
 
 tvt is one static binary for Linux, macOS and Windows (amd64 and arm64). Download a release, verify it, then run it.
 
+## Quick install (Linux and macOS)
+
+```sh
+curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | sh
+```
+
+The script (`scripts/install.sh`, shipped with every release and covered by its signed `checksums.txt`) does steps 1 to 3 below: it downloads the archive for your machine, checks the cosign signature if `cosign` is installed, always checks the SHA-256, and installs `tvt` to `/usr/local/bin` if you can write there, else `~/.local/bin`. It never runs `sudo`. Settings go after the pipe:
+
+```sh
+curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | TVT_VERIFY=strict sh
+```
+
+| Variable | Default | |
+| --- | --- | --- |
+| `TVT_VERSION` | the latest release | a release such as `0.1.0` (pre-releases only this way) |
+| `TVT_INSTALL_DIR` | `/usr/local/bin` if writable, else `~/.local/bin` | where `tvt` goes |
+| `TVT_VERIFY` | `auto`: the signature is checked when `cosign` is installed | `strict`: no `cosign`, no install |
+| `TVT_BASE_URL` | the GitHub release | a mirror, or `file://` for a local build |
+
+To read the script before it runs, download it first:
+
+```sh
+curl -fsSLO https://github.com/opsmastery/tvt/releases/latest/download/install.sh
+less install.sh
+sh install.sh
+```
+
+Or do it by hand, as below.
+
 ## 1. Download
 
 Pick the archive for your machine from the [releases page](https://github.com/opsmastery/tvt/releases), or fetch it with `curl` (no GitHub login needed):
