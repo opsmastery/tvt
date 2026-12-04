@@ -91,6 +91,36 @@ jobs:
           go-version-file: go.mod
           go-package: ./...
 
+  install-script:
+    # scripts/install.sh, as users run it: lint, then install the newest
+    # release (pre-releases included) on Linux and macOS, and the latest
+    # stable release once there is one. The release dry run covers it
+    # against a signed snapshot.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: runner.os == 'Linux'
+        run: shellcheck -s sh scripts/install.sh
+      - name: Newest release
+        run: |
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[0].tag_name')"
+          TVT_VERSION="$tag" TVT_INSTALL_DIR="$RUNNER_TEMP/newest" sh scripts/install.sh
+          "$RUNNER_TEMP/newest/tvt" version | grep -F "tvt ${tag#v} "
+      - name: Latest stable release, if any
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/releases/latest" >/dev/null 2>&1; then
+            TVT_INSTALL_DIR="$RUNNER_TEMP/latest" sh scripts/install.sh
+            "$RUNNER_TEMP/latest/tvt" version
+          else
+            if sh scripts/install.sh; then echo "installed with no stable release"; exit 1; fi
+            echo "no stable release yet: refused, as expected"
+          fi
+
   secrets:
     # gitleaks over the full history, fixtures included. Uses the release
     # binary: gitleaks-action needs a license key for organization repos.

@@ -29,6 +29,7 @@ Never move or reuse a tag. A bad release gets a new tag (`-rc2`), and the bad on
    - `cosign verify-blob` on `checksums.txt` prints `Verified OK`.
    - `sha256sum --ignore-missing -c checksums.txt` passes for the archive.
    - `tvt version` prints the tag and commit.
+   - The install script installs the tag: `curl -fsSL https://github.com/opsmastery/tvt/releases/download/<tag>/install.sh | TVT_VERSION=<tag> TVT_VERIFY=strict sh` (and, for a stable release, the `releases/latest` one-liner from install.md).
    - Scan the lab, write `report.html`, and open it in a browser. Look at it; don't only grep it.
 2. **Reproduce one binary.** On a clean checkout of the tag, `goreleaser build --clean --single-target` gives the same SHA-256 as the `tvt` in that platform's release archive.
 3. **Record it.** Note the machines, OS versions and results in the sprint's task doc.

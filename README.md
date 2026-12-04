@@ -12,7 +12,7 @@ Every signal tvt marks unread had no reader in your evidence window, and every g
 
 ## Install
 
-Download a release, verify its cosign signature, and put `tvt` on your PATH: [docs/install.md](docs/install.md). Or, with Go 1.27+, `go install github.com/opsmastery/tvt/cmd/tvt@latest`.
+On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | sh` downloads the latest release, checks its checksum (and its signature, when cosign is installed) and puts `tvt` on your PATH. To do it by hand, see [docs/install.md](docs/install.md). Or, with Go 1.27+, `go install github.com/opsmastery/tvt/cmd/tvt@latest`.
 
 ## Commands
 
