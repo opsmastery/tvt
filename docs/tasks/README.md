@@ -15,7 +15,7 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S9 | [s09](s09-owner-workflow.md) | Owner workflow | A lab drop goes from draft to ready only after a recorded confirmation, and changing its evidence reopens it | Done Nov 21 (PRs #139–#156): the done-when passed on the live lab |
 | S10 | [s10](s10-reduce-before-drop.md) | Reduce before drop | For each lab finding, `propose` picks the least-lossy action that `check` accepts | In progress: items 1 to 6 done (PRs #146–#164, #180, #190) and item 7 part one (#189); open: item 7's cap and one-copy writers, the Collector and VictoriaMetrics tenant tiers |
 | S11 | [s11](s11-savings-ledger.md) | Savings ledger | The MVP gate is rehearsed on the lab: merge a tvt PR, and the next scan records measured savings | Done Nov 22 (PRs #168–#194): the lab rehearsal measured the merged PR's saving |
-| S12 | [s12](s12-release-candidate.md) | Release candidate | `v0.1.0-rc1` is tagged, and the install guide works on a clean machine | Done Nov 21 for rc1, rc2 released Nov 23; rc3 and v0.1.0 wait on two clean-machine checks (Jason) |
+| S12 | [s12](s12-release-candidate.md) | Release candidate | `v0.1.0-rc1` is tagged, and the install guide works on a clean machine | Done Nov 21 for rc1, rc2 released Nov 23, rc3 Nov 27; the clean-machine checks passed on rc3 Dec 3; v0.1.0 next |
 | S13 | [s13](s13-alert-noise-1.md) | Alert noise I | Lab alert findings match ground truth | Planned |
 | S14 | [s14](s14-alert-noise-2.md) | Alert noise II | Each seeded noisy alert lands in the right class | Planned |
 | S15 | [s15](s15-agents-and-history.md) | Agents and history | `--as-of` shows each lab state with no leakage, and MCP and CLI answers match | Planned |
