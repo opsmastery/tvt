@@ -1,6 +1,6 @@
 # S12: release candidate
 
-**Status:** Done (Nov 21) for rc1. `v0.1.0-rc2` followed on Nov 23 and `v0.1.0-rc3` on Nov 27. The two clean-machine checks ran on rc3 on Dec 3 and passed (below). Next: v0.1.0, tagged on the same commit as rc3. Items 1 to 6 are done:
+**Status:** Done (Nov 21) for rc1. `v0.1.0-rc2` followed on Nov 23 and `v0.1.0-rc3` on Nov 27. The two clean-machine checks ran on rc3 on Dec 3 and passed (below). A lab scan on Dec 3 found a classification bug, fixed in #218, so `v0.1.0-rc4` follows from main and v0.1.0 is tagged on rc4's commit. Items 1 to 6 are done:
 
 - **Item 1 (#170).** Reproducible builds: `-trimpath`, and the commit's time in `mod_timestamp`, `version.Date` and archive mtimes. CI's `reproducible` job builds every target twice from two checkout paths and diffs the hashes. Dependabot runs weekly for Go modules and actions. The release checklist is `docs/release.md`. Cosign signing, govulncheck and gitleaks were already in place.
 - **Item 2 (#170).** `SECURITY.md` and `docs/install.md`.
@@ -45,7 +45,19 @@ Still open after rc1, for Jason (both done on rc3, below):
 - **The report in a browser:** at 1280x900 every section renders (recommendations, evidence per service, dormant, intervals, level tiers, rules, pipelines, SLO coverage, query load, evidence sources), the evidence folds open, there are no console errors and no horizontal scroll, and the only external link is to GitHub. Also opened in Safari on the Mac mini.
 - **Found:** `docs/install.md` downloads with `gh release download`, which a fresh user without a `gh` login can't run; the release page with `curl` works, and the guide should show it. Its examples still say `0.1.0-rc1`.
 
-**Still open:** tag v0.1.0 on rc3's commit (`cd3a243`), then repeat R2 and R7 on it.
+**Why rc4 (Dec 3).** A lab scan with rc3 had 405 more drops than Nov 27, all dormant on Nov 27 (error, latency, saturation, queue-depth signals). One logged query, `topk(8, count by (__name__) ({job="shop"}))`, names no metric, and tvt only resolved label-only selectors for rules and panels, so it assumed the query read every metric and that guess cleared dormant. #218: a guessed ad hoc read still protects but no longer clears dormant, label-only selectors in logged PromQL resolve through the backend, and a count over a resolved label-only selector is a sweep.
+
+**Since rc3, on main:** #218, the install guide downloads with `curl` and installs without admin rights (#216), the install script `scripts/install.sh` attached to every release and covered by the signature (#217), the rc3 results (#215), modernc.org/sqlite 1.63.0 (#214) and cosign-installer 4.1.4 (#213). No schema change.
+
+**rc4 checks before the tag (Dec 4, main at 1262f9e):**
+
+- main is green on every job, and the release dry run passed on #217, the last PR to touch the release path, with an install from `file://dist` that requires the signature.
+- No open Dependabot or code-scanning alert.
+- `make bench` passes; the baseline hasn't changed since rc3. No command's flags changed, so the pages still match `-h`.
+- `lab-pr.sh patch` on the Mac mini with a main build (e266fd7; #217 after it changes no scan code), against tvt-lab at 795b190: 1,801 dormant and 1,255 recommendations (Nov 27: 1,802 and 1,250; Dec 3 with rc3: 996 and 1,658). Of the 408 recommendations Dec 3 added, 4 remain, ordinary changes since Nov 27. The patch touches all four pipelines.
+- One new evidence gap: the Loki stream `{deployment_environment_name="opsmk-lab", service_name="opsmk-telemetrygen", service_namespace="opsmk-lab"}` reaches the lab and no pipeline claims it. `tvt check` refuses the patch for it, as it should. With it acknowledged in a scratch copy of tvt-lab, `tvt check --skip-confirmation` passes (1,778 protected signals, 4 pipelines); without the flag, check refuses the drops as `unconfirmed_drop`. tvt-lab should map or acknowledge that stream.
+
+**Still open:** tag rc4; then R2, R6, R7 and the install-script check from docs/release.md on it; v0.1.0 on rc4's commit, with the results recorded here.
 
 **Done when:** `v0.1.0-rc1` is tagged, and the install guide works on a clean machine.
 
