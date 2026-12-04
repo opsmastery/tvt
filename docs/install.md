@@ -4,12 +4,21 @@ tvt is one static binary for Linux, macOS and Windows (amd64 and arm64). Downloa
 
 ## 1. Download
 
-Pick the archive for your machine from the [releases page](https://github.com/opsmastery/tvt/releases), or use `gh`:
+Pick the archive for your machine from the [releases page](https://github.com/opsmastery/tvt/releases), or fetch it with `curl` (no GitHub login needed):
 
 ```sh
-VERSION=0.1.0-rc1          # the tag without its leading v
+VERSION=0.1.0              # the tag without its leading v
 OS=darwin                  # or linux
 ARCH=arm64                 # or amd64
+BASE=https://github.com/opsmastery/tvt/releases/download/v$VERSION
+for f in "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" checksums.txt checksums.txt.sigstore.json; do
+  curl -fsSLO "$BASE/$f"
+done
+```
+
+With the [GitHub CLI](https://cli.github.com/) signed in, `gh` does the same:
+
+```sh
 gh release download "v$VERSION" --repo opsmastery/tvt \
   --pattern "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" \
   --pattern 'checksums.txt*'
@@ -19,7 +28,7 @@ You now have the archive, `checksums.txt` and `checksums.txt.sigstore.json` (the
 
 ## 2. Verify
 
-Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (`brew install cosign` on macOS). Check that `checksums.txt` was signed by this repository's release workflow, then that the archive matches it:
+Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (`brew install cosign` on macOS, or the single binary for your platform from its [releases](https://github.com/sigstore/cosign/releases)). Check that `checksums.txt` was signed by this repository's release workflow, then that the archive matches it:
 
 ```sh
 cosign verify-blob --bundle checksums.txt.sigstore.json \
@@ -30,7 +39,7 @@ cosign verify-blob --bundle checksums.txt.sigstore.json \
 
 shasum -a 256 --ignore-missing -c checksums.txt     # macOS
 sha256sum --ignore-missing -c checksums.txt         # Linux
-# tvt_0.1.0-rc1_darwin_arm64.tar.gz: OK
+# tvt_0.1.0_darwin_arm64.tar.gz: OK
 ```
 
 Stop if either check fails: the archive isn't the one the release workflow built.
@@ -43,7 +52,14 @@ Builds are reproducible, so you can also rebuild a tag yourself and compare. On 
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" tvt
 sudo install -m 0755 tvt /usr/local/bin/tvt    # or anywhere on your PATH
 tvt version
-# tvt 0.1.0-rc1 (commit abc1234, built 2026-11-21T10:00:00Z)
+# tvt 0.1.0 (commit abc1234, built 2026-12-01T10:00:00Z)
+```
+
+Without admin rights, install it in your home directory instead, and add that directory to your PATH if it isn't there:
+
+```sh
+mkdir -p ~/.local/bin && install -m 0755 tvt ~/.local/bin/tvt
+export PATH="$HOME/.local/bin:$PATH"           # add to ~/.zshrc or ~/.bashrc to keep it
 ```
 
 On macOS, a file downloaded with a browser is quarantined and Gatekeeper refuses the unsigned binary. Files fetched with `gh` or `curl` aren't. For a browser download, after verifying it:
