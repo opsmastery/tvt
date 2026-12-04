@@ -24,7 +24,8 @@ func TestSweeps(t *testing.T) {
 		q(`count({__name__=~"shop_.+"})`, "10.0.0.2"),
 		// node_.+ is 17 series: a read of each.
 		q(`count({__name__=~"node_.+"})`, "10.0.0.3"),
-		// A label restriction: tvt can't tell what it selects; not a sweep.
+		// A label restriction the backend didn't resolve: tvt can't tell
+		// what it selects; not a sweep (resolved, it is: adhoc_dormant_test).
 		q(`count({job="shop"})`, "10.0.0.4"),
 		// Sweeping and naming one metric: that one is read.
 		q(`count({__name__=~".+", job=~".*"}) + node_load1`, "10.0.0.5"),

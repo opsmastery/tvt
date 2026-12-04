@@ -388,6 +388,15 @@ func (r *resolver) sweep(q query, pr parse.Ref, names []string) string {
 	if q.consumer.Kind.Evidence() != graph.EvidenceObserved || pr.Metric != "" || q.unparsed != "" {
 		return ""
 	}
+	variable := slices.ContainsFunc(pr.Matchers, func(m parse.Matcher) bool { return m.Variable })
+	if k, ok := SelectorKey(pr.Matchers); ok && pr.CountOnly && !namesMetric(pr) && !variable && r.selectorMetrics[k] != nil {
+		// count({job="shop"}), count by (__name__) ({job="shop"}), resolved
+		// by the backend: counts the series of every metric with these
+		// labels, an inventory like {__name__=~".+"}, and reads no value of
+		// any of them. Unresolved, tvt can't tell what it selects: unknown
+		// means used, not a sweep.
+		return "a sweep: the query only counts the series of every metric with these labels"
+	}
 	for _, m := range pr.Matchers {
 		// A variable (a name picked on the dashboard) reads what it's set
 		// to, which tvt may not know: unknown means used, never a sweep.

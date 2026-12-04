@@ -20,9 +20,10 @@ import (
 //     SLO, runbook step, external consumer) references it, directly or through a
 //     recording rule (chains give the alert a reference with Via set).
 //   - keep_high: a dashboard viewed in the window references it.
-//   - dormant: no consumer references it, and its name, its owner's
-//     tier, or a runbook or postmortem that names it says it may be
-//     needed in an incident.
+//   - dormant: no consumer references it (an ad hoc or agent query that
+//     tvt could only assume reads it doesn't count), and its name, its
+//     owner's tier, or a runbook or postmortem that names it says it may
+//     be needed in an incident.
 //   - candidate: everything else, ranked by score.Score.
 //
 // A label signal takes its metric's owner, tier and name rules; a stream
@@ -59,6 +60,15 @@ func classifyOwned(signals []graph.Signal, consumers []graph.Consumer, refs []gr
 		c := byID[r.ConsumerID]
 		if r.Sweep {
 			f.Swept = true // weak: keeps nothing on its own
+			continue
+		}
+		if r.Assumed && adhoc(c.Kind) {
+			// An ad hoc or agent query tvt could only guess at (a selector
+			// naming no metric the backend didn't resolve, a query that
+			// didn't parse) may read the signal. Unknown means used, so the
+			// guess protects: it doesn't count as the read that would make
+			// an incident-critical signal a drop candidate, and the signal
+			// stays dormant, with the guess listed among its readers.
 			continue
 		}
 		f.Read = true
@@ -122,6 +132,11 @@ func classifyOwned(signals []graph.Signal, consumers []graph.Consumer, refs []gr
 // with ResultLabels carry the label into their result.
 func ResultKeptMetric(s graph.Signal) string {
 	return s.Source + ":metric:" + s.Parent
+}
+
+// adhoc: a query from the query log that no dashboard or rule accounts for.
+func adhoc(k graph.ConsumerKind) bool {
+	return k == graph.ConsumerAdhocQuery || k == graph.ConsumerAgentQuery
 }
 
 func isDashboard(k graph.ConsumerKind) bool {

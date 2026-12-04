@@ -58,6 +58,11 @@ type Ref struct {
 	// rate(up[5m]) set it; sum by (job) (up) doesn't. It is not a read:
 	// whoever receives the result sees the labels, but needn't use them.
 	ResultLabels bool
+	// CountOnly: the selector is the direct operand of count or group, so
+	// the query uses only which series exist, never their values.
+	// count({job="x"}) and count by (__name__) ({job="x"}) set it;
+	// count(rate(x[5m])) doesn't.
+	CountOnly bool
 	// LogQL only. Filters are the labels the pipeline reads (label
 	// filters, unwrap, line_format/label_format, keep, drop). StreamLabels
 	// are labels read that can only be stream labels; Extracted are labels
