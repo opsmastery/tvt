@@ -1,6 +1,6 @@
 # S12: release candidate
 
-**Status:** Done (Nov 21) for rc1. `v0.1.0-rc2` followed on Nov 23 and `v0.1.0-rc3` on Nov 27. The two clean-machine checks ran on rc3 on Dec 3 and passed (below). A lab scan on Dec 3 found a classification bug, fixed in #218, so `v0.1.0-rc4` follows from main and v0.1.0 is tagged on rc4's commit. Items 1 to 6 are done:
+**Status:** Done (Nov 21) for rc1. `v0.1.0-rc2` followed on Nov 23 and `v0.1.0-rc3` on Nov 27. The two clean-machine checks ran on rc3 on Dec 3 and passed (below). A lab scan on Dec 3 found a classification bug, fixed in #218, so `v0.1.0-rc4` followed on Dec 4, and `v0.1.0` on Dec 7 (below). Items 1 to 6 are done:
 
 - **Item 1 (#170).** Reproducible builds: `-trimpath`, and the commit's time in `mod_timestamp`, `version.Date` and archive mtimes. CI's `reproducible` job builds every target twice from two checkout paths and diffs the hashes. Dependabot runs weekly for Go modules and actions. The release checklist is `docs/release.md`. Cosign signing, govulncheck and gitleaks were already in place.
 - **Item 2 (#170).** `SECURITY.md` and `docs/install.md`.
@@ -64,7 +64,15 @@ Still open after rc1, for Jason (both done on rc3, below):
 - **R6:** a `go build` with the `.goreleaser.yaml` flags (go1.27.4, `-trimpath`, `CGO_ENABLED=0`, the same ldflags) on a clean worktree of the tag, on the MacBook (arm64), gave the release's darwin/arm64 binary byte for byte (`6bb080e0...`).
 - **R7:** `go install github.com/opsmastery/tvt/cmd/tvt@v0.1.0-rc4` with no `GOPRIVATE` fetched it from the public proxy; it prints `tvt dev (commit none, built unknown)`, as docs/version.md says.
 
-**Still open:** v0.1.0 on rc4's commit (`80e4a54`), then R2 and the `releases/latest` install one-liner on it.
+**Why v0.1.0 isn't on rc4's commit (Dec 7).** The release workflow didn't pass the pushed tag to goreleaser, so goreleaser took the first tag on the commit, and git sorts `v0.1.0-rc4` ahead of `v0.1.0`. A `v0.1.0` tag on `80e4a54` would have rebuilt rc4 (reproduced in a scratch clone with both tags set locally). A tag runs the workflow from its own commit, so the fix (#222, `GORELEASER_CURRENT_TAG` from the pushed tag) needed a new commit. No Go code, `go.mod`, `go.sum`, script or goreleaser config changed since rc4, so the rc4 lab results hold.
+
+**v0.1.0 after the tag (Dec 7, `v0.1.0` on da19bb3).** main's CI passed on `da19bb3` first. The release workflow passed with goreleaser at `previous=v0.1.0-rc4 current=v0.1.0`, and published a release (not a pre-release) with the same nine assets. The rc4 release was left untouched, and `releases/latest` points to `v0.1.0`.
+
+- **R2,** as `testuser` on the Mac mini (macOS 15.4.1, arm64) with cosign v3.1.6, downloaded with `curl`: cosign printed `Verified OK` for `checksums.txt` against the `opsmastery/tvt` release identity, the darwin/arm64 archive matched it, and `tvt version` printed `tvt 0.1.0 (commit da19bb3, built 2026-12-08T02:06:56Z)`.
+- **Install script,** same account: `curl -fsSL .../v0.1.0/install.sh | TVT_VERSION=0.1.0 TVT_VERIFY=strict sh` verified the signature and the checksum and installed the same binary.
+- **`releases/latest` one-liner,** same account: `curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | sh` (with `TVT_INSTALL_DIR` set to a scratch directory) installed `tvt 0.1.0 (commit da19bb3, ...)`.
+- **R6:** darwin/arm64 rebuilt with `goreleaser build --single-target` from a fresh clone of the tag on the MacBook gave the release's `tvt` byte for byte (`280b5161...`).
+- **R7:** `go install github.com/opsmastery/tvt/cmd/tvt@latest` with no `GOPRIVATE` resolves `v0.1.0` from the public proxy; it prints `tvt dev (commit none, built unknown)`, as docs/version.md says.
 
 **Done when:** `v0.1.0-rc1` is tagged, and the install guide works on a clean machine.
 
