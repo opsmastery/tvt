@@ -57,7 +57,14 @@ Still open after rc1, for Jason (both done on rc3, below):
 - `lab-pr.sh patch` on the Mac mini with a main build (e266fd7; #217 after it changes no scan code), against tvt-lab at 795b190: 1,801 dormant and 1,255 recommendations (Nov 27: 1,802 and 1,250; Dec 3 with rc3: 996 and 1,658). Of the 408 recommendations Dec 3 added, 4 remain, ordinary changes since Nov 27. The patch touches all four pipelines.
 - One new evidence gap: the Loki stream `{deployment_environment_name="opsmk-lab", service_name="opsmk-telemetrygen", service_namespace="opsmk-lab"}` reaches the lab and no pipeline claims it. `tvt check` refuses the patch for it, as it should. With it acknowledged in a scratch copy of tvt-lab, `tvt check --skip-confirmation` passes (1,778 protected signals, 4 pipelines); without the flag, check refuses the drops as `unconfirmed_drop`. tvt-lab should map or acknowledge that stream.
 
-**Still open:** tag rc4; then R2, R6, R7 and the install-script check from docs/release.md on it; v0.1.0 on rc4's commit, with the results recorded here.
+**rc4 after the tag (Dec 4, `v0.1.0-rc4` on 80e4a54).** The release workflow passed and published a pre-release with nine assets: six archives, `checksums.txt`, `checksums.txt.sigstore.json` and `install.sh`.
+
+- **R2,** as `testuser` on the Mac mini with cosign v3.1.6, downloaded with `curl`: cosign printed `Verified OK` for `checksums.txt` against the `opsmastery/tvt` release identity, the darwin/arm64 archive matched it, and `tvt version` printed `tvt 0.1.0-rc4 (commit 80e4a54, built 2026-12-05T00:28:09Z)`.
+- **Install script,** same account: `curl -fsSL .../v0.1.0-rc4/install.sh | TVT_VERSION=0.1.0-rc4 TVT_VERIFY=strict sh` verified the signature and the checksum and installed the same binary, with a PATH hint for its directory.
+- **R6:** a `go build` with the `.goreleaser.yaml` flags (go1.27.4, `-trimpath`, `CGO_ENABLED=0`, the same ldflags) on a clean worktree of the tag, on the MacBook (arm64), gave the release's darwin/arm64 binary byte for byte (`6bb080e0...`).
+- **R7:** `go install github.com/opsmastery/tvt/cmd/tvt@v0.1.0-rc4` with no `GOPRIVATE` fetched it from the public proxy; it prints `tvt dev (commit none, built unknown)`, as docs/version.md says.
+
+**Still open:** v0.1.0 on rc4's commit (`80e4a54`), then R2 and the `releases/latest` install one-liner on it.
 
 **Done when:** `v0.1.0-rc1` is tagged, and the install guide works on a clean machine.
 
