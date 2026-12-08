@@ -17,9 +17,9 @@ Last updated: November 23, 2026.
 - **A claim you can disprove.** Every signal `tvt` marks unread had no reader in your evidence window, and every gap is listed. If you find a reader we missed, that's a bug, and the benchmark gets a new case.
 - **Open standards.** OpenTelemetry for `tvt`'s own traces, metrics and logs; OTel Collector, Alloy, Prometheus and Fluent Bit config for proposals.
 
-## Done: MVP, v0.1.0 (stable target: week of November 30, 2026)
+## Done: MVP, v0.1.0 (released December 7, 2026)
 
-The MVP covers the Grafana stack, self-hosted (OSS) and Grafana Cloud. Its code is complete: `v0.1.0-rc1` shipped November 21 and `v0.1.0-rc2` on November 23, after the full release test plan passed on the lab and on a Grafana Cloud stack. v0.1.0 is tagged once the clean-machine install checks pass on macOS and Linux.
+The MVP covers the Grafana stack, self-hosted (OSS) and Grafana Cloud. [v0.1.0](https://github.com/opsmastery/tvt/releases/tag/v0.1.0) shipped December 7, after four release candidates (`v0.1.0-rc1` on November 21 to `v0.1.0-rc4` on December 4). The full release test plan passed on the lab and on a Grafana Cloud stack, and the install checks passed on a clean macOS user and a clean Linux VM.
 
 Status is Done, In progress or Planned, with the sprint from `docs/tasks/README.md`.
 
