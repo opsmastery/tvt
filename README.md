@@ -8,7 +8,7 @@
 
 Every signal tvt marks unread had no reader in your evidence window, and every gap is listed. If you find a reader we missed, that's a bug, and the benchmark gets a new case.
 
-> Status: release candidate for v0.1.0 (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus, Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus, Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Install
 

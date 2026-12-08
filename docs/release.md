@@ -23,6 +23,8 @@ gh run watch "$(gh run list --workflow release --limit 1 --json databaseId -q '.
 
 Never move or reuse a tag. A bad release gets a new tag (`-rc2`), and the bad one is marked in its notes.
 
+A stable tag can go on a release candidate's commit (`v0.1.0` on `v0.1.0-rc4`'s): the workflow passes the pushed tag to goreleaser as `GORELEASER_CURRENT_TAG`, so it builds that tag and not the other one on the commit. A tag runs the workflow from its own commit, so this holds only for commits after rc4; on rc4's commit or earlier, a stable tag would rebuild the rc.
+
 ## After the tag
 
 1. **Verify the release as a user would**, following [install.md](install.md) on a clean machine for each OS you claim: a fresh macOS user and a fresh Linux VM.

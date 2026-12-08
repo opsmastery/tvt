@@ -28,3 +28,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Build the tag that was pushed. Without it goreleaser sorts the
+          # tags on the commit and takes the first, and git sorts v0.1.0-rc4
+          # ahead of v0.1.0: a stable tag on an rc's commit would build the rc.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
