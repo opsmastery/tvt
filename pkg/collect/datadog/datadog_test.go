@@ -12,9 +12,9 @@ import (
 
 var now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
-// fake serves a small account: monitors in each state, two alert events,
-// a dashboard and two SLOs, one with an SLO alert that fired.
-func fake(t *testing.T, eventsStatus int) *httptest.Server {
+// fake serves a small account: monitors in each state, a dashboard and
+// three SLOs, one with an SLO alert firing now.
+func fake(t *testing.T, monitorsStatus int) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("DD-API-KEY") != "k" || r.Header.Get("DD-APPLICATION-KEY") != "a" {
@@ -23,6 +23,10 @@ func fake(t *testing.T, eventsStatus int) *httptest.Server {
 		}
 		switch r.URL.Path {
 		case "/api/v1/monitor":
+			if monitorsStatus != 0 {
+				http.Error(w, `{"errors":["Forbidden"]}`, monitorsStatus)
+				return
+			}
 			if r.URL.Query().Get("page") != "0" {
 				fmt.Fprint(w, `[]`)
 				return
@@ -34,34 +38,14 @@ func fake(t *testing.T, eventsStatus int) *httptest.Server {
  {"id":4,"name":"went no data yesterday","type":"query alert","overall_state":"No Data","overall_state_modified":"2026-12-09T00:00:00+00:00"},
  {"id":5,"name":"never changed","type":"query alert","overall_state":"OK","created":"2026-10-01T00:00:00.123456+00:00"},
  {"id":6,"name":"burn","type":"slo alert","query":"burn_rate(\"slo-a\").over(\"7d\").long_window(\"1h\").short_window(\"5m\") > 14.4","overall_state":"OK","overall_state_modified":"2026-12-05T00:00:00+00:00"},
+ {"id":9,"name":"burn now","type":"slo alert","query":"error_budget(\"slo-c\").over(\"30d\") > 90","overall_state":"Alert","overall_state_modified":"2026-12-10T11:00:00+00:00"},
  {"id":7,"name":"no times","type":"query alert","overall_state":"OK"},
  {"id":8,"name":"recovered inside the window","type":"query alert","overall_state":"No Data","overall_state_modified":"2026-12-09T00:00:00+00:00"}
 ]`)
-		case "/api/v2/events":
-			if eventsStatus != 0 {
-				http.Error(w, `{"errors":["Forbidden"]}`, eventsStatus)
-				return
-			}
-			if r.URL.Query().Get("filter[query]") != "source:alert" {
-				t.Errorf("events query %q", r.URL.Query().Get("filter[query]"))
-			}
-			if r.URL.Query().Get("page[cursor]") == "" {
-				fmt.Fprint(w, `{"data":[
- {"attributes":{"timestamp":"2026-12-04T00:00:00Z","attributes":{"monitor_id":2,"monitor":{"transition":{"destination_state":"Alert"}}}}},
- {"attributes":{"timestamp":"2026-12-04T01:00:00Z","attributes":{"monitor_id":2,"monitor":{"transition":{"destination_state":"OK"}}}}}
-],"meta":{"page":{"after":"next"}}}`)
-				return
-			}
-			fmt.Fprint(w, `{"data":[
- {"attributes":{"timestamp":"2026-12-05T00:00:00Z","attributes":{"monitor_id":6,"monitor":{"transition":{"destination_state":"Warn"}}}}},
- {"attributes":{"timestamp":"2026-12-09T00:00:00Z","attributes":{"monitor_id":4,"monitor":{"transition":{"source_state":"OK","destination_state":"No Data"}}}}},
- {"attributes":{"timestamp":"2026-12-07T00:00:00Z","attributes":{"monitor_id":8,"monitor":{"transition":{"source_state":"Alert","destination_state":"OK"}}}}},
- {"attributes":{"timestamp":"2026-12-09T00:00:00Z","attributes":{"monitor_id":8,"monitor":{"transition":{"source_state":"OK","destination_state":"No Data"}}}}}
-],"meta":{"page":{}}}`)
 		case "/api/v1/dashboard":
 			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout"}]}`)
 		case "/api/v1/slo":
-			fmt.Fprint(w, `{"data":[{"id":"slo-a","name":"Checkout availability"},{"id":"slo-b","name":"Search latency"}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"slo-a","name":"Checkout availability"},{"id":"slo-b","name":"Search latency"},{"id":"slo-c","name":"Login availability"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -72,32 +56,30 @@ func TestUsage(t *testing.T) {
 	srv := fake(t, 0)
 	defer srv.Close()
 	c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
-	r, err := c.Usage(context.Background(), Options{Now: now, Window: 90 * 24 * time.Hour, EventRetention: 15 * 24 * time.Hour})
+	r, err := c.Usage(context.Background(), Options{Now: now})
 	if err != nil {
 		t.Fatal(err)
-	}
-	eventsFrom := now.Add(-15 * 24 * time.Hour)
-	if !r.EventsFrom.Equal(eventsFrom) {
-		t.Errorf("events from %v", r.EventsFrom)
 	}
 	got := map[string]Usage{}
 	for _, u := range r.Usage {
 		got[u.Kind+"/"+u.ID] = u
 	}
+	d := func(s string) time.Time { t, _ := time.Parse(time.RFC3339Nano, s); return t }
 	want := map[string]struct {
 		at     time.Time
 		source string
 	}{
 		"monitor/1": {now, SourceAlertingNow},
-		"monitor/2": {time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
-		"monitor/3": {time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), SourceStateUnchanged},
-		"monitor/4": {time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), SourceNoAlertEvent},
-		// Alerting since before the window, recovered inside it: alerting
-		// until the recovery, never the window's start.
-		"monitor/8": {time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
-		"monitor/5": {time.Date(2026, 10, 1, 0, 0, 0, 123456000, time.UTC), SourceStateUnchanged},
-		"monitor/6": {time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
-		"slo/slo-a": {time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), SourceSLOAlert},
+		// Not alerting now: the last state change bounds the last alert,
+		// however it was reached.
+		"monitor/2": {d("2026-12-04T01:00:00Z"), SourceLastChange},
+		"monitor/3": {d("2026-08-01T00:00:00Z"), SourceLastChange},
+		"monitor/4": {d("2026-12-09T00:00:00Z"), SourceLastChange},
+		"monitor/5": {d("2026-10-01T00:00:00.123456Z"), SourceLastChange},
+		"monitor/6": {d("2026-12-05T00:00:00Z"), SourceLastChange},
+		"monitor/8": {d("2026-12-09T00:00:00Z"), SourceLastChange},
+		"monitor/9": {now, SourceAlertingNow},
+		"slo/slo-c": {now, SourceSLOAlerting},
 	}
 	for k, w := range want {
 		u, ok := got[k]
@@ -116,12 +98,14 @@ func TestUsage(t *testing.T) {
 	for _, g := range r.Gaps {
 		gaps[g.Kind+"/"+g.ID] = true
 	}
-	for _, k := range []string{"monitor/7", "dashboard/abc-def", "slo/slo-b"} {
+	// slo-a's alert fired once but is quiet now: an old alert is a lower
+	// bound on its use (it may be viewed daily), so it is a gap.
+	for _, k := range []string{"monitor/7", "dashboard/abc-def", "slo/slo-a", "slo/slo-b"} {
 		if !gaps[k] {
 			t.Errorf("%s is not a gap", k)
 		}
 	}
-	if r.Monitors != 8 || r.Dashboards != 1 || r.SLOs != 2 {
+	if r.Monitors != 9 || r.Dashboards != 1 || r.SLOs != 3 {
 		t.Errorf("counts %d %d %d", r.Monitors, r.Dashboards, r.SLOs)
 	}
 }
@@ -131,7 +115,7 @@ func TestUsageNeverZero(t *testing.T) {
 	srv := fake(t, 0)
 	defer srv.Close()
 	c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
-	r, err := c.Usage(context.Background(), Options{Now: now, Window: 90 * 24 * time.Hour})
+	r, err := c.Usage(context.Background(), Options{Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,12 +126,12 @@ func TestUsageNeverZero(t *testing.T) {
 	}
 }
 
-// Without events_read the monitor rules cannot run: an error, not guesses.
-func TestUsageNeedsEvents(t *testing.T) {
+// A missing scope is an error, not an empty result.
+func TestUsageForbidden(t *testing.T) {
 	srv := fake(t, http.StatusForbidden)
 	defer srv.Close()
 	c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
-	_, err := c.Usage(context.Background(), Options{Now: now, Window: 90 * 24 * time.Hour})
+	_, err := c.Usage(context.Background(), Options{Now: now})
 	if !Forbidden(err) {
 		t.Errorf("err = %v", err)
 	}

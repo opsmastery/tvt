@@ -24,8 +24,6 @@ func fakeDatadog(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, `[{"id":3,"name":"quiet","type":"query alert","overall_state":"OK","overall_state_modified":"2026-08-01T00:00:00+00:00"}]`)
-		case "/api/v2/events":
-			fmt.Fprint(w, `{"data":[],"meta":{"page":{}}}`)
 		case "/api/v1/dashboard":
 			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout"}]}`)
 		case "/api/v1/slo":
@@ -45,7 +43,7 @@ func TestUsageCommand(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "usage.csv")
 	env := map[string]string{"DD_API_KEY": "k", "DD_APP_KEY": "a"}
 	var stdout, stderr bytes.Buffer
-	o := usageOptions{Source: "datadog", Out: out, Window: 90, EventRetention: 15, Now: "2026-12-10T12:00:00Z", Gaps: true}
+	o := usageOptions{Source: "datadog", Out: out, Now: "2026-12-10T12:00:00Z", Gaps: true}
 	if err := runUsage(context.Background(), o, func(k string) string { return env[k] }, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +51,7 @@ func TestUsageCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "kind,id,last_used,source\nmonitor,3,2026-08-01T00:00:00Z,datadog:state-unchanged\n"
+	want := "kind,id,last_used,source\nmonitor,3,2026-08-01T00:00:00Z,datadog:last-state-change\n"
 	if string(data) != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", data, want)
 	}
@@ -69,7 +67,7 @@ func TestUsageCommandStdout(t *testing.T) {
 	fakeDatadog(t)
 	env := map[string]string{"DD_API_KEY": "k", "DD_APP_KEY": "a"}
 	var stdout, stderr bytes.Buffer
-	o := usageOptions{Source: "datadog", Out: "-", Window: 90, EventRetention: 15, Now: "2026-12-10T12:00:00Z"}
+	o := usageOptions{Source: "datadog", Out: "-", Now: "2026-12-10T12:00:00Z"}
 	if err := runUsage(context.Background(), o, func(k string) string { return env[k] }, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +84,8 @@ func TestUsageCommandFlags(t *testing.T) {
 	if code := cmdUsage([]string{"--source", "newrelic"}, &stdout, &stderr); code != exitUsage {
 		t.Errorf("unsupported source: exit %d", code)
 	}
-	if code := cmdUsage([]string{"--window", "0"}, &stdout, &stderr); code != exitUsage {
-		t.Errorf("--window 0: exit %d", code)
+	if code := cmdUsage([]string{"extra"}, &stdout, &stderr); code != exitUsage {
+		t.Errorf("extra argument: exit %d", code)
 	}
 	t.Setenv("DD_SITE", "evil.example")
 	t.Setenv("DD_API_KEY", "k")

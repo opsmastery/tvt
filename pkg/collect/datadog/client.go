@@ -27,8 +27,7 @@ type Client struct {
 	// local server.
 	BaseURL string
 	// APIKey and AppKey are an API key and an application key. The
-	// application key needs monitors_read, dashboards_read and slos_read,
-	// and events_read for monitor alert history.
+	// application key needs monitors_read, dashboards_read and slos_read.
 	APIKey, AppKey string
 	// HTTP is the client used for requests. Defaults to tvt's retrying
 	// client with redirects refused.

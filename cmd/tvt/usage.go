@@ -15,12 +15,10 @@ import (
 )
 
 type usageOptions struct {
-	Source         string
-	Out            string
-	Window         int
-	EventRetention int
-	Now            string
-	Gaps           bool
+	Source string
+	Out    string
+	Now    string
+	Gaps   bool
 }
 
 func cmdUsage(args []string, stdout, stderr io.Writer) int {
@@ -38,16 +36,13 @@ or an upper bound from the evidence. Assets with no evidence get no row and
 are listed as gaps.
 
 Credentials come from the environment: DD_API_KEY, DD_APP_KEY (monitors_read,
-dashboards_read, slos_read, events_read) and DD_SITE for a site other than
-datadoghq.com.
+dashboards_read, slos_read) and DD_SITE for a site other than datadoghq.com.
 
 Flags:`)
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&o.Source, "source", "datadog", "vendor to read (datadog)")
 	fs.StringVar(&o.Out, "out", "vendor-usage.csv", "CSV to write; - for standard output")
-	fs.IntVar(&o.Window, "window", 90, "how far back to look for use, in days")
-	fs.IntVar(&o.EventRetention, "event-retention", 15, "days of events the account keeps; alert history is trusted over the shorter of this and --window")
 	fs.StringVar(&o.Now, "now", "", "reference time, RFC 3339 (default: now)")
 	fs.BoolVar(&o.Gaps, "gaps", false, "list every asset without evidence")
 	if err := fs.Parse(args); err != nil {
@@ -56,7 +51,7 @@ Flags:`)
 		}
 		return exitUsage
 	}
-	if fs.NArg() > 0 || o.Window < 1 || o.EventRetention < 1 {
+	if fs.NArg() > 0 {
 		fs.Usage()
 		return exitUsage
 	}
@@ -87,15 +82,10 @@ func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, s
 	if err != nil {
 		return err
 	}
-	day := 24 * time.Hour
-	r, err := c.Usage(ctx, datadog.Options{
-		Now:            now,
-		Window:         time.Duration(o.Window) * day,
-		EventRetention: time.Duration(o.EventRetention) * day,
-	})
+	r, err := c.Usage(ctx, datadog.Options{Now: now})
 	if err != nil {
 		if datadog.Forbidden(err) {
-			return fmt.Errorf("%w (the application key needs monitors_read, dashboards_read, slos_read and events_read)", err)
+			return fmt.Errorf("%w (the application key needs monitors_read, dashboards_read and slos_read)", err)
 		}
 		return err
 	}
@@ -117,8 +107,7 @@ func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, s
 	for _, u := range r.Usage {
 		usedBy[u.Kind]++
 	}
-	fmt.Fprintf(summary, "Read %d monitors, %d dashboards and %d SLOs; alert history from %s.\n",
-		r.Monitors, r.Dashboards, r.SLOs, r.EventsFrom.Format("2006-01-02"))
+	fmt.Fprintf(summary, "Read %d monitors, %d dashboards and %d SLOs.\n", r.Monitors, r.Dashboards, r.SLOs)
 	fmt.Fprintf(summary, "Wrote %d rows to %s: %d monitors, %d SLOs.\n", len(r.Usage), o.Out, usedBy[datadog.KindMonitor], usedBy[datadog.KindSLO])
 	if len(r.Gaps) > 0 {
 		fmt.Fprintf(summary, "No evidence for %d assets (no row, so never retired): %d monitors, %d dashboards, %d SLOs.\n",
