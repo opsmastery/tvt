@@ -2,7 +2,9 @@ package datadog
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -22,6 +24,10 @@ const (
 	SourceAlertingNow = "alerting-now"
 	SourceLastChange  = "last-state-change"
 	SourceSLOAlerting = "slo-alerting-now"
+	SourceAuditView   = "audit-view"
+	SourceAuditNoView = "audit-no-view"
+	// SourceDashboardWidget is an SLO shown on a dashboard, as used as it.
+	SourceDashboardWidget = "dashboard-widget"
 )
 
 // Usage is one asset's last use. LastUsed is the latest time the asset
@@ -52,6 +58,10 @@ type Result struct {
 	Gaps  []Gap
 	// Monitors, Dashboards and SLOs count the assets read.
 	Monitors, Dashboards, SLOs int
+	// AuditFrom is where complete Audit Trail history starts; zero when
+	// Audit Trail is not readable, with AuditGap saying why.
+	AuditFrom time.Time
+	AuditGap  string
 }
 
 const (
@@ -101,13 +111,43 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 
+	views, err := c.auditViews(ctx, o.Now, &r)
+	if err != nil {
+		return r, err
+	}
+	// view gives an asset's row from Audit Trail: its last browser view,
+	// or, with none, the start of complete history (it was not viewed
+	// since then, so its last use is no later).
+	// An asset made after history starts was not viewed since it was
+	// made: its creation is the bound.
+	view := func(kind, id, title string, created time.Time) (Usage, bool) {
+		if r.AuditFrom.IsZero() {
+			return Usage{}, false
+		}
+		bound := r.AuditFrom
+		if created.After(bound) {
+			bound = created
+		}
+		u := Usage{Kind: kind, ID: id, Title: title, LastUsed: bound, Source: SourceAuditNoView}
+		if t, ok := views[kind+"/"+id]; ok {
+			u.LastUsed, u.Source = t, SourceAuditView
+		}
+		return u, true
+	}
+
 	dashboards, err := c.dashboards(ctx)
 	if err != nil {
 		return r, err
 	}
 	r.Dashboards = len(dashboards)
+	dashUsed := map[string]time.Time{}
 	for _, d := range dashboards {
-		r.Gaps = append(r.Gaps, Gap{Kind: KindDashboard, ID: d.ID, Title: d.Title, Reason: "views are in Audit Trail, not read yet"})
+		if u, ok := view(KindDashboard, d.ID, d.Title, parseTime(d.CreatedAt)); ok {
+			r.Usage = append(r.Usage, u)
+			dashUsed[d.ID] = u.LastUsed
+			continue
+		}
+		r.Gaps = append(r.Gaps, Gap{Kind: KindDashboard, ID: d.ID, Title: d.Title, Reason: r.AuditGap})
 	}
 
 	slos, err := c.slos(ctx)
@@ -115,12 +155,34 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 		return r, err
 	}
 	r.SLOs = len(slos)
+	// Without every dashboard's widgets, an SLO watched only on a dashboard
+	// could look unused: then SLOs get no audit rows, only gaps.
+	widgetGap := ""
+	shown, err := c.sloWidgets(ctx, dashUsed, slos)
+	if err != nil {
+		if ctx.Err() != nil {
+			return r, err
+		}
+		widgetGap = "SLO widgets on dashboards could not be read: " + err.Error()
+	}
 	for _, s := range slos {
 		if sloAlerting[s.ID] {
 			r.Usage = append(r.Usage, Usage{Kind: KindSLO, ID: s.ID, Title: s.Name, LastUsed: o.Now, Source: SourceSLOAlerting})
 			continue
 		}
-		r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now, and views are in Audit Trail, not read yet"})
+		if widgetGap != "" {
+			r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now; " + widgetGap})
+			continue
+		}
+		if u, ok := view(KindSLO, s.ID, s.Name, time.Unix(s.CreatedAt, 0).UTC()); ok {
+			// Seen on a dashboard: at least as used as the dashboard.
+			if t := shown[s.ID]; t.After(u.LastUsed) {
+				u.LastUsed, u.Source = t, SourceDashboardWidget
+			}
+			r.Usage = append(r.Usage, u)
+			continue
+		}
+		r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now; " + r.AuditGap})
 	}
 	sort.Slice(r.Usage, func(i, j int) bool {
 		if r.Usage[i].Kind != r.Usage[j].Kind {
@@ -176,8 +238,9 @@ func (c *Client) monitors(ctx context.Context) ([]monitor, error) {
 }
 
 type dashboard struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"created_at"`
 }
 
 func (c *Client) dashboards(ctx context.Context) ([]dashboard, error) {
@@ -199,8 +262,9 @@ func (c *Client) dashboards(ctx context.Context) ([]dashboard, error) {
 }
 
 type slo struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"` // Unix seconds
 }
 
 func (c *Client) slos(ctx context.Context) ([]slo, error) {
@@ -222,3 +286,75 @@ func (c *Client) slos(ctx context.Context) ([]slo, error) {
 }
 
 func alerting(state string) bool { return state == "Alert" || state == "Warn" }
+
+// sloWidgets returns, per SLO id, the latest last_used of a dashboard that
+// shows it: an slo widget naming it, or an slo_list or powerpack widget,
+// which can show any SLO. People may watch an SLO only through a
+// dashboard, without opening its page. It reads each dashboard in used
+// (those with a row) once.
+func (c *Client) sloWidgets(ctx context.Context, used map[string]time.Time, slos []slo) (map[string]time.Time, error) {
+	shown := map[string]time.Time{}
+	if len(used) == 0 || len(slos) == 0 {
+		return shown, nil
+	}
+	ids := make([]string, 0, len(used))
+	for id := range used {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	raise := func(id string, t time.Time) {
+		if t.After(shown[id]) {
+			shown[id] = t
+		}
+	}
+	for _, id := range ids {
+		var d struct {
+			Widgets []widget `json:"widgets"`
+		}
+		if err := c.getJSON(ctx, "/api/v1/dashboard/"+url.PathEscape(id), nil, &d); err != nil {
+			// Deleted since it was listed: it shows nothing now.
+			var h *HTTPError
+			if errors.As(err, &h) && h.Status == http.StatusNotFound {
+				continue
+			}
+			return nil, err
+		}
+		named, any := sloRefs(d.Widgets)
+		for _, s := range named {
+			raise(s, used[id])
+		}
+		if any {
+			for _, s := range slos {
+				raise(s.ID, used[id])
+			}
+		}
+	}
+	return shown, nil
+}
+
+type widget struct {
+	Definition struct {
+		Type    string   `json:"type"`
+		SLOID   string   `json:"slo_id"`
+		Widgets []widget `json:"widgets"` // group widgets
+	} `json:"definition"`
+}
+
+// sloRefs walks widgets, groups included, and returns the SLO ids slo
+// widgets name, and whether any widget can show SLOs not named (slo_list,
+// powerpack).
+func sloRefs(ws []widget) (named []string, any bool) {
+	for _, w := range ws {
+		switch w.Definition.Type {
+		case "slo":
+			if w.Definition.SLOID != "" {
+				named = append(named, w.Definition.SLOID)
+			}
+		case "slo_list", "powerpack":
+			any = true
+		}
+		n, a := sloRefs(w.Definition.Widgets)
+		named, any = append(named, n...), any || a
+	}
+	return named, any
+}
