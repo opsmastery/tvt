@@ -155,13 +155,23 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 		return r, err
 	}
 	r.SLOs = len(slos)
+	// Without every dashboard's widgets, an SLO watched only on a dashboard
+	// could look unused: then SLOs get no audit rows, only gaps.
+	widgetGap := ""
 	shown, err := c.sloWidgets(ctx, dashUsed, slos)
 	if err != nil {
-		return r, err
+		if ctx.Err() != nil {
+			return r, err
+		}
+		widgetGap = "SLO widgets on dashboards could not be read: " + err.Error()
 	}
 	for _, s := range slos {
 		if sloAlerting[s.ID] {
 			r.Usage = append(r.Usage, Usage{Kind: KindSLO, ID: s.ID, Title: s.Name, LastUsed: o.Now, Source: SourceSLOAlerting})
+			continue
+		}
+		if widgetGap != "" {
+			r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now; " + widgetGap})
 			continue
 		}
 		if u, ok := view(KindSLO, s.ID, s.Name, time.Unix(s.CreatedAt, 0).UTC()); ok {

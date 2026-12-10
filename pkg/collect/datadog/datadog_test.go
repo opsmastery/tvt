@@ -57,6 +57,10 @@ func fakeAudit(t *testing.T, monitorsStatus int, audit string) *httptest.Server 
 		case "/api/v1/dashboard/abc-def":
 			fmt.Fprint(w, `{"widgets":[{"definition":{"type":"timeseries"}},{"definition":{"type":"group","widgets":[{"definition":{"type":"slo","slo_id":"slo-a"}}]}}]}`)
 		case "/api/v1/dashboard/zzz-yyy-xxx":
+			if audit == "widgets-fail" {
+				http.Error(w, `{"errors":["boom"]}`, http.StatusInternalServerError)
+				return
+			}
 			fmt.Fprint(w, `{"widgets":[]}`)
 		case "/api/v2/audit/events":
 			q := r.URL.Query()
@@ -71,7 +75,7 @@ func fakeAudit(t *testing.T, monitorsStatus int, audit string) *httptest.Server 
 				if !strings.Contains(q.Get("filter[query]"), "audit_trail_state") {
 					t.Errorf("switch query %q", q.Get("filter[query]"))
 				}
-				fmt.Fprintf(w, `{"data":[{"attributes":{"timestamp":"2026-11-20T00:00:00Z","attributes":{"asset":{"new_value":{"enabled":%t}}}}}]}`, audit == "on")
+				fmt.Fprintf(w, `{"data":[{"attributes":{"timestamp":"2026-11-20T00:00:00Z","attributes":{"asset":{"new_value":{"enabled":%t}}}}}]}`, audit != "off")
 			default:
 				if q.Get("filter[query]") != viewQuery || q.Get("filter[from]") != "2026-11-20T00:00:00Z" {
 					t.Errorf("views query %q from %q", q.Get("filter[query]"), q.Get("filter[from]"))
@@ -326,5 +330,36 @@ func TestSLORefs(t *testing.T) {
 	named, any := sloRefs(ws)
 	if strings.Join(named, ",") != "a,b" || !any {
 		t.Errorf("named %v any %v", named, any)
+	}
+}
+
+// A dashboard whose widgets cannot be read makes SLOs gaps (an SLO shown
+// only there could look unused); dashboards and monitors keep their rows.
+func TestUsageWidgetsFail(t *testing.T) {
+	srv := fakeAudit(t, 0, "widgets-fail")
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
+	r, err := c.Usage(context.Background(), Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, u := range r.Usage {
+		if u.Kind == KindSLO && u.Source != SourceSLOAlerting {
+			t.Errorf("slo row %s from %s", u.ID, u.Source)
+		}
+		kinds[u.Kind]++
+	}
+	if kinds[KindMonitor] == 0 || kinds[KindDashboard] != 2 {
+		t.Errorf("rows %v", kinds)
+	}
+	gaps := 0
+	for _, g := range r.Gaps {
+		if g.Kind == KindSLO && strings.Contains(g.Reason, "widgets on dashboards could not be read") {
+			gaps++
+		}
+	}
+	if gaps != 2 {
+		t.Errorf("%d slo widget gaps, want 2", gaps)
 	}
 }
