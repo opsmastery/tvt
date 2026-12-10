@@ -23,6 +23,11 @@ type auditEvent struct {
 	Attributes struct {
 		Timestamp  string `json:"timestamp"`
 		Attributes struct {
+			Asset struct {
+				NewValue struct {
+					Enabled *bool `json:"enabled"`
+				} `json:"new_value"`
+			} `json:"asset"`
 			HTTP struct {
 				URLDetails struct {
 					Path string `json:"path"`
@@ -48,6 +53,18 @@ type auditPage struct {
 // would hide views). When Audit Trail is not readable it sets r.AuditGap
 // and returns no views: the assets stay gaps.
 func (c *Client) auditViews(ctx context.Context, now time.Time, r *Result) (map[string]time.Time, error) {
+	views, err := c.readViews(ctx, now, r)
+	if err != nil && ctx.Err() == nil {
+		// Monitor evidence does not depend on Audit Trail: a failed read
+		// makes dashboards and SLOs gaps, never the whole run fail.
+		r.AuditFrom = time.Time{}
+		r.AuditGap = "views are in Audit Trail, which could not be read: " + err.Error()
+		return nil, nil
+	}
+	return views, err
+}
+
+func (c *Client) readViews(ctx context.Context, now time.Time, r *Result) (map[string]time.Time, error) {
 	from := now.Add(-auditLookback)
 	oldest, err := c.auditEdge(ctx, "*", from, now, "timestamp")
 	switch {
@@ -56,17 +73,21 @@ func (c *Client) auditViews(ctx context.Context, now time.Time, r *Result) (map[
 		return nil, nil
 	case err != nil:
 		return nil, err
-	case oldest.IsZero():
+	case oldest.T.IsZero():
 		r.AuditGap = "views are in Audit Trail, which holds no events yet"
 		return nil, nil
 	}
-	start := oldest
+	start := oldest.T
 	switched, err := c.auditEdge(ctx, `@evt.name:"Audit Trail" @asset.type:audit_trail_state`, from, now, "-timestamp")
 	if err != nil {
 		return nil, err
 	}
-	if switched.After(start) {
-		start = switched
+	if switched.Enabled != nil && !*switched.Enabled {
+		r.AuditGap = "views are in Audit Trail, which was switched off at " + switched.T.Format(time.RFC3339)
+		return nil, nil
+	}
+	if switched.T.After(start) {
+		start = switched.T
 	}
 	r.AuditFrom = start
 
@@ -101,9 +122,16 @@ func (c *Client) auditViews(ctx context.Context, now time.Time, r *Result) (map[
 	return nil, fmt.Errorf("datadog: /api/v2/audit/events: more than %d pages", maxPages)
 }
 
-// auditEdge returns the timestamp of the first event matching query in
-// [from, to], in the given sort order; zero when there is none.
-func (c *Client) auditEdge(ctx context.Context, query string, from, to time.Time, sort string) (time.Time, error) {
+// edge is the first event of an audit query: its time (zero when there is
+// none) and, for an Audit Trail switch, whether it switched it on.
+type edge struct {
+	T       time.Time
+	Enabled *bool
+}
+
+// auditEdge returns the first event matching query in [from, to], in the
+// given sort order.
+func (c *Client) auditEdge(ctx context.Context, query string, from, to time.Time, sort string) (edge, error) {
 	q := url.Values{
 		"filter[query]": {query},
 		"filter[from]":  {from.Format(time.RFC3339Nano)},
@@ -113,12 +141,13 @@ func (c *Client) auditEdge(ctx context.Context, query string, from, to time.Time
 	}
 	var p auditPage
 	if err := c.getJSON(ctx, "/api/v2/audit/events", q, &p); err != nil {
-		return time.Time{}, err
+		return edge{}, err
 	}
 	if len(p.Data) == 0 {
-		return time.Time{}, nil
+		return edge{}, nil
 	}
-	return parseTime(p.Data[0].Attributes.Timestamp), nil
+	a := p.Data[0].Attributes
+	return edge{T: parseTime(a.Timestamp), Enabled: a.Attributes.Asset.NewValue.Enabled}, nil
 }
 
 // viewKey maps an API path to "dashboard/<id>" or "slo/<id>". List and

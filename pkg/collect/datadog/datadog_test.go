@@ -2,6 +2,7 @@ package datadog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,13 +16,15 @@ var now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 // fake serves a small account: monitors in each state, a dashboard and
 // three SLOs, one with an SLO alert firing now.
 func fake(t *testing.T, monitorsStatus int) *httptest.Server {
-	return fakeAudit(t, monitorsStatus, false)
+	return fakeAudit(t, monitorsStatus, "forbidden")
 }
 
-// fakeAudit is fake with Audit Trail readable when audit is true: history
-// from Nov 1, Audit Trail last switched on Nov 20, and views of one
-// dashboard and one SLO after that, plus list and search requests.
-func fakeAudit(t *testing.T, monitorsStatus int, audit bool) *httptest.Server {
+// fakeAudit is fake with Audit Trail in the given state. "on": history
+// from Nov 1, Audit Trail last switched on on Nov 20, and views of one
+// dashboard and one SLO after that, plus list and search requests. "off":
+// the same, last switched off. "error": Audit Trail answers 500.
+// "forbidden": 403.
+func fakeAudit(t *testing.T, monitorsStatus int, audit string) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("DD-API-KEY") != "k" || r.Header.Get("DD-APPLICATION-KEY") != "a" {
@@ -50,19 +53,25 @@ func fakeAudit(t *testing.T, monitorsStatus int, audit bool) *httptest.Server {
  {"id":8,"name":"recovered inside the window","type":"query alert","overall_state":"No Data","overall_state_modified":"2026-12-09T00:00:00+00:00"}
 ]`)
 		case "/api/v1/dashboard":
-			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout"},{"id":"zzz-yyy-xxx","title":"Unopened"}]}`)
+			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout","created_at":"2026-01-01T00:00:00+00:00"},{"id":"zzz-yyy-xxx","title":"Unopened","created_at":"2026-12-01T00:00:00.5+00:00"}]}`)
+		case "/api/v1/dashboard/abc-def":
+			fmt.Fprint(w, `{"widgets":[{"definition":{"type":"timeseries"}},{"definition":{"type":"group","widgets":[{"definition":{"type":"slo","slo_id":"slo-a"}}]}}]}`)
+		case "/api/v1/dashboard/zzz-yyy-xxx":
+			fmt.Fprint(w, `{"widgets":[]}`)
 		case "/api/v2/audit/events":
 			q := r.URL.Query()
 			switch {
-			case !audit:
+			case audit == "forbidden":
 				http.Error(w, `{"errors":["Forbidden"]}`, http.StatusForbidden)
+			case audit == "error":
+				http.Error(w, `{"errors":["boom"]}`, http.StatusInternalServerError)
 			case q.Get("sort") == "timestamp":
 				fmt.Fprint(w, `{"data":[{"attributes":{"timestamp":"2026-11-01T00:00:00Z"}}]}`)
 			case q.Get("sort") == "-timestamp":
 				if !strings.Contains(q.Get("filter[query]"), "audit_trail_state") {
 					t.Errorf("switch query %q", q.Get("filter[query]"))
 				}
-				fmt.Fprint(w, `{"data":[{"attributes":{"timestamp":"2026-11-20T00:00:00Z"}}]}`)
+				fmt.Fprintf(w, `{"data":[{"attributes":{"timestamp":"2026-11-20T00:00:00Z","attributes":{"asset":{"new_value":{"enabled":%t}}}}}]}`, audit == "on")
 			default:
 				if q.Get("filter[query]") != viewQuery || q.Get("filter[from]") != "2026-11-20T00:00:00Z" {
 					t.Errorf("views query %q from %q", q.Get("filter[query]"), q.Get("filter[from]"))
@@ -77,7 +86,7 @@ func fakeAudit(t *testing.T, monitorsStatus int, audit bool) *httptest.Server {
 				fmt.Fprint(w, `{"data":[`+ev("2026-12-09T10:00:00Z", "/api/v1/dashboard/abc-def")+`,`+ev("2026-12-07T00:00:00Z", "/api/v1/slo/slo-b/history")+`],"meta":{"page":{}}}`)
 			}
 		case "/api/v1/slo":
-			fmt.Fprint(w, `{"data":[{"id":"slo-a","name":"Checkout availability"},{"id":"slo-b","name":"Search latency"},{"id":"slo-c","name":"Login availability"}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"slo-a","name":"Checkout availability","created_at":1767225600},{"id":"slo-b","name":"Search latency","created_at":1767225600},{"id":"slo-c","name":"Login availability"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -217,7 +226,7 @@ func TestNoRedirect(t *testing.T) {
 // With Audit Trail readable, dashboards and SLOs get rows: the last browser
 // view, or the start of complete history when not viewed since.
 func TestUsageAudit(t *testing.T) {
-	srv := fakeAudit(t, 0, true)
+	srv := fakeAudit(t, 0, "on")
 	defer srv.Close()
 	c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
 	r, err := c.Usage(context.Background(), Options{Now: now})
@@ -236,11 +245,13 @@ func TestUsageAudit(t *testing.T) {
 		at     time.Time
 		source string
 	}{
-		"dashboard/abc-def":     {time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC), SourceAuditView},
-		"dashboard/zzz-yyy-xxx": {start, SourceAuditNoView},
-		"slo/slo-a":             {start, SourceAuditNoView},
-		"slo/slo-b":             {time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), SourceAuditView},
-		"slo/slo-c":             {now, SourceSLOAlerting},
+		"dashboard/abc-def": {time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC), SourceAuditView},
+		// Made after history starts: its creation is the bound.
+		"dashboard/zzz-yyy-xxx": {time.Date(2026, 12, 1, 0, 0, 0, 500000000, time.UTC), SourceAuditNoView},
+		// Not opened, but an slo widget in a group on abc-def shows it.
+		"slo/slo-a": {time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC), SourceDashboardWidget},
+		"slo/slo-b": {time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), SourceAuditView},
+		"slo/slo-c": {now, SourceSLOAlerting},
 	}
 	for k, w := range want {
 		u, ok := got[k]
@@ -271,5 +282,49 @@ func TestViewKey(t *testing.T) {
 		if got := viewKey(path); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
+	}
+}
+
+// Audit Trail switched off, or failing, leaves dashboards and SLOs as
+// gaps and still writes monitor evidence.
+func TestUsageAuditUnusable(t *testing.T) {
+	for state, reason := range map[string]string{"off": "switched off at 2026-11-20", "error": "could not be read"} {
+		srv := fakeAudit(t, 0, state)
+		c := &Client{BaseURL: srv.URL, APIKey: "k", AppKey: "a", HTTP: srv.Client()}
+		r, err := c.Usage(context.Background(), Options{Now: now})
+		srv.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
+		if !r.AuditFrom.IsZero() || !strings.Contains(r.AuditGap, reason) {
+			t.Errorf("%s: from %v gap %q", state, r.AuditFrom, r.AuditGap)
+		}
+		monitors := 0
+		for _, u := range r.Usage {
+			switch u.Kind {
+			case KindMonitor:
+				monitors++
+			case KindDashboard:
+				t.Errorf("%s: dashboard row %s", state, u.ID)
+			case KindSLO:
+				if u.Source != SourceSLOAlerting {
+					t.Errorf("%s: slo row %s from %s", state, u.ID, u.Source)
+				}
+			}
+		}
+		if monitors == 0 {
+			t.Errorf("%s: no monitor rows", state)
+		}
+	}
+}
+
+func TestSLORefs(t *testing.T) {
+	var ws []widget
+	if err := json.Unmarshal([]byte(`[{"definition":{"type":"slo","slo_id":"a"}},{"definition":{"type":"group","widgets":[{"definition":{"type":"slo","slo_id":"b"}},{"definition":{"type":"slo_list"}}]}}]`), &ws); err != nil {
+		t.Fatal(err)
+	}
+	named, any := sloRefs(ws)
+	if strings.Join(named, ",") != "a,b" || !any {
+		t.Errorf("named %v any %v", named, any)
 	}
 }

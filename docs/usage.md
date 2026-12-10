@@ -36,7 +36,8 @@ slo,abc123,2026-12-10T12:00:00Z,datadog:slo-alerting-now
 | `last-state-change` | The monitor is not alerting, so it cannot have alerted after its last state change | That change |
 | `slo-alerting-now` | An SLO alert naming the SLO is alerting | The run time |
 | `audit-view` | Someone opened the dashboard or SLO in a browser (Audit Trail) | The latest view |
-| `audit-no-view` | Not opened in a browser since complete Audit Trail history starts | That start: the later of the oldest event kept and the last time Audit Trail was switched |
+| `audit-no-view` | Not opened in a browser since complete Audit Trail history starts | That start (the later of the oldest event kept and the last time Audit Trail was switched on), or the asset's creation if later |
+| `dashboard-widget` | An SLO shown on a dashboard, by an SLO widget or an SLO list | The dashboard's `last_used` |
 
 ## Audit Trail
 
@@ -44,6 +45,7 @@ A view is the request the browser makes when someone opens a dashboard or an SLO
 
 - Views through shared or public links, embeds and API keys are not recorded, so they do not count. An owner signs off every retirement in opsmk.
 - The dashboard list page re-fetches recently opened dashboards, which count as views. That can only keep a dashboard.
+- If Audit Trail is switched off now, or cannot be read, dashboards and SLOs are gaps; monitor rows are still written.
 - History starts when Audit Trail was enabled. Until it covers opsmk's idle period, `audit-no-view` rows are recent and nothing is retired.
 
 ## Gaps
