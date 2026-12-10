@@ -39,8 +39,10 @@ type Gap struct {
 	Reason          string
 }
 
-// Options sets the reference time.
+// Options holds settings for Usage.
 type Options struct {
+	// Now is the time of the read; zero means the current time. The state
+	// read is always live, so only tests set it.
 	Now time.Time
 }
 
@@ -64,7 +66,6 @@ type monitor struct {
 	Query                string `json:"query"`
 	OverallState         string `json:"overall_state"`
 	OverallStateModified string `json:"overall_state_modified"`
-	Created              string `json:"created"`
 }
 
 // sloRef finds the SLO id in an SLO alert's query: error_budget("id") or
@@ -88,7 +89,7 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 		id := strconv.FormatInt(m.ID, 10)
 		u, ok := monitorUsage(m, o.Now)
 		if !ok {
-			r.Gaps = append(r.Gaps, Gap{Kind: KindMonitor, ID: id, Title: m.Name, Reason: "no state change time"})
+			r.Gaps = append(r.Gaps, Gap{Kind: KindMonitor, ID: id, Title: m.Name, Reason: "not alerting, and Datadog gives no time for its last state change"})
 			continue
 		}
 		r.Usage = append(r.Usage, u)
@@ -132,17 +133,16 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 
 // monitorUsage applies ADR 0014's monitor rule: a monitor alerting now was
 // used now; any other cannot have alerted after its last state change, so
-// that change (or its creation) is an upper bound on its last use.
+// that change is an upper bound on its last use.
 func monitorUsage(m monitor, now time.Time) (Usage, bool) {
 	u := Usage{Kind: KindMonitor, ID: strconv.FormatInt(m.ID, 10), Title: m.Name}
 	if alerting(m.OverallState) {
 		u.LastUsed, u.Source = now, SourceAlertingNow
 		return u, true
 	}
+	// Without the time of the last change there is no bound: creation is
+	// not one, since nothing proves the monitor never changed state.
 	changed := parseTime(m.OverallStateModified)
-	if changed.IsZero() {
-		changed = parseTime(m.Created) // never changed state since it was made
-	}
 	if changed.IsZero() {
 		return u, false
 	}

@@ -17,7 +17,6 @@ import (
 type usageOptions struct {
 	Source string
 	Out    string
-	Now    string
 	Gaps   bool
 }
 
@@ -43,7 +42,6 @@ Flags:`)
 	}
 	fs.StringVar(&o.Source, "source", "datadog", "vendor to read (datadog)")
 	fs.StringVar(&o.Out, "out", "vendor-usage.csv", "CSV to write; - for standard output")
-	fs.StringVar(&o.Now, "now", "", "reference time, RFC 3339 (default: now)")
 	fs.BoolVar(&o.Gaps, "gaps", false, "list every asset without evidence")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -70,19 +68,11 @@ Flags:`)
 var newDatadogClient = datadog.New
 
 func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, stdout, stderr io.Writer) error {
-	now := time.Now().UTC()
-	if o.Now != "" {
-		t, err := time.Parse(time.RFC3339, o.Now)
-		if err != nil {
-			return fmt.Errorf("--now: %w", err)
-		}
-		now = t.UTC()
-	}
 	c, err := newDatadogClient(getenv("DD_SITE"), getenv("DD_API_KEY"), getenv("DD_APP_KEY"))
 	if err != nil {
 		return err
 	}
-	r, err := c.Usage(ctx, datadog.Options{Now: now})
+	r, err := c.Usage(ctx, datadog.Options{})
 	if err != nil {
 		if datadog.Forbidden(err) {
 			return fmt.Errorf("%w (the application key needs monitors_read, dashboards_read and slos_read)", err)

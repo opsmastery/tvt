@@ -75,7 +75,6 @@ func TestUsage(t *testing.T) {
 		"monitor/2": {d("2026-12-04T01:00:00Z"), SourceLastChange},
 		"monitor/3": {d("2026-08-01T00:00:00Z"), SourceLastChange},
 		"monitor/4": {d("2026-12-09T00:00:00Z"), SourceLastChange},
-		"monitor/5": {d("2026-10-01T00:00:00.123456Z"), SourceLastChange},
 		"monitor/6": {d("2026-12-05T00:00:00Z"), SourceLastChange},
 		"monitor/8": {d("2026-12-09T00:00:00Z"), SourceLastChange},
 		"monitor/9": {now, SourceAlertingNow},
@@ -100,7 +99,8 @@ func TestUsage(t *testing.T) {
 	}
 	// slo-a's alert fired once but is quiet now: an old alert is a lower
 	// bound on its use (it may be viewed daily), so it is a gap.
-	for _, k := range []string{"monitor/7", "dashboard/abc-def", "slo/slo-a", "slo/slo-b"} {
+	// monitor/5 has only a creation time: not proof it never changed state.
+	for _, k := range []string{"monitor/5", "monitor/7", "dashboard/abc-def", "slo/slo-a", "slo/slo-b"} {
 		if !gaps[k] {
 			t.Errorf("%s is not a gap", k)
 		}

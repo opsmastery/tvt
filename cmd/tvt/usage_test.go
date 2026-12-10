@@ -43,7 +43,7 @@ func TestUsageCommand(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "usage.csv")
 	env := map[string]string{"DD_API_KEY": "k", "DD_APP_KEY": "a"}
 	var stdout, stderr bytes.Buffer
-	o := usageOptions{Source: "datadog", Out: out, Now: "2026-12-10T12:00:00Z", Gaps: true}
+	o := usageOptions{Source: "datadog", Out: out, Gaps: true}
 	if err := runUsage(context.Background(), o, func(k string) string { return env[k] }, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestUsageCommandStdout(t *testing.T) {
 	fakeDatadog(t)
 	env := map[string]string{"DD_API_KEY": "k", "DD_APP_KEY": "a"}
 	var stdout, stderr bytes.Buffer
-	o := usageOptions{Source: "datadog", Out: "-", Now: "2026-12-10T12:00:00Z"}
+	o := usageOptions{Source: "datadog", Out: "-"}
 	if err := runUsage(context.Background(), o, func(k string) string { return env[k] }, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,6 @@ opsmk prune -i snapshot.json --usage vendor-usage.csv
 | --- | --- | --- |
 | `--source` | `datadog` | The vendor to read |
 | `--out` | `vendor-usage.csv` | The CSV to write; `-` for standard output (the summary then goes to standard error) |
-| `--now` | now | Reference time, RFC 3339 |
 | `--gaps` | off | List every asset without evidence |
 
 ## Credentials
@@ -34,11 +33,11 @@ slo,abc123,2026-12-10T12:00:00Z,datadog:slo-alerting-now
 | Source | Meaning | last_used |
 | --- | --- | --- |
 | `alerting-now` | The monitor is in Alert or Warn | The run time |
-| `last-state-change` | The monitor is not alerting, so it cannot have alerted after its last state change | That change, or its creation if it never changed |
+| `last-state-change` | The monitor is not alerting, so it cannot have alerted after its last state change | That change |
 | `slo-alerting-now` | An SLO alert naming the SLO is alerting | The run time |
 
 ## Gaps
 
-An asset tvt has no evidence for gets no row, and `opsmk prune` never retires an asset without a row. Today that is every dashboard, and every SLO without an SLO alert firing now: their views are in Datadog Audit Trail, which tvt does not read yet. The summary counts them; `--gaps` lists each with the reason.
+An asset tvt has no evidence for gets no row, and `opsmk prune` never retires an asset without a row. Today that is every dashboard, every SLO without an SLO alert firing now, and any monitor Datadog gives no last state change time for: their views are in Datadog Audit Trail, which tvt does not read yet. The summary counts them; `--gaps` lists each with the reason.
 
 A monitor that never fires may still guard a rare failure. opsmk lists retirements for an owner to sign off; nothing is deleted.
