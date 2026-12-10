@@ -1,0 +1,224 @@
+package datadog
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"time"
+)
+
+// Asset kinds, as opsmk names them.
+const (
+	KindMonitor   = "monitor"
+	KindDashboard = "dashboard"
+	KindSLO       = "slo"
+)
+
+// Evidence sources written in the usage CSV's source column.
+const (
+	SourceAlertingNow = "alerting-now"
+	SourceLastChange  = "last-state-change"
+	SourceSLOAlerting = "slo-alerting-now"
+)
+
+// Usage is one asset's last use. LastUsed is the latest time the asset
+// could have been used: a time a use was seen, or an upper bound from the
+// evidence (Source says which). It is never zero.
+type Usage struct {
+	Kind, ID, Title string
+	LastUsed        time.Time
+	Source          string
+}
+
+// Gap is an asset tvt has no usage evidence for, and why.
+type Gap struct {
+	Kind, ID, Title string
+	Reason          string
+}
+
+// Options holds settings for Usage.
+type Options struct {
+	// Now is the time of the read; zero means the current time. The state
+	// read is always live, so only tests set it.
+	Now time.Time
+}
+
+// Result is the usage of every asset, and the assets without evidence.
+type Result struct {
+	Usage []Usage
+	Gaps  []Gap
+	// Monitors, Dashboards and SLOs count the assets read.
+	Monitors, Dashboards, SLOs int
+}
+
+const (
+	pageSize = 100
+	maxPages = 10000
+)
+
+type monitor struct {
+	ID                   int64  `json:"id"`
+	Name                 string `json:"name"`
+	Type                 string `json:"type"`
+	Query                string `json:"query"`
+	OverallState         string `json:"overall_state"`
+	OverallStateModified string `json:"overall_state_modified"`
+}
+
+// sloRef finds the SLO id in an SLO alert's query: error_budget("id") or
+// burn_rate("id").
+var sloRef = regexp.MustCompile(`(?:error_budget|burn_rate)\("([^"]+)"\)`)
+
+// Usage reads every monitor, dashboard and SLO and works out when each was
+// last used (ADR 0014).
+func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
+	var r Result
+	if o.Now.IsZero() {
+		o.Now = time.Now().UTC()
+	}
+	monitors, err := c.monitors(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.Monitors = len(monitors)
+	sloAlerting := map[string]bool{}
+	for _, m := range monitors {
+		id := strconv.FormatInt(m.ID, 10)
+		u, ok := monitorUsage(m, o.Now)
+		if !ok {
+			r.Gaps = append(r.Gaps, Gap{Kind: KindMonitor, ID: id, Title: m.Name, Reason: "not alerting, and Datadog gives no time for its last state change"})
+			continue
+		}
+		r.Usage = append(r.Usage, u)
+		// An SLO alert firing now is a use of its SLO, now.
+		if m.Type == "slo alert" && u.Source == SourceAlertingNow {
+			for _, sm := range sloRef.FindAllStringSubmatch(m.Query, -1) {
+				sloAlerting[sm[1]] = true
+			}
+		}
+	}
+
+	dashboards, err := c.dashboards(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.Dashboards = len(dashboards)
+	for _, d := range dashboards {
+		r.Gaps = append(r.Gaps, Gap{Kind: KindDashboard, ID: d.ID, Title: d.Title, Reason: "views are in Audit Trail, not read yet"})
+	}
+
+	slos, err := c.slos(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.SLOs = len(slos)
+	for _, s := range slos {
+		if sloAlerting[s.ID] {
+			r.Usage = append(r.Usage, Usage{Kind: KindSLO, ID: s.ID, Title: s.Name, LastUsed: o.Now, Source: SourceSLOAlerting})
+			continue
+		}
+		r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now, and views are in Audit Trail, not read yet"})
+	}
+	sort.Slice(r.Usage, func(i, j int) bool {
+		if r.Usage[i].Kind != r.Usage[j].Kind {
+			return r.Usage[i].Kind < r.Usage[j].Kind
+		}
+		return r.Usage[i].ID < r.Usage[j].ID
+	})
+	return r, nil
+}
+
+// monitorUsage applies ADR 0014's monitor rule: a monitor alerting now was
+// used now; any other cannot have alerted after its last state change, so
+// that change is an upper bound on its last use.
+func monitorUsage(m monitor, now time.Time) (Usage, bool) {
+	u := Usage{Kind: KindMonitor, ID: strconv.FormatInt(m.ID, 10), Title: m.Name}
+	if alerting(m.OverallState) {
+		u.LastUsed, u.Source = now, SourceAlertingNow
+		return u, true
+	}
+	// Without the time of the last change there is no bound: creation is
+	// not one, since nothing proves the monitor never changed state.
+	changed := parseTime(m.OverallStateModified)
+	if changed.IsZero() {
+		return u, false
+	}
+	u.LastUsed, u.Source = changed, SourceLastChange
+	return u, true
+}
+
+func parseTime(s string) time.Time {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999-07:00"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
+}
+
+func (c *Client) monitors(ctx context.Context) ([]monitor, error) {
+	var all []monitor
+	for page := 0; page < maxPages; page++ {
+		var batch []monitor
+		q := url.Values{"page": {strconv.Itoa(page)}, "page_size": {strconv.Itoa(pageSize)}}
+		if err := c.getJSON(ctx, "/api/v1/monitor", q, &batch); err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < pageSize {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("datadog: /api/v1/monitor: more than %d pages", maxPages)
+}
+
+type dashboard struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+func (c *Client) dashboards(ctx context.Context) ([]dashboard, error) {
+	var all []dashboard
+	for start := 0; start < maxPages*pageSize; start += pageSize {
+		var resp struct {
+			Dashboards []dashboard `json:"dashboards"`
+		}
+		q := url.Values{"count": {strconv.Itoa(pageSize)}, "start": {strconv.Itoa(start)}}
+		if err := c.getJSON(ctx, "/api/v1/dashboard", q, &resp); err != nil {
+			return nil, err
+		}
+		all = append(all, resp.Dashboards...)
+		if len(resp.Dashboards) < pageSize {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("datadog: /api/v1/dashboard: more than %d pages", maxPages)
+}
+
+type slo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (c *Client) slos(ctx context.Context) ([]slo, error) {
+	var all []slo
+	for off := 0; off < maxPages*pageSize; off += pageSize {
+		var resp struct {
+			Data []slo `json:"data"`
+		}
+		q := url.Values{"limit": {strconv.Itoa(pageSize)}, "offset": {strconv.Itoa(off)}}
+		if err := c.getJSON(ctx, "/api/v1/slo", q, &resp); err != nil {
+			return nil, err
+		}
+		all = append(all, resp.Data...)
+		if len(resp.Data) < pageSize {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("datadog: /api/v1/slo: more than %d pages", maxPages)
+}
+
+func alerting(state string) bool { return state == "Alert" || state == "Warn" }

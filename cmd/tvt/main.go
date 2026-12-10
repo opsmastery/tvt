@@ -31,6 +31,7 @@ Commands:
   propose   Write the recommended changes into pipeline configs, as patches or draft PRs
   check     CI gate: fail if a config change drops data an alert, SLO or viewed dashboard uses
   confirm   Record an owner decision (confirm, dismiss, keep) in a pipeline repo
+  usage     Write when each Datadog monitor, dashboard and SLO was last used (read-only)
   version   Print version information
 
 Run 'tvt <command> -h' for command flags.
@@ -60,6 +61,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdCheck(rest, stdout, stderr)
 	case "confirm":
 		return cmdConfirm(rest, stdout, stderr)
+	case "usage":
+		return cmdUsage(rest, stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "tvt", version.String())
 		return exitOK
