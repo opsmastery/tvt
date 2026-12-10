@@ -25,6 +25,7 @@ On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest
 | `tvt propose` | Config changes as a patch per pipeline repo, or a draft PR | [propose.md](docs/propose.md) |
 | `tvt check` | The CI gate: refuses a change that breaks an alert, SLO, viewed dashboard or record | [check.md](docs/check.md) |
 | `tvt confirm` | Records an owner's confirm, dismiss or keep on the PR | [confirm.md](docs/confirm.md) |
+| `tvt usage` | Writes when each Datadog monitor, dashboard and SLO was last used, for `opsmk prune` | [usage.md](docs/usage.md) |
 | `tvt version` | The version, commit and build date | [version.md](docs/version.md) |
 
 ```sh

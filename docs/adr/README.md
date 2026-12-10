@@ -17,6 +17,7 @@ One decision per file, numbered in the order they were written. A decision that 
 | [0011](0011-records-approvals-end-state.md) | Records, approvals bound to evidence, expected end state | Accepted | |
 | [0012](0012-reading-existing-ottl.md) | Reading the OTTL already in a Collector: a narrow extractor | Accepted; corpus gate passed Nov 18 (99.8%) | S8 |
 | [0013](0013-alloy-syntax-package.md) | Read Alloy with Grafana's syntax package; write by splicing | Accepted | |
+| [0014](0014-datadog-collector-asset-usage.md) | A Datadog collector, starting with when each monitor, dashboard and SLO was last used | Proposed | |
 
 ## Format
 
