@@ -22,6 +22,8 @@ const (
 	SourceAlertingNow = "alerting-now"
 	SourceLastChange  = "last-state-change"
 	SourceSLOAlerting = "slo-alerting-now"
+	SourceAuditView   = "audit-view"
+	SourceAuditNoView = "audit-no-view"
 )
 
 // Usage is one asset's last use. LastUsed is the latest time the asset
@@ -52,6 +54,10 @@ type Result struct {
 	Gaps  []Gap
 	// Monitors, Dashboards and SLOs count the assets read.
 	Monitors, Dashboards, SLOs int
+	// AuditFrom is where complete Audit Trail history starts; zero when
+	// Audit Trail is not readable, with AuditGap saying why.
+	AuditFrom time.Time
+	AuditGap  string
 }
 
 const (
@@ -101,13 +107,35 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 
+	views, err := c.auditViews(ctx, o.Now, &r)
+	if err != nil {
+		return r, err
+	}
+	// view gives an asset's row from Audit Trail: its last browser view,
+	// or, with none, the start of complete history (it was not viewed
+	// since then, so its last use is no later).
+	view := func(kind, id, title string) (Usage, bool) {
+		if r.AuditFrom.IsZero() {
+			return Usage{}, false
+		}
+		u := Usage{Kind: kind, ID: id, Title: title, LastUsed: r.AuditFrom, Source: SourceAuditNoView}
+		if t, ok := views[kind+"/"+id]; ok {
+			u.LastUsed, u.Source = t, SourceAuditView
+		}
+		return u, true
+	}
+
 	dashboards, err := c.dashboards(ctx)
 	if err != nil {
 		return r, err
 	}
 	r.Dashboards = len(dashboards)
 	for _, d := range dashboards {
-		r.Gaps = append(r.Gaps, Gap{Kind: KindDashboard, ID: d.ID, Title: d.Title, Reason: "views are in Audit Trail, not read yet"})
+		if u, ok := view(KindDashboard, d.ID, d.Title); ok {
+			r.Usage = append(r.Usage, u)
+			continue
+		}
+		r.Gaps = append(r.Gaps, Gap{Kind: KindDashboard, ID: d.ID, Title: d.Title, Reason: r.AuditGap})
 	}
 
 	slos, err := c.slos(ctx)
@@ -120,7 +148,11 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 			r.Usage = append(r.Usage, Usage{Kind: KindSLO, ID: s.ID, Title: s.Name, LastUsed: o.Now, Source: SourceSLOAlerting})
 			continue
 		}
-		r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now, and views are in Audit Trail, not read yet"})
+		if u, ok := view(KindSLO, s.ID, s.Name); ok {
+			r.Usage = append(r.Usage, u)
+			continue
+		}
+		r.Gaps = append(r.Gaps, Gap{Kind: KindSLO, ID: s.ID, Title: s.Name, Reason: "no SLO alert firing now; " + r.AuditGap})
 	}
 	sort.Slice(r.Usage, func(i, j int) bool {
 		if r.Usage[i].Kind != r.Usage[j].Kind {

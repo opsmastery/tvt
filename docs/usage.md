@@ -18,7 +18,7 @@ opsmk prune -i snapshot.json --usage vendor-usage.csv
 
 ## Credentials
 
-`DD_API_KEY` and `DD_APP_KEY`, from the environment. The application key needs `monitors_read`, `dashboards_read` and `slos_read`. `DD_SITE` must be a Datadog domain (`datadoghq.eu`, `us5.datadoghq.com`, `ddog-gov.com` and so on). tvt follows no redirect, so the keys only go to Datadog.
+`DD_API_KEY` and `DD_APP_KEY`, from the environment. The application key needs `monitors_read`, `dashboards_read` and `slos_read`, plus `audit_logs_read` for dashboard and SLO views (the account needs Audit Trail enabled). `DD_SITE` must be a Datadog domain (`datadoghq.eu`, `us5.datadoghq.com`, `ddog-gov.com` and so on). tvt follows no redirect, so the keys only go to Datadog.
 
 ## The CSV
 
@@ -35,9 +35,19 @@ slo,abc123,2026-12-10T12:00:00Z,datadog:slo-alerting-now
 | `alerting-now` | The monitor is in Alert or Warn | The run time |
 | `last-state-change` | The monitor is not alerting, so it cannot have alerted after its last state change | That change |
 | `slo-alerting-now` | An SLO alert naming the SLO is alerting | The run time |
+| `audit-view` | Someone opened the dashboard or SLO in a browser (Audit Trail) | The latest view |
+| `audit-no-view` | Not opened in a browser since complete Audit Trail history starts | That start: the later of the oldest event kept and the last time Audit Trail was switched |
+
+## Audit Trail
+
+A view is the request the browser makes when someone opens a dashboard or an SLO, recorded by Audit Trail with the user's session. tvt's own reads use API keys and never count. Three things to know:
+
+- Views through shared or public links, embeds and API keys are not recorded, so they do not count. An owner signs off every retirement in opsmk.
+- The dashboard list page re-fetches recently opened dashboards, which count as views. That can only keep a dashboard.
+- History starts when Audit Trail was enabled. Until it covers opsmk's idle period, `audit-no-view` rows are recent and nothing is retired.
 
 ## Gaps
 
-An asset tvt has no evidence for gets no row, and `opsmk prune` never retires an asset without a row. Today that is every dashboard, every SLO without an SLO alert firing now, and any monitor Datadog gives no last state change time for: their views are in Datadog Audit Trail, which tvt does not read yet. The summary counts them; `--gaps` lists each with the reason.
+An asset tvt has no evidence for gets no row, and `opsmk prune` never retires an asset without a row. That is any monitor Datadog gives no last state change time for, and, when the key cannot read Audit Trail or it holds no events yet, every dashboard and every SLO without an SLO alert firing now. The summary counts them; `--gaps` lists each with the reason.
 
 A monitor that never fires may still guard a rare failure. opsmk lists retirements for an owner to sign off; nothing is deleted.
