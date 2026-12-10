@@ -34,7 +34,8 @@ func fake(t *testing.T, eventsStatus int) *httptest.Server {
  {"id":4,"name":"went no data yesterday","type":"query alert","overall_state":"No Data","overall_state_modified":"2026-12-09T00:00:00+00:00"},
  {"id":5,"name":"never changed","type":"query alert","overall_state":"OK","created":"2026-10-01T00:00:00.123456+00:00"},
  {"id":6,"name":"burn","type":"slo alert","query":"burn_rate(\"slo-a\").over(\"7d\").long_window(\"1h\").short_window(\"5m\") > 14.4","overall_state":"OK","overall_state_modified":"2026-12-05T00:00:00+00:00"},
- {"id":7,"name":"no times","type":"query alert","overall_state":"OK"}
+ {"id":7,"name":"no times","type":"query alert","overall_state":"OK"},
+ {"id":8,"name":"recovered inside the window","type":"query alert","overall_state":"No Data","overall_state_modified":"2026-12-09T00:00:00+00:00"}
 ]`)
 		case "/api/v2/events":
 			if eventsStatus != 0 {
@@ -53,7 +54,9 @@ func fake(t *testing.T, eventsStatus int) *httptest.Server {
 			}
 			fmt.Fprint(w, `{"data":[
  {"attributes":{"timestamp":"2026-12-05T00:00:00Z","attributes":{"monitor_id":6,"monitor":{"transition":{"destination_state":"Warn"}}}}},
- {"attributes":{"timestamp":"2026-12-09T00:00:00Z","attributes":{"monitor_id":4,"monitor":{"transition":{"destination_state":"No Data"}}}}}
+ {"attributes":{"timestamp":"2026-12-09T00:00:00Z","attributes":{"monitor_id":4,"monitor":{"transition":{"source_state":"OK","destination_state":"No Data"}}}}},
+ {"attributes":{"timestamp":"2026-12-07T00:00:00Z","attributes":{"monitor_id":8,"monitor":{"transition":{"source_state":"Alert","destination_state":"OK"}}}}},
+ {"attributes":{"timestamp":"2026-12-09T00:00:00Z","attributes":{"monitor_id":8,"monitor":{"transition":{"source_state":"OK","destination_state":"No Data"}}}}}
 ],"meta":{"page":{}}}`)
 		case "/api/v1/dashboard":
 			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout"}]}`)
@@ -88,7 +91,10 @@ func TestUsage(t *testing.T) {
 		"monitor/1": {now, SourceAlertingNow},
 		"monitor/2": {time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
 		"monitor/3": {time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), SourceStateUnchanged},
-		"monitor/4": {eventsFrom, SourceNoAlertEvent},
+		"monitor/4": {time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), SourceNoAlertEvent},
+		// Alerting since before the window, recovered inside it: alerting
+		// until the recovery, never the window's start.
+		"monitor/8": {time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
 		"monitor/5": {time.Date(2026, 10, 1, 0, 0, 0, 123456000, time.UTC), SourceStateUnchanged},
 		"monitor/6": {time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), SourceAlertEvent},
 		"slo/slo-a": {time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), SourceSLOAlert},
@@ -115,7 +121,7 @@ func TestUsage(t *testing.T) {
 			t.Errorf("%s is not a gap", k)
 		}
 	}
-	if r.Monitors != 7 || r.Dashboards != 1 || r.SLOs != 2 {
+	if r.Monitors != 8 || r.Dashboards != 1 || r.SLOs != 2 {
 		t.Errorf("counts %d %d %d", r.Monitors, r.Dashboards, r.SLOs)
 	}
 }

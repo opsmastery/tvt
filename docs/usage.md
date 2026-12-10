@@ -27,7 +27,7 @@ opsmk prune -i snapshot.json --usage vendor-usage.csv
 
 ```
 kind,id,last_used,source
-monitor,349997321,2026-11-25T18:57:13Z,datadog:no-alert-event
+monitor,349997321,2026-11-30T21:51:49Z,datadog:no-alert-event
 slo,abc123,2026-12-05T00:00:00Z,datadog:slo-alert
 ```
 
@@ -36,9 +36,9 @@ slo,abc123,2026-12-05T00:00:00Z,datadog:slo-alert
 | Source | Meaning | last_used |
 | --- | --- | --- |
 | `alerting-now` | The monitor is in Alert or Warn | The run time |
-| `alert-event` | An alert event (a transition to Alert or Warn) in the event window | Its time |
-| `state-unchanged` | No alert event, and the state has not changed since before the event window | That last state change (or creation) |
-| `no-alert-event` | No alert event, and the state changed inside the event window, but not to Alert or Warn | The event window's start |
+| `alert-event` | An event in the event window that moved into or out of Alert or Warn | The latest one's time: the monitor was alerting up to then |
+| `state-unchanged` | No such event, and the state has not changed since before the event window | That last state change (or creation) |
+| `no-alert-event` | No such event, and the state changed inside the event window | That last state change |
 | `slo-alert` | An SLO alert naming the SLO fired | The alert's time |
 
 ## Gaps

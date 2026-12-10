@@ -19,9 +19,8 @@ What a read-only key can see, checked on a lab account on Dec 10, 2026:
 2. **`last_used` is the latest time the asset could have been used, never empty.** It is either a time tvt saw a use, or an upper bound from the evidence. So a longer idle period in opsmk than tvt's window can only keep an asset, never retire one wrongly. A missed use is a bug, as everywhere in tvt.
 3. **A monitor is used when it alerts (Alert or Warn).** Rules, in order:
    - alerting now: `last_used` is the scan time (`source: alerting-now`);
-   - an alert event in the event window: its time (`alert-event`);
-   - no alert event, and the last state change is older than the event window: the time of that change (`state-unchanged`); it cannot have alerted since;
-   - no alert event, and the last state change is inside the event window: the window's start (`no-alert-event`).
+   - an event in the event window that moved into or out of Alert or Warn: the latest one's time (`alert-event`); the monitor was alerting up to then;
+   - otherwise the time of the last state change, or creation (`state-unchanged` when it is older than the event window, `no-alert-event` when inside it). A monitor not alerting now cannot have been alerting after its last change, so this is an upper bound either way.
    The event window is the shorter of `--window` and `--event-retention` (default 15 days, so a plan that keeps events longer only needs the flag raised). A monitor that never fires may still guard a rare failure: opsmk lists retirements for an owner's sign-off, it never deletes.
 4. **An SLO is used when one of its SLO alerts fired** (an `slo alert` monitor whose query names the SLO id), at that alert's time (`slo-alert`). An SLO whose alerts did not fire gets no row: views are not readable yet, so silence is not evidence.
 5. **Dashboards get no rows until Audit Trail is read.** Every dashboard and every SLO without a row is listed as a gap with the reason, in the command's output.

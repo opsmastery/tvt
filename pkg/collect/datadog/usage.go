@@ -154,11 +154,12 @@ func (c *Client) Usage(ctx context.Context, o Options) (Result, error) {
 }
 
 // monitorUsage applies ADR 0014's monitor rules. lastAlert is the latest
-// alert event at or after eventsFrom, zero when none.
+// event at or after eventsFrom that moved into or out of Alert or Warn (the
+// monitor was alerting up to then), zero when none.
 func monitorUsage(m monitor, lastAlert time.Time, eventsFrom, now time.Time) (Usage, bool) {
 	u := Usage{Kind: KindMonitor, ID: strconv.FormatInt(m.ID, 10), Title: m.Name}
 	switch {
-	case m.OverallState == "Alert" || m.OverallState == "Warn":
+	case alerting(m.OverallState):
 		u.LastUsed, u.Source = now, SourceAlertingNow
 		return u, true
 	case !lastAlert.IsZero():
@@ -172,10 +173,11 @@ func monitorUsage(m monitor, lastAlert time.Time, eventsFrom, now time.Time) (Us
 	if changed.IsZero() {
 		return u, false
 	}
-	if changed.Before(eventsFrom) {
-		u.LastUsed, u.Source = changed, SourceStateUnchanged
-	} else {
-		u.LastUsed, u.Source = eventsFrom, SourceNoAlertEvent
+	// Not alerting now, so it cannot have been alerting after its last
+	// change: that change is an upper bound either way.
+	u.LastUsed, u.Source = changed, SourceStateUnchanged
+	if !changed.Before(eventsFrom) {
+		u.Source = SourceNoAlertEvent
 	}
 	return u, true
 }
@@ -252,7 +254,8 @@ func (c *Client) slos(ctx context.Context) ([]slo, error) {
 }
 
 // lastAlerts returns, per monitor id, the latest event in [from, to] whose
-// transition ends in Alert or Warn.
+// transition starts or ends in Alert or Warn: up to that time the monitor
+// was alerting.
 func (c *Client) lastAlerts(ctx context.Context, from, to time.Time) (map[int64]time.Time, error) {
 	last := map[int64]time.Time{}
 	cursor := ""
@@ -274,6 +277,7 @@ func (c *Client) lastAlerts(ctx context.Context, from, to time.Time) (map[int64]
 						MonitorID int64 `json:"monitor_id"`
 						Monitor   struct {
 							Transition struct {
+								Source      string `json:"source_state"`
 								Destination string `json:"destination_state"`
 							} `json:"transition"`
 						} `json:"monitor"`
@@ -291,9 +295,7 @@ func (c *Client) lastAlerts(ctx context.Context, from, to time.Time) (map[int64]
 		}
 		for _, e := range resp.Data {
 			a := e.Attributes.Attributes
-			switch a.Monitor.Transition.Destination {
-			case "Alert", "Warn":
-			default:
+			if tr := a.Monitor.Transition; !alerting(tr.Destination) && !alerting(tr.Source) {
 				continue
 			}
 			t := parseTime(e.Attributes.Timestamp)
@@ -308,3 +310,5 @@ func (c *Client) lastAlerts(ctx context.Context, from, to time.Time) (map[int64]
 	}
 	return nil, fmt.Errorf("datadog: /api/v2/events: more than %d pages", maxPages)
 }
+
+func alerting(state string) bool { return state == "Alert" || state == "Warn" }
