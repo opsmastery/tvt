@@ -28,6 +28,8 @@ func fakeDatadog(t *testing.T) {
 			fmt.Fprint(w, `{"dashboards":[{"id":"abc-def","title":"Checkout"}]}`)
 		case "/api/v1/slo":
 			fmt.Fprint(w, `{"data":[]}`)
+		case "/api/v2/audit/events":
+			http.Error(w, `{"errors":["Forbidden"]}`, http.StatusForbidden)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -55,7 +57,7 @@ func TestUsageCommand(t *testing.T) {
 	if string(data) != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", data, want)
 	}
-	for _, s := range []string{"Read 1 monitors, 1 dashboards and 0 SLOs", "dashboard abc-def (Checkout)", "Audit Trail"} {
+	for _, s := range []string{"Read 1 monitors, 1 dashboards and 0 SLOs", "dashboard abc-def (Checkout)", "cannot read (needs audit_logs_read"} {
 		if !strings.Contains(stdout.String(), s) {
 			t.Errorf("summary lacks %q:\n%s", s, stdout.String())
 		}
