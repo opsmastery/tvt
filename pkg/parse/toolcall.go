@@ -5,7 +5,10 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // ToolQuery is one telemetry query an AI agent's tool call ran (S15 item
@@ -33,6 +36,16 @@ var queryKeys = map[string]string{
 // tool's command), lower case.
 var commandKeys = map[string]bool{"command": true, "cmd": true, "script": true, "full_command": true}
 
+// maxToolInput bounds the arguments and the command line read from one
+// tool call (1 MiB), and maxToolQuery one query read from them (64 KiB).
+// An agent's tool call can carry a whole file; a longer input is cut at
+// the bound and what it yields is Capped, so names it spells out still
+// count without parsing megabytes as a query.
+const (
+	maxToolInput = 1 << 20
+	maxToolQuery = 64 << 10
+)
+
 // capMarkers end a value a cap cut short.
 var capMarkers = []string{"…", "...", "[truncated]", "<truncated>", "(truncated)"}
 
@@ -51,7 +64,18 @@ var capMarkers = []string{"…", "...", "[truncated]", "<truncated>", "(truncate
 func ToolCallQueries(tool, args, command string) []ToolQuery {
 	var out []ToolQuery
 	seen := map[string]bool{}
+	cut := false
+	if len(args) > maxToolInput {
+		args, cut = args[:maxToolInput], true
+	}
+	if len(command) > maxToolInput {
+		command, cut = command[:maxToolInput], true
+	}
 	add := func(q ToolQuery) {
+		if len(q.Expr) > maxToolQuery {
+			q.Expr, q.Capped = q.Expr[:maxToolQuery], true
+		}
+		q.Capped = q.Capped || cut
 		q.Expr = strings.TrimSpace(q.Expr)
 		if q.Expr == "" {
 			return
@@ -137,14 +161,79 @@ func cappedArgQueries(args string) []ToolQuery {
 		if !ok {
 			continue
 		}
-		val := m[2]
-		var s string
-		if json.Unmarshal([]byte(`"`+val+`"`), &s) != nil {
-			s = val
-		}
-		out = append(out, ToolQuery{Expr: s, Language: lang, Capped: true})
+		out = append(out, ToolQuery{Expr: unescapeJSONString(m[2]), Language: lang, Capped: true})
 	}
 	return out
+}
+
+// unescapeJSONString decodes the escapes in the body of a JSON string
+// (without its quotes). A malformed or cut-off escape is kept as written.
+func unescapeJSONString(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			b.WriteByte(c)
+			continue
+		}
+		switch e := s[i+1]; e {
+		case '"', '\\', '/':
+			b.WriteByte(e)
+		case 'b':
+			b.WriteByte('\b')
+		case 'f':
+			b.WriteByte('\f')
+		case 'n':
+			b.WriteByte('\n')
+		case 'r':
+			b.WriteByte('\r')
+		case 't':
+			b.WriteByte('\t')
+		case 'u':
+			r, n := jsonUnicodeEscape(s[i:])
+			if n == 0 {
+				b.WriteByte(c)
+				continue
+			}
+			b.WriteRune(r)
+			i += n - 2
+		default:
+			b.WriteByte(c)
+			continue
+		}
+		i++
+	}
+	return b.String()
+}
+
+// jsonUnicodeEscape decodes a \uXXXX escape at the start of s, with its
+// low surrogate if it is a high one, and returns the rune and the bytes
+// used (0 if s doesn't start with one). A lone surrogate is U+FFFD.
+func jsonUnicodeEscape(s string) (rune, int) {
+	hex := func(s string) (rune, bool) {
+		if len(s) < 6 || s[0] != '\\' || s[1] != 'u' {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(s[2:6], 16, 16)
+		return rune(v), err == nil
+	}
+	r, ok := hex(s)
+	if !ok {
+		return 0, 0
+	}
+	if utf16.IsSurrogate(r) {
+		if r2, ok := hex(s[6:]); ok {
+			if d := utf16.DecodeRune(r, r2); d != utf8.RuneError {
+				return d, 12
+			}
+		}
+		return utf8.RuneError, 6
+	}
+	return r, 6
 }
 
 // stringQueries: queries inside a free-text string, such as a URL.

@@ -1,8 +1,11 @@
 package parse
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestToolCallQueries(t *testing.T) {
@@ -85,4 +88,55 @@ func FuzzToolCallQueries(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestUnescapeJSONString(t *testing.T) {
+	for in, want := range map[string]string{
+		`up`:                 "up",
+		`sum(x{a=\"b\"})`:    `sum(x{a="b"})`,
+		`a\\b\/c\n\t`:        "a\\b/c\n\t",
+		`\u00e9\ud83d\ude00`: "\u00e9\U0001F600",
+		`\ud83d x`:           "\uFFFD x",
+		`cut \u00`:           `cut \u00`,
+		`trailing \`:         `trailing \`,
+		`bad \q`:             `bad \q`,
+	} {
+		if got := unescapeJSONString(in); got != want {
+			t.Errorf("unescapeJSONString(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func FuzzUnescapeJSONString(f *testing.F) {
+	for _, s := range []string{"up", `a\"b`, `\u00e9`, `\ud83d\ude00`, `x\\y\n`} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got := unescapeJSONString(s)
+		// Where s is the body of a valid JSON string, the result matches
+		// encoding/json. (encoding/json also turns invalid UTF-8 into
+		// U+FFFD; the bytes are kept here, so only valid UTF-8 compares.)
+		var want string
+		if utf8.ValidString(s) && json.Unmarshal([]byte(`"`+s+`"`), &want) == nil && got != want {
+			t.Errorf("unescapeJSONString(%q) = %q, encoding/json gives %q", s, got, want)
+		}
+	})
+}
+
+func TestToolCallQueriesBounded(t *testing.T) {
+	long := "sum(rate(http_requests_total[5m])) or " + strings.Repeat("x", maxToolQuery)
+	args, _ := json.Marshal(map[string]string{"query": long})
+	got := ToolCallQueries("prometheus_query", string(args), "")
+	if len(got) == 0 || !got[0].Capped || len(got[0].Expr) > maxToolQuery {
+		t.Fatalf("long query: got %+v, want one Capped query of at most %d bytes", got, maxToolQuery)
+	}
+	if !strings.HasPrefix(got[0].Expr, "sum(rate(http_requests_total[5m]))") {
+		t.Errorf("long query lost its start: %.60q", got[0].Expr)
+	}
+
+	huge := `{"query": "up{job=\"shop\"}", "content": "` + strings.Repeat("y", maxToolInput) + `"}`
+	got = ToolCallQueries("prometheus_query", huge, "")
+	if len(got) != 1 || got[0].Expr != `up{job="shop"}` || !got[0].Capped {
+		t.Errorf("huge arguments: got %+v, want one Capped up{job=\"shop\"}", got)
+	}
 }
