@@ -684,3 +684,53 @@ func TestLabelDropSafety(t *testing.T) {
 		}
 	}
 }
+
+// ALERTS, ALERTS_FOR_STATE and a colon name whose rule tvt didn't read (it
+// runs on a server tvt didn't scan) are held, never dropped, and so are their
+// labels (issue #228). An unread recording rule tvt did read stays a
+// recommendation: the lab's ground truth wants its rule removed.
+func TestRuleOutputsAreHeld(t *testing.T) {
+	in := fixture()
+	in.LabelDrops = true
+	metrics := []struct {
+		id, name string
+		held     bool
+	}{
+		{"prom:metric:ALERTS", "ALERTS", true},
+		{"prom:metric:ALERTS_FOR_STATE", "ALERTS_FOR_STATE", true},
+		{"prom:metric::node_memory_MemAvailable_bytes:sum", ":node_memory_MemAvailable_bytes:sum", true},
+		{"prom:metric:job:shop_cache_hit_ratio:5m", "job:shop_cache_hit_ratio:5m", false}, // rule read
+	}
+	add := func(id string, kind graph.SignalKind, name, parent string) {
+		in.Signals = append(in.Signals, graph.Signal{ID: id, Kind: kind, Name: name, Parent: parent, Source: "prom", Class: "candidate"})
+		in.Scores = append(in.Scores, graph.Score{SignalID: id, MonthlyCost: 50, Strongest: "none", Confidence: 0.9, Priority: 45})
+		in.Costs = append(in.Costs, graph.Cost{SignalID: id, MonthlyCost: 50})
+	}
+	for _, m := range metrics {
+		add(m.id, graph.KindMetric, m.name, "")
+	}
+	// A label of ALERTS, and of a metric tvt keeps (so the label isn't
+	// covered by a drop of its metric): both rule outputs, both held.
+	add("prom:label:ALERTS:alertstate", graph.KindLabel, "alertstate", "ALERTS")
+	add("prom:label:a:b:instance", graph.KindLabel, "instance", "a:b")
+	in.Consumers = append(in.Consumers, graph.Consumer{ID: "rule:prom:a/shop-recording/job:shop_cache_hit_ratio:5m", Kind: graph.ConsumerRecordingRule, Name: "job:shop_cache_hit_ratio:5m"})
+
+	r := Build(in, 0)
+	got := byID(r)
+	for _, m := range metrics {
+		if _, ok := got["drop:"+m.id]; ok == m.held {
+			t.Errorf("%s: recommended %v, want %v", m.name, ok, !m.held)
+		}
+	}
+	for _, id := range []string{"prom:label:ALERTS:alertstate", "prom:label:a:b:instance"} {
+		if _, ok := got["label_removal:"+id]; ok {
+			t.Errorf("%s was recommended for removal", id)
+		}
+	}
+	if r.Held[HeldRuleOutput] != 5 {
+		t.Errorf("held = %v, want 5 %s", r.Held, HeldRuleOutput)
+	}
+	if _, ok := got["drop:prom:metric:unread"]; !ok {
+		t.Error("an ordinary unread metric is no longer recommended")
+	}
+}

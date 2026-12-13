@@ -17,7 +17,7 @@ The HTML page is one self-contained file (an embedded `html/template`, inline CS
 
 ## What gets recommended
 
-Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (no usage log could show the signal read), `new` (it first appeared in this scan). A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
+Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (no usage log could show the signal read), `new` (it first appeared in this scan). Some rule outputs, and their labels, are held as `rule_output`, never dropped: `ALERTS` and `ALERTS_FOR_STATE`, which alerting rules write (Prometheus restores `for` state from `ALERTS_FOR_STATE`), and any name with a colon, which Prometheus reserves for recording rules, when tvt didn't read its rule (it may run on a server tvt didn't scan, such as a second Prometheus behind Thanos). An unread recording rule tvt did read is still a recommendation: the fix is to remove the rule, and the rules section lists it as `unread_recording_rule`. A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
 
 | Signal | Action |
 | --- | --- |
