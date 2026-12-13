@@ -41,7 +41,7 @@ Every log flag is repeatable and takes globs, and `.gz` files are read. Credenti
 A reader is anything that would break or go blank if a signal went away. tvt finds them in five places:
 
 - **Dashboards.** Every panel and variable query, parsed for the metrics, labels and streams it selects, with how it uses each label (filter, group, legend).
-- **Dashboard views.** Grafana's router log (OSS) or Usage Insights (Cloud), so a dashboard nobody opened protects less than one people look at. tvt's own fetches are excluded by its login.
+- **Dashboard views.** Grafana's router log (OSS) or Usage Insights (Cloud), so a dashboard nobody opened protects less than one people look at. tvt's own fetches are excluded by its login. If a view source is configured and dashboards exist but not one was viewed in a browser in the window, tvt doesn't trust the views: the source gets a gap, and every candidate a dashboard reads is held as `views` rather than recommended. A log tvt can't read views from (router logging off, another Grafana's log, Grafana 12's new route before tvt matched it) looks exactly like that.
 - **Rules.** Prometheus, Mimir, Loki and Grafana alert and recording rules. A signal an alert reads is a hard keep.
 - **Query logs.** Ad hoc and API queries from the Prometheus, Mimir and Loki logs. Rule evaluations are left out, and so are tvt's own queries.
 - **tvt.yaml.** `external_consumers` for readers tvt can't see (a billing export, a partner's scrape).

@@ -83,3 +83,55 @@ func columns(t *testing.T, db *sql.DB) map[string][]string {
 	must(t, rows.Err())
 	return out
 }
+
+// Version 32 rebuilds scores to let held be 'views' (issue #228): the rows
+// survive, and the new value is accepted.
+func TestUpgradeTo32KeepsScores(t *testing.T) {
+	b, err := os.ReadFile("testdata/schema/v31.sql")
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "v31.db")
+	db, err := sql.Open("sqlite", path)
+	must(t, err)
+	for _, q := range []string{
+		string(b),
+		`INSERT INTO meta (key, value) VALUES ('schema_version', '31')`,
+		`INSERT INTO scans (id, started_at, finished_at, window_days) VALUES (1, 1, 2, 30)`,
+		`INSERT INTO signals (id, kind, name, source, first_seen, last_scan, class) VALUES
+			('prom:metric:a', 'metric', 'a', 'prom', 1, 1, 'candidate'),
+			('prom:metric:b', 'metric', 'b', 'prom', 1, 1, 'candidate')`,
+		`INSERT INTO scores (scan_id, signal_id, monthly_cost, usage_weight, strongest, confidence, priority, held) VALUES
+			(1, 'prom:metric:a', 10, 0.5, 'stale_dashboard', 0.7, 4.6, ''),
+			(1, 'prom:metric:b', 20, 0, 'none', 0, 0, 'new')`,
+	} {
+		_, err = db.Exec(q)
+		must(t, err)
+	}
+	must(t, db.Close())
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("open version 31 database: %v", err)
+	}
+	defer s.Close()
+	rows, err := s.db.Query(`SELECT signal_id, monthly_cost, strongest, held FROM scores ORDER BY signal_id`)
+	must(t, err)
+	var got []string
+	for rows.Next() {
+		var id, strongest, held string
+		var cost float64
+		must(t, rows.Scan(&id, &cost, &strongest, &held))
+		got = append(got, fmt.Sprintf("%s %v %s %q", id, cost, strongest, held))
+	}
+	must(t, rows.Err())
+	rows.Close()
+	want := []string{`prom:metric:a 10 stale_dashboard ""`, `prom:metric:b 20 none "new"`}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("scores after upgrade = %v, want %v", got, want)
+	}
+	if _, err := s.db.Exec(`UPDATE scores SET held = 'views' WHERE signal_id = 'prom:metric:a'`); err != nil {
+		t.Errorf("held = 'views' after upgrade: %v", err)
+	}
+	if _, err := s.db.Exec(`UPDATE scores SET held = 'bogus' WHERE signal_id = 'prom:metric:a'`); err == nil {
+		t.Error("the CHECK on held was lost")
+	}
+}

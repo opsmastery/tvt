@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -59,7 +60,10 @@ type PastRead struct {
 // tvt started watching its backend (the earliest first sighting of any
 // signal from that backend): a signal from that first scan predates tvt,
 // and its age is unknown. A backend no earlier scan saw is the same.
-func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consumer, refs []graph.Reference, costs []graph.Cost, sources []graph.SourceCoverage, since time.Time) []graph.Score {
+//
+// With noViews (see noViews), a candidate a dashboard reads is held as
+// score.HeldViews: its dashboard only looks unopened.
+func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consumer, refs []graph.Reference, costs []graph.Cost, sources []graph.SourceCoverage, since time.Time, noViews bool) []graph.Score {
 	byID := make(map[string]graph.Consumer, len(consumers))
 	for _, c := range consumers {
 		byID[c.ID] = c
@@ -120,6 +124,11 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 		r, ok := score.Score(input, ctx)
 		if !ok {
 			continue
+		}
+		if noViews && r.Held == "" && slices.ContainsFunc(input.Evidence, func(e score.Evidence) bool {
+			return e.Usage == score.UsageStaleDashboard
+		}) {
+			r.Held = score.HeldViews
 		}
 		out = append(out, graph.Score{
 			SignalID:    r.SignalID,

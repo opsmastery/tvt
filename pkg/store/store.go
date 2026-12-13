@@ -30,7 +30,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 31
+const SchemaVersion = 32
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -525,6 +525,32 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 		// stream_attrs, likewise.
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '31' WHERE key = 'schema_version'`); err != nil {
 			return err
+		}
+	}
+	if from < 32 {
+		// scores.held gains 'views' (issue #228). SQLite can't change a
+		// CHECK in place, so the table is rebuilt; nothing references it.
+		for _, q := range []string{
+			`CREATE TABLE scores_v32 (
+				scan_id      INTEGER NOT NULL REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
+				signal_id    TEXT NOT NULL REFERENCES signals (id) DEFERRABLE INITIALLY DEFERRED,
+				monthly_cost REAL NOT NULL,
+				usage_weight REAL NOT NULL CHECK (usage_weight >= 0),
+				strongest    TEXT NOT NULL,
+				confidence   REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+				priority     REAL NOT NULL,
+				held         TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'window', 'coverage', 'new', 'views')),
+				PRIMARY KEY (scan_id, signal_id)
+			)`,
+			`INSERT INTO scores_v32 (scan_id, signal_id, monthly_cost, usage_weight, strongest, confidence, priority, held)
+				SELECT scan_id, signal_id, monthly_cost, usage_weight, strongest, confidence, priority, held FROM scores`,
+			`DROP TABLE scores`,
+			`ALTER TABLE scores_v32 RENAME TO scores`,
+			`UPDATE meta SET value = '32' WHERE key = 'schema_version'`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
