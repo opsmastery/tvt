@@ -35,7 +35,8 @@ or an upper bound from the evidence. Assets with no evidence get no row and
 are listed as gaps.
 
 Credentials come from the environment: DD_API_KEY, DD_APP_KEY (monitors_read,
-dashboards_read, slos_read) and DD_SITE for a site other than datadoghq.com.
+dashboards_read, slos_read, and audit_logs_read for dashboard and SLO views)
+and DD_SITE for a site other than datadoghq.com.
 
 Flags:`)
 		fs.PrintDefaults()
@@ -98,13 +99,17 @@ func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, s
 		usedBy[u.Kind]++
 	}
 	fmt.Fprintf(summary, "Read %d monitors, %d dashboards and %d SLOs.\n", r.Monitors, r.Dashboards, r.SLOs)
-	fmt.Fprintf(summary, "Wrote %d rows to %s: %d monitors, %d SLOs.\n", len(r.Usage), o.Out, usedBy[datadog.KindMonitor], usedBy[datadog.KindSLO])
+	fmt.Fprintf(summary, "Wrote %d rows to %s: %d monitors, %d dashboards, %d SLOs.\n", len(r.Usage), o.Out,
+		usedBy[datadog.KindMonitor], usedBy[datadog.KindDashboard], usedBy[datadog.KindSLO])
+	if r.AuditFrom.IsZero() {
+		fmt.Fprintf(summary, "Dashboard and SLO views: %s.\n", r.AuditGap)
+	} else {
+		fmt.Fprintf(summary, "Dashboard and SLO views from Audit Trail since %s. Views through shared links, embeds or API keys are not recorded there.\n",
+			r.AuditFrom.Format(time.RFC3339))
+	}
 	if len(r.Gaps) > 0 {
 		fmt.Fprintf(summary, "No evidence for %d assets (no row, so never retired): %d monitors, %d dashboards, %d SLOs.\n",
 			len(r.Gaps), gapsBy[datadog.KindMonitor], gapsBy[datadog.KindDashboard], gapsBy[datadog.KindSLO])
-		if gapsBy[datadog.KindDashboard] > 0 {
-			fmt.Fprintln(summary, "Dashboard views and SLO views are in Datadog Audit Trail, which tvt does not read yet.")
-		}
 		if o.Gaps {
 			for _, g := range r.Gaps {
 				fmt.Fprintf(summary, "  %s %s (%s): %s\n", g.Kind, g.ID, g.Title, g.Reason)
