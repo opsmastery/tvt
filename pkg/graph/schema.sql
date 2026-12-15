@@ -197,7 +197,8 @@ CREATE TABLE IF NOT EXISTS stream_volumes (
 
 -- Schema version 14: each candidate signal's rank in a scan (graph.Score).
 -- strongest names the evidence the usage weight came from; held says why
--- confidence is 0 ('window', 'coverage', 'new'), '' when it isn't.
+-- the signal isn't recommendable ('window', 'coverage', 'new'; version 32
+-- added 'views'), '' when it is.
 CREATE TABLE IF NOT EXISTS scores (
     scan_id      INTEGER NOT NULL REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
     signal_id    TEXT NOT NULL REFERENCES signals (id) DEFERRABLE INITIALLY DEFERRED,
@@ -206,7 +207,7 @@ CREATE TABLE IF NOT EXISTS scores (
     strongest    TEXT NOT NULL,
     confidence   REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
     priority     REAL NOT NULL,
-    held         TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'window', 'coverage', 'new')),
+    held         TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'window', 'coverage', 'new', 'views')),
     PRIMARY KEY (scan_id, signal_id)
 );
 

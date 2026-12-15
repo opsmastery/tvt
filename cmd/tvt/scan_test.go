@@ -1512,6 +1512,25 @@ func TestScanKeepsViewsAfterLogRotation(t *testing.T) {
 	if kept == 0 {
 		t.Fatal("the lab scan has no keep_high signal")
 	}
+	// The rotated log read no view while the lab has dashboards, so the
+	// views can't be trusted (issue #228): candidates only a never-viewed
+	// dashboard reads are held, never recommended.
+	if !strings.Contains(out.String(), "held (a dashboard reads them and no dashboard view was read)") {
+		t.Errorf("rescan doesn't hold candidates on the views:\n%s", out.String())
+	}
+	in, _, err := loadReport(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held int
+	for _, sc := range in.Scores {
+		if sc.Held == score.HeldViews {
+			held++
+		}
+	}
+	if held == 0 {
+		t.Error("no score held as views after a rescan with no views")
+	}
 }
 
 // Storage hygiene (S5 item 6) on the lab: its Prometheus caps retention at
