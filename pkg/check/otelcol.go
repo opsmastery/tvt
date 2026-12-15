@@ -16,6 +16,24 @@ import (
 // gen_ai.operation.name is what makes it a record.
 var outcomeFields = []string{"gen_ai.tool.name", "gen_ai.tool.call.id", "success", "error.type", "gen_ai.operation.name"}
 
+// evidenceFields hold the query an agent's tool call ran (S15 item 7):
+// the GenAI span's arguments, and the tool_result event's parameters and
+// command line. They are tvt's evidence of what agents read, often the
+// only one, so a record never loses them. A cap (truncate_all, Substring)
+// is allowed: the names a capped query spells out still count.
+var evidenceFields = []string{"gen_ai.tool.call.arguments", "tool_parameters", "full_command"}
+
+// otherRecords names the records of the other signal, where a copy of
+// an evidence field may be kept.
+func otherRecords(signal string) string {
+	if signal == "logs" {
+		return "record spans"
+	}
+	return "record log events"
+}
+
+const evidenceAdvice = "it holds the query the agent ran, tvt's evidence of what agents read; cap it with truncate_all instead"
+
 type otelPipeline struct {
 	name, signal string
 	receivers    []string
@@ -221,13 +239,17 @@ func otelcolEffects(p report.PipelineDef, path string, src []byte, ix *index, fi
 		return nil, err
 	}
 	blocks := tvtBlocks(src)
-	var out []effect
+	var out, evidence []effect
 	add := func(e effect) {
 		e.pipeline, e.file = p.Name, path
 		if e.block == "" && e.at != "" {
 			var line int
 			fmt.Sscanf(e.at, "line %d", &line)
 			e.block = blockAt(blocks, line)
+		}
+		if e.evidence != "" {
+			evidence = append(evidence, e)
+			return
 		}
 		out = append(out, e)
 	}
@@ -390,9 +412,45 @@ func otelcolEffects(p report.PipelineDef, path string, src []byte, ix *index, fi
 			}
 		}
 	}
+	out = append(out, evidenceEffects(evidence, c, p, ix)...)
 	out = append(out, buildEffects(p, path, c, files)...)
 	out = append(out, replicaEffects(p, path, c)...)
 	return out, nil
+}
+
+// evidenceEffects (S15 item 7): an agent's query argument is carried
+// twice, on the execute_tool span and on its tool_result log event, and
+// one copy is enough (S10 item 7 keeps one). Deleting it from one signal's
+// records is refused unless this config also has a pipeline of the other
+// signal, with record matches for it, that deletes none of the fields.
+// A copy kept by another Collector can't be seen from here: fail closed.
+func evidenceEffects(pending []effect, c *otelConfig, p report.PipelineDef, ix *index) []effect {
+	// The fields name the argument differently on spans and log events
+	// (gen_ai.tool.call.arguments, tool_parameters), so a signal keeps a
+	// copy only when it loses none of them.
+	deletedOn := map[string]bool{}
+	for _, e := range pending {
+		deletedOn[e.evSignal] = true
+	}
+	carries := map[string]bool{}
+	for _, pl := range c.pipelines {
+		if isColdCopy(p, pl) {
+			continue
+		}
+		if (pl.signal == "traces" && len(ix.spans) > 0) || (pl.signal == "logs" && len(ix.logEvents) > 0) {
+			carries[pl.signal] = true
+		}
+	}
+	var out []effect
+	for _, e := range pending {
+		other := map[string]string{"traces": "logs", "logs": "traces"}[e.evSignal]
+		if carries[other] && !deletedOn[other] {
+			continue // the other signal's records keep a copy
+		}
+		e.evidence, e.evSignal = "", ""
+		out = append(out, e)
+	}
+	return out
 }
 
 // replicaEffects: a metrics pipeline that deletes datapoint attributes
@@ -747,6 +805,15 @@ func transformEffects(add func(effect), ix *index, p report.PipelineDef, pl otel
 					reason: fmt.Sprintf("deletes the outcome field %s from %s (%q)", f, what, shorten(s.text, 80)), at: at})
 			}
 		}
+		for _, f := range evidenceFields {
+			if !keys.matches([]string{f}) {
+				continue
+			}
+			if t := anyEnv(s.o, s.groups, recordEnvs(ms)); t != parse.False {
+				add(effect{rule: RuleRecord, component: comp, signal: f, evidence: f, evSignal: pl.signal,
+					reason: fmt.Sprintf("deletes %s from %s with no copy kept on %s: %s (%q)", f, what, otherRecords(pl.signal), evidenceAdvice, shorten(s.text, 80)), at: at})
+			}
+		}
 	}
 	for _, r := range rd {
 		if r.pos <= pos {
@@ -860,6 +927,12 @@ func deletedAttr(add func(effect), ix *index, pl otelPipeline, comp, key string,
 			if f == key {
 				add(effect{rule: RuleRecord, component: comp, signal: f,
 					reason: fmt.Sprintf("deletes the outcome field %s of record %s", f, map[string]string{"traces": "spans", "logs": "log events"}[pl.signal]), at: at})
+			}
+		}
+		for _, f := range evidenceFields {
+			if f == key {
+				add(effect{rule: RuleRecord, component: comp, signal: f, evidence: f, evSignal: pl.signal,
+					reason: fmt.Sprintf("deletes %s of record %s with no copy kept on %s: %s", f, map[string]string{"traces": "spans", "logs": "log events"}[pl.signal], otherRecords(pl.signal), evidenceAdvice), at: at})
 			}
 		}
 	}

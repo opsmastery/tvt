@@ -24,6 +24,7 @@ tvt scan --grafana https://grafana.example.com \
 | `--prom-query-log` | | Prometheus query log (`query_log_file`) |
 | `--mimir-query-log` | | Mimir query-frontend log with query stats lines |
 | `--loki-query-log` | | Loki's own log, with its `metrics.go` query lines |
+| `--agent-telemetry` | | AI agents' own traces or logs as OTLP JSON (the Collector's `file` exporter). The queries their tool calls ran count as agent reads. See [Agent telemetry](#agent-telemetry) |
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
 | `--label-top` | `50` | Measure per-label cardinality for this many of the largest metrics |
 | `--window` | `30` | The evidence window in days. Recommendations wait until a scan's logs cover it |
@@ -38,15 +39,34 @@ Every log flag is repeatable and takes globs, and `.gz` files are read. Credenti
 
 ## What it reads
 
-A reader is anything that would break or go blank if a signal went away. tvt finds them in five places:
+A reader is anything that would break or go blank if a signal went away. tvt finds them in six places:
 
 - **Dashboards.** Every panel and variable query, parsed for the metrics, labels and streams it selects, with how it uses each label (filter, group, legend).
 - **Dashboard views.** Grafana's router log (OSS) or Usage Insights (Cloud), so a dashboard nobody opened protects less than one people look at. tvt's own fetches are excluded by its login.
 - **Rules.** Prometheus, Mimir, Loki and Grafana alert and recording rules. A signal an alert reads is a hard keep.
 - **Query logs.** Ad hoc and API queries from the Prometheus, Mimir and Loki logs. Rule evaluations are left out, and so are tvt's own queries.
+- **Agent telemetry.** The queries AI agents ran through their tools, read from the agents' own traces and logs (`--agent-telemetry`).
 - **tvt.yaml.** `external_consumers` for readers tvt can't see (a billing export, a partner's scrape).
 
 What a signal costs comes from the backends: series counts and per-label cardinality, stream bytes, and your price card ([pricecard.md](pricecard.md)).
+
+## Agent telemetry
+
+AI agents now read telemetry too: an agent investigating an incident queries Prometheus, Mimir or Loki through an MCP server, a shell command or a fetch. When the query goes through a proxy, or to Grafana Cloud, which logs direct API queries without their text, the agent's own telemetry is the only record of what it read. Under the GenAI semantic conventions the query is in the `execute_tool` span's `gen_ai.tool.call.arguments`; coding agents also log it in their `tool_result` event's `tool_parameters` and `full_command`.
+
+`--agent-telemetry` reads those files (one OTLP JSON export request per line, as the Collector's `file` exporter writes them; plain or `.gz`). For each tool call in the window it reads the query from an argument named for one (`query`, `expr`, `promql`, `logql`…), from a Prometheus or Loki API URL or a Grafana Explore link in any argument, and from `logcli`, `promtool` and `curl` command lines. The language comes from the argument, the URL, the command or the tool's name; a query that parses as both PromQL and LogQL counts as both. A call seen as a span and as a log event counts once.
+
+Each query is an agent read, named for the agent (`service.name`), with the same weight and decay as an agent's query in a query log. A query over every metric name is still a sweep and keeps nothing on its own. Arguments a cap cut short still count for the names they spell out, as assumed reads, and the scan lists how many were capped as a gap. Agent telemetry isn't a log of every query, so it adds evidence but no coverage: a scan's confidence still rests on the query logs.
+
+```yaml
+# A Collector pipeline that writes agent telemetry for tvt.
+exporters:
+  file/agents:
+    path: /var/lib/otelcol/agents.jsonl
+    rotation: {max_megabytes: 100, max_backups: 10}
+```
+
+`tvt check` keeps this evidence from being cut: deleting the query argument from both the tool spans and their log events is refused (see [check.md](check.md)); capping it passes.
 
 ## The probe
 

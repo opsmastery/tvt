@@ -80,6 +80,11 @@ const (
 	ClientAPI = "api"
 )
 
+// SourceAgentTelemetryQueries is the LoggedQuery.Source of queries read
+// from agents' own tool-call telemetry (agenttel.Source, S15 item 7).
+// Each is an agent read, named for the agent that ran it.
+const SourceAgentTelemetryQueries = "agent-telemetry"
+
 // mcpRe is a user agent that names the Model Context Protocol.
 var mcpRe = regexp.MustCompile(`(?i)\bmcp\b`)
 
@@ -330,7 +335,10 @@ func loggedConsumers(logged []collect.LoggedQuery, dashboards []collect.Dashboar
 		if !ok || q.Expr == "" {
 			continue
 		}
-		e := entry{q: q, lang: lang, norm: normalizeQuery(q.Expr), agent: cm.agent(q)}
+		e := entry{q: q, lang: lang, norm: normalizeQuery(q.Expr), agent: q.Agent}
+		if e.agent == "" {
+			e.agent = cm.agent(q)
+		}
 		if q.DashboardUID == "" && e.agent == "" && cm.mayBeGrafana(q) {
 			ms, ok := matched[e.norm]
 			if !ok {
@@ -446,6 +454,9 @@ func loggedConsumers(logged []collect.LoggedQuery, dashboards []collect.Dashboar
 			c.Kind = graph.ConsumerAgentQuery
 			c.ID = "qlog:" + g.source + ":agent:" + g.agent + ":" + hash
 			c.Name = "agent " + g.agent + " (" + g.source + " query log)"
+			if g.source == SourceAgentTelemetryQueries {
+				c.Name = "agent " + g.agent + " (its own telemetry)"
+			}
 			if actor == "" {
 				actor = g.agent
 			}
