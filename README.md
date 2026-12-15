@@ -64,6 +64,8 @@ Run it against [tvt-lab](../tvt-lab), a Podman Grafana stack seeded with known w
   --prom-query-log ../tvt-lab/lab-logs/query.log --grafana-log '../tvt-lab/lab-logs/grafana.log*'
 ```
 
+The lab's logs cover only the time it has run, so a fresh lab's candidates are held until the logs cover 90% of the window. To see recommendations sooner, pass a `--config` file with a lower `min_coverage`.
+
 Tokens (`TVT_GRAFANA_TOKEN`, `TVT_PROM_TOKEN`, `TVT_LOKI_TOKEN`) are only sent over https, or over http to a loopback host such as the lab. For any other plain-http URL, `tvt scan` exits with a usage error unless you pass `--allow-insecure-token`.
 
 ## Layout

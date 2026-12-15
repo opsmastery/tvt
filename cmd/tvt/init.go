@@ -346,7 +346,7 @@ func initConfig(o initOptions, now time.Time) string {
 	if o.Loki != "" {
 		fmt.Fprintf(&b, "logs:\n  loki: %s\n", yamlString(o.Loki))
 	}
-	b.WriteString("window_days: 30\n")
+	b.WriteString("window_days: 30\nmin_coverage: 0.9\n")
 	return b.String()
 }
 

@@ -175,6 +175,10 @@ type Inputs struct {
 	// MinWindowDays is tvt.yaml window_days: no candidate gets confidence
 	// from a shorter window. Zero means score.DefaultMinWindowDays.
 	MinWindowDays int
+	// MinCoverage is tvt.yaml min_coverage: a candidate is held while a
+	// log that could show it read covers less of the window. Zero means
+	// score.DefaultMinCoverage.
+	MinCoverage float64
 }
 
 // Evidence sources Build adds itself: definitions tvt reads, not usage

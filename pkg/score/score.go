@@ -120,6 +120,10 @@ type Input struct {
 	// signal being read was, 0..1 (the query logs of its backend and the
 	// logs that show dashboard views). Nil means Context.LogCoverage.
 	Coverage *float64
+	// Weakest is the lowest coverage among those sources, 0..1: a read in
+	// the one that covers least is the read tvt would miss. Below
+	// Context.MinCoverage the signal is held. Nil means Coverage.
+	Weakest *float64
 }
 
 // Context describes the scan the inputs came from.
@@ -130,8 +134,12 @@ type Context struct {
 	// (tvt.yaml window_days). A shorter window gives every signal
 	// confidence 0. Zero means DefaultMinWindowDays.
 	MinWindowDays int
-	LogCoverage   float64 // 0..1, used when an Input has no Coverage
-	Weights       Weights
+	// MinCoverage is the least share of the window, 0..1, that each log
+	// which could show a signal read must cover before the signal is
+	// recommended (tvt.yaml min_coverage). Zero means DefaultMinCoverage.
+	MinCoverage float64
+	LogCoverage float64 // 0..1, used when an Input has no Coverage
+	Weights     Weights
 }
 
 // Result is a scored candidate.
@@ -151,11 +159,14 @@ type Result struct {
 const (
 	// DefaultMinWindowDays is window_days' default.
 	DefaultMinWindowDays = 30
-	newSignalDays        = 14 // signals younger than this get reduced confidence
+	// DefaultMinCoverage is min_coverage's default.
+	DefaultMinCoverage = 0.9
+	newSignalDays      = 14 // signals younger than this get reduced confidence
 
 	// HeldWindow: the scan's window is shorter than MinWindowDays.
 	HeldWindow = "window"
-	// HeldCoverage: no usage evidence could have shown the signal read.
+	// HeldCoverage: a log that could have shown the signal read covers
+	// less of the window than MinCoverage (or none of it).
 	HeldCoverage = "coverage"
 	// HeldNew: the signal first appeared at the scan (no history at all).
 	HeldNew = "new"
@@ -269,8 +280,9 @@ func decay(lastSeen time.Time, c Context) float64 {
 
 // confidence is how far the evidence can be trusted to show every reader:
 // 0 when the window is shorter than MinWindowDays (nothing is recommended
-// from less), otherwise the coverage of the sources that could have shown
-// the signal read, reduced for a signal younger than newSignalDays.
+// from less) or a source that could have shown the signal read covers less
+// than MinCoverage of it, otherwise those sources' coverage, reduced for a
+// signal younger than newSignalDays.
 func confidence(in Input, c Context) (float64, string) {
 	minDays := c.MinWindowDays
 	if minDays <= 0 {
@@ -284,7 +296,15 @@ func confidence(in Input, c Context) (float64, string) {
 		coverage = *in.Coverage
 	}
 	coverage = clamp01(coverage)
-	if coverage == 0 {
+	weakest := coverage
+	if in.Weakest != nil {
+		weakest = clamp01(*in.Weakest)
+	}
+	minCoverage := c.MinCoverage
+	if minCoverage <= 0 {
+		minCoverage = DefaultMinCoverage
+	}
+	if coverage == 0 || weakest < minCoverage {
 		return 0, HeldCoverage
 	}
 	age := 1.0

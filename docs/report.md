@@ -17,7 +17,7 @@ The HTML page is one self-contained file (an embedded `html/template`, inline CS
 
 ## What gets recommended
 
-Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (no usage log could show the signal read), `new` (it first appeared in this scan), `views` (a dashboard reads it, and the view source, the Grafana router log or Usage Insights, showed no dashboard viewed in a browser although dashboards exist; the source also gets a header gap saying views can't be trusted). A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
+Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (its backend's query log, or the log that shows dashboard views, covers less than `min_coverage` of the window: tvt.yaml, default 0.9; a log you didn't give covers none of it), `new` (it first appeared in this scan), `views` (a dashboard reads it, and the view source, the Grafana router log or Usage Insights, showed no dashboard viewed in a browser although dashboards exist; the source also gets a header gap saying views can't be trusted). A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
 
 | Signal | Action |
 | --- | --- |

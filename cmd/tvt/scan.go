@@ -229,7 +229,7 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 			}
 			fmt.Fprintf(out, "%-12s %s: %d exporter counters\n", "collector", p.Name, len(sent))
 		}
-		in.MinWindowDays = cfg.WindowDays
+		in.MinWindowDays, in.MinCoverage = cfg.WindowDays, cfg.MinCoverage
 		in.Seasons = cfg.Seasons
 		// Validated when the config was read.
 		in.VolumeBytes, _ = cfg.Storage.VolumeBytes()
@@ -636,7 +636,7 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		classes[string(score.ClassCandidate)], len(in.External))
 
 	recordScanResult(ctx, g, classes)
-	fmt.Fprintf(out, "%-12s %s\n", "scores", scoreSummary(g.Scores, in.MinWindowDays))
+	fmt.Fprintf(out, "%-12s %s\n", "scores", scoreSummary(g.Scores, in.MinWindowDays, in.MinCoverage))
 	if len(g.RuleCosts) > 0 {
 		fmt.Fprintf(out, "%-12s %s\n", "rules", ruleSummary(g.RuleCosts, g.RuleFindings))
 	}
@@ -944,7 +944,7 @@ func lineSummary(fs []graph.LineFinding) string {
 // scoreSummary is the scan's one-line account of its scores: how many
 // candidates were ranked, how many confidence held back and why, and the
 // top one.
-func scoreSummary(scores []graph.Score, minWindow int) string {
+func scoreSummary(scores []graph.Score, minWindow int, minCoverage float64) string {
 	held := map[string]int{}
 	for _, r := range scores {
 		if r.Held != "" {
@@ -959,7 +959,10 @@ func scoreSummary(scores []graph.Score, minWindow int) string {
 		line += fmt.Sprintf(", none recommendable: the window is shorter than window_days (%d)", minWindow)
 	}
 	if n := held[score.HeldCoverage]; n > 0 {
-		line += fmt.Sprintf(", %d held (no query log could show them read)", n)
+		if minCoverage <= 0 {
+			minCoverage = score.DefaultMinCoverage
+		}
+		line += fmt.Sprintf(", %d held (a log that could show them read covers less than %.0f%% of the window, min_coverage)", n, minCoverage*100)
 	}
 	if n := held[score.HeldNew]; n > 0 {
 		line += fmt.Sprintf(", %d held (new this scan)", n)

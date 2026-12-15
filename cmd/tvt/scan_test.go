@@ -665,11 +665,11 @@ func TestScanLab(t *testing.T) {
 	assertStreamCosts(t, db)
 	assertLoggedClients(t, db)
 	for id, r := range assertScores(t, db) {
-		if r.Held != "" {
-			t.Errorf("%s held (%s) in a 30-day window", id, r.Held)
+		if want := unloggedStreamHeld(id); r.Held != want {
+			t.Errorf("%s held (%s) in a 30-day window, want %q", id, r.Held, want)
 		}
 	}
-	if !strings.Contains(out.String(), "candidates ranked; top ") {
+	if !strings.Contains(out.String(), "candidates ranked") || !strings.Contains(out.String(), "; top ") {
 		t.Errorf("output has no scores line")
 	}
 
@@ -1496,9 +1496,53 @@ func TestScanScoresWindowAndHistory(t *testing.T) {
 		t.Fatalf("second scan: %v\n%s", err, out.String())
 	}
 	for id, r := range assertScores(t, db) {
-		if r.Held != "" {
-			t.Errorf("%s held (%s) on the second scan", id, r.Held)
+		if want := unloggedStreamHeld(id); r.Held != want {
+			t.Errorf("%s held (%s) on the second scan, want %q", id, r.Held, want)
 		}
+	}
+}
+
+// unloggedStreamHeld is the held reason the lab scans expect: they read no
+// Loki query log, so nothing could have shown a stream read.
+func unloggedStreamHeld(id string) string {
+	if strings.HasPrefix(id, "loki:") {
+		return score.HeldCoverage
+	}
+	return ""
+}
+
+// The lab's logs cover minutes of the 30-day window. With the default
+// min_coverage (the lab's tvt.yaml lowers it) nothing is recommended for a
+// drop, and the scan says why (issue #228).
+func TestScanHoldsLowCoverage(t *testing.T) {
+	setNow(t)
+	l := newLab(t, nil)
+	dir := t.TempDir()
+	db := filepath.Join(dir, "tvt.db")
+	o := labOptions(l, db)
+	o.Config = filepath.Join(dir, "tvt.yaml")
+	if err := os.WriteFile(o.Config, []byte("window_days: 30\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, env, &out); err != nil {
+		t.Fatalf("scan: %v\n%s", err, out.String())
+	}
+	if want := "covers less than 90% of the window, min_coverage)"; !strings.Contains(out.String(), want) {
+		t.Errorf("output missing %q:\n%s", want, out.String())
+	}
+	in, _, err := loadReport(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := report.Build(in, 0)
+	for _, rec := range r.Recommendations {
+		if rec.Action == report.ActionDrop || rec.Action == report.ActionReroute {
+			t.Fatalf("%s recommended from logs that cover minutes", rec.ID)
+		}
+	}
+	if r.Held[score.HeldCoverage] == 0 {
+		t.Errorf("held = %v, want some for coverage", r.Held)
 	}
 }
 

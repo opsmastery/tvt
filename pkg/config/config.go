@@ -81,6 +81,10 @@ type Config struct {
 	// recommended from: a scan with a shorter --window scores every
 	// candidate with confidence 0. 0 means the default, 30.
 	WindowDays int `yaml:"window_days"`
+	// MinCoverage is the least share of the window each usage log that
+	// could show a signal read must cover before the signal is
+	// recommended. 0 means the default, 0.9.
+	MinCoverage float64 `yaml:"min_coverage"`
 
 	// Read by later sprints; accepted so one tvt.yaml serves every command.
 	Grafana yaml.Node `yaml:"grafana"`
@@ -620,6 +624,9 @@ func (c *Config) validate() error {
 	}
 	if c.WindowDays < 0 {
 		return fmt.Errorf("window_days %d: want a number of days", c.WindowDays)
+	}
+	if c.MinCoverage < 0 || c.MinCoverage > 1 || c.MinCoverage != c.MinCoverage {
+		return fmt.Errorf("min_coverage %v: want a share between 0 and 1", c.MinCoverage)
 	}
 	if c.SweepShare < 0 || c.SweepShare > 1 || c.SweepShare != c.SweepShare {
 		return fmt.Errorf("sweep_share %v: want a share between 0 and 1", c.SweepShare)
