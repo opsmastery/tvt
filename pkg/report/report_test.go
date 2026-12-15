@@ -685,10 +685,10 @@ func TestLabelDropSafety(t *testing.T) {
 	}
 }
 
-// ALERTS, ALERTS_FOR_STATE and a colon name whose rule tvt didn't read (it
-// runs on a server tvt didn't scan) are held, never dropped, and so are their
-// labels (issue #228). An unread recording rule tvt did read stays a
-// recommendation: the lab's ground truth wants its rule removed.
+// ALERTS, ALERTS_FOR_STATE and every recording rule's output are held, never
+// dropped, and so are their labels (issue #228): by the rule when tvt read
+// it, by the colon in the name when it runs on a server tvt didn't scan. The
+// rules section says to remove a rule nothing reads.
 func TestRuleOutputsAreHeld(t *testing.T) {
 	in := fixture()
 	in.LabelDrops = true
@@ -699,7 +699,9 @@ func TestRuleOutputsAreHeld(t *testing.T) {
 		{"prom:metric:ALERTS", "ALERTS", true},
 		{"prom:metric:ALERTS_FOR_STATE", "ALERTS_FOR_STATE", true},
 		{"prom:metric::node_memory_MemAvailable_bytes:sum", ":node_memory_MemAvailable_bytes:sum", true},
-		{"prom:metric:job:shop_cache_hit_ratio:5m", "job:shop_cache_hit_ratio:5m", false}, // rule read
+		{"prom:metric:job:shop_cache_hit_ratio:5m", "job:shop_cache_hit_ratio:5m", true}, // rule read
+		{"prom:metric:shop_hit_ratio", "shop_hit_ratio", true},                           // rule read, no colon in the name
+		{"prom:metric:shop_plain", "shop_plain", false},
 	}
 	add := func(id string, kind graph.SignalKind, name, parent string) {
 		in.Signals = append(in.Signals, graph.Signal{ID: id, Kind: kind, Name: name, Parent: parent, Source: "prom", Class: "candidate"})
@@ -713,7 +715,8 @@ func TestRuleOutputsAreHeld(t *testing.T) {
 	// covered by a drop of its metric): both rule outputs, both held.
 	add("prom:label:ALERTS:alertstate", graph.KindLabel, "alertstate", "ALERTS")
 	add("prom:label:a:b:instance", graph.KindLabel, "instance", "a:b")
-	in.Consumers = append(in.Consumers, graph.Consumer{ID: "rule:prom:a/shop-recording/job:shop_cache_hit_ratio:5m", Kind: graph.ConsumerRecordingRule, Name: "job:shop_cache_hit_ratio:5m"})
+	in.Consumers = append(in.Consumers, graph.Consumer{ID: "rule:prom:a/shop-recording/job:shop_cache_hit_ratio:5m", Kind: graph.ConsumerRecordingRule, Name: "job:shop_cache_hit_ratio:5m"},
+		graph.Consumer{ID: "rule:prom:a/shop-recording/shop_hit_ratio", Kind: graph.ConsumerRecordingRule, Name: "shop_hit_ratio"})
 
 	r := Build(in, 0)
 	got := byID(r)
@@ -727,8 +730,8 @@ func TestRuleOutputsAreHeld(t *testing.T) {
 			t.Errorf("%s was recommended for removal", id)
 		}
 	}
-	if r.Held[HeldRuleOutput] != 5 {
-		t.Errorf("held = %v, want 5 %s", r.Held, HeldRuleOutput)
+	if r.Held[HeldRuleOutput] != 7 {
+		t.Errorf("held = %v, want 7 %s", r.Held, HeldRuleOutput)
 	}
 	if _, ok := got["drop:prom:metric:unread"]; !ok {
 		t.Error("an ordinary unread metric is no longer recommended")

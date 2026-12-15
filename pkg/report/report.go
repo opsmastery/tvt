@@ -483,8 +483,8 @@ func Build(in Input, limit int) Report {
 			r.Held[HeldRecord]++
 			continue
 		}
-		// A rule output tvt can't point at a rule for is never dropped
-		// (issue #228): held, whatever its readers.
+		// A rule's output is never dropped (issue #228): held, whatever
+		// its readers.
 		if isHeldRuleOutput(s, recorded) {
 			if r.Held == nil {
 				r.Held = map[string]int{}
@@ -810,19 +810,18 @@ func actionFor(k graph.SignalKind) string {
 	return ActionDrop
 }
 
-// HeldRuleOutput is the held reason for a metric a rule writes that tvt
-// can't point at a rule for, or a label of one (issue #228): ALERTS and
-// ALERTS_FOR_STATE, which every alerting rule writes (Prometheus restores
-// "for" state from ALERTS_FOR_STATE), and a recording-rule output whose rule
-// tvt didn't read. Dropping either in a pipeline is the wrong change.
+// HeldRuleOutput is the held reason for a metric a rule writes, or a label
+// of one (issue #228): ALERTS and ALERTS_FOR_STATE, which every alerting rule
+// writes (Prometheus restores "for" state from ALERTS_FOR_STATE), and every
+// recording rule's output. Dropping one in a pipeline is the wrong change:
+// the fix for an unread output is removing its rule, which the rules section
+// lists (unread_recording_rule).
 const HeldRuleOutput = "rule_output"
 
 // isHeldRuleOutput reports whether a metric or label signal belongs to a
-// rule output tvt holds: ALERTS, ALERTS_FOR_STATE, or a name with a colon
-// (Prometheus reserves colons for recording rules) whose recording rule tvt
-// didn't read, such as one on a second Prometheus behind Thanos. A recording
-// rule tvt read whose output nothing reads stays a recommendation: its fix
-// is removing the rule, which the rules section lists too.
+// rule's output: ALERTS, ALERTS_FOR_STATE, a name a recording rule tvt read
+// records, or a name with a colon (Prometheus reserves colons for recording
+// rules), whose rule may run on a Prometheus tvt didn't scan.
 func isHeldRuleOutput(s graph.Signal, recorded map[string]bool) bool {
 	name := s.Name
 	switch s.Kind {
@@ -835,7 +834,7 @@ func isHeldRuleOutput(s graph.Signal, recorded map[string]bool) bool {
 	if name == "ALERTS" || name == "ALERTS_FOR_STATE" {
 		return true
 	}
-	return strings.Contains(name, ":") && !recorded[name]
+	return strings.Contains(name, ":") || recorded[name]
 }
 
 // HeldRecord is the held reason for a candidate that is a record (S7 item
