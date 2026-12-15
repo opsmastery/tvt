@@ -26,6 +26,7 @@ import (
 
 	"github.com/opsmastery/tvt/internal/httpx"
 	"github.com/opsmastery/tvt/internal/telemetry"
+	"github.com/opsmastery/tvt/internal/version"
 	"github.com/opsmastery/tvt/pkg/collect"
 	"github.com/opsmastery/tvt/pkg/collect/agenttel"
 	"github.com/opsmastery/tvt/pkg/collect/grafana"
@@ -594,8 +595,13 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		}
 	}
 
-	if in.History, err = history(ctx, o.DB); err != nil {
+	var older int
+	if in.History, older, err = history(ctx, o.DB); err != nil {
 		return err
+	}
+	if older > 0 {
+		fmt.Fprintf(out, "%-12s %s holds %s from tvt v0.1.0 or older; this scan doesn't depend on them, and becomes the one report and propose read\n",
+			"note", o.DB, plural(older, "scan", "scans"))
 	}
 	g, err := scan.Build(in)
 	if err != nil {
@@ -711,31 +717,40 @@ func postmortems(paths []string) ([]scan.Mention, error) {
 // history reads what earlier scans stored, for scoring: each signal's
 // first sighting and the last reads query logs
 // ever showed. A database that doesn't exist yet is a first scan; history
-// never creates one.
-func history(ctx context.Context, path string) (scan.History, error) {
+// never creates one. older counts the stored scans that don't record the
+// tvt that wrote them (v0.1.0 or older).
+func history(ctx context.Context, path string) (h scan.History, older int, err error) {
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return scan.History{}, nil
+		return scan.History{}, 0, nil
 	}
 	st, err := store.Open(ctx, path)
 	if err != nil {
-		return scan.History{}, err
+		return scan.History{}, 0, err
 	}
 	defer st.Close()
-	var h scan.History
+	scans, err := st.Scans(ctx)
+	if err != nil {
+		return scan.History{}, 0, err
+	}
+	for _, si := range scans {
+		if si.TvtVersion == "" {
+			older++
+		}
+	}
 	if h.FirstSeen, err = st.FirstSeen(ctx); err != nil {
-		return scan.History{}, err
+		return scan.History{}, 0, err
 	}
 	reads, err := st.LastReads(ctx)
 	if err != nil {
-		return scan.History{}, err
+		return scan.History{}, 0, err
 	}
 	for _, r := range reads {
 		h.LastReads = append(h.LastReads, scan.PastRead{SignalID: r.SignalID, At: r.At})
 	}
 	if h.LastViewed, err = st.LastViewed(ctx); err != nil {
-		return scan.History{}, err
+		return scan.History{}, 0, err
 	}
-	return h, nil
+	return h, older, nil
 }
 
 // patternWindow is how far back a scan reads Loki's line patterns: about
@@ -981,6 +996,7 @@ func save(ctx context.Context, path string, start time.Time, windowDays int, g s
 	if err != nil {
 		return 0, err
 	}
+	sc.TvtVersion = version.Version
 	defer sc.Abort() // no-op after Finish
 	if err := write(ctx, sc, g); err != nil {
 		return 0, err

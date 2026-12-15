@@ -814,10 +814,17 @@ var v24Drops = append(append([]string{}, v25Drops...),
 	`ALTER TABLE pipeline_targets DROP COLUMN jobs`,
 )
 
-// v31Drops turns a current database's tables back into version 30's.
-var v31Drops = []string{
-	`DROP TABLE stream_attrs`,
+// v33Drops turns a current database's tables back into version 32's.
+// Version 32 changed only a CHECK, which its upgrade rebuilds, so it has no
+// list of its own.
+var v33Drops = []string{
+	`ALTER TABLE scans DROP COLUMN tvt_version`,
 }
+
+// v31Drops turns a current database's tables back into version 30's.
+var v31Drops = append(append([]string{}, v33Drops...),
+	`DROP TABLE stream_attrs`,
+)
 
 // v30Drops turns a current database's tables back into version 29's.
 var v30Drops = append(append([]string{}, v31Drops...),

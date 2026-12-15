@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/opsmastery/tvt/pkg/graph"
 )
@@ -133,5 +134,44 @@ func TestUpgradeTo32KeepsScores(t *testing.T) {
 	}
 	if _, err := s.db.Exec(`UPDATE scores SET held = 'bogus' WHERE signal_id = 'prom:metric:a'`); err == nil {
 		t.Error("the CHECK on held was lost")
+	}
+}
+
+// Version 33 records which tvt wrote each scan (issue #228). A scan from
+// before keeps an empty version; a new one stores the writer's.
+func TestUpgradeTo33RecordsTvtVersion(t *testing.T) {
+	b, err := os.ReadFile("testdata/schema/v32.sql")
+	must(t, err)
+	path := filepath.Join(t.TempDir(), "v32.db")
+	db, err := sql.Open("sqlite", path)
+	must(t, err)
+	for _, q := range []string{
+		string(b),
+		`INSERT INTO meta (key, value) VALUES ('schema_version', '32')`,
+		`INSERT INTO scans (id, started_at, finished_at, window_days) VALUES (1, 1, 2, 30)`,
+	} {
+		_, err = db.Exec(q)
+		must(t, err)
+	}
+	must(t, db.Close())
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("open version 32 database: %v", err)
+	}
+	defer s.Close()
+	old, err := s.LatestScan(ctx)
+	must(t, err)
+	if old.ID != 1 || old.TvtVersion != "" {
+		t.Errorf("upgraded scan = %d, version %q; want 1, empty", old.ID, old.TvtVersion)
+	}
+	sc, err := s.BeginScan(ctx, time.UnixMilli(10), 30)
+	must(t, err)
+	sc.TvtVersion = "v0.1.1"
+	must(t, sc.Finish(ctx, 0))
+	latest, err := s.LatestScan(ctx)
+	must(t, err)
+	if latest.ID != 2 || latest.TvtVersion != "v0.1.1" {
+		t.Errorf("new scan = %d, version %q; want 2, v0.1.1", latest.ID, latest.TvtVersion)
 	}
 }

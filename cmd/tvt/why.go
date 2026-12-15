@@ -68,6 +68,7 @@ func runWhy(ctx context.Context, o whyOptions, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	oldScanNote(out, in.Scan)
 	if in.Acknowledged, err = acknowledgements(o.Config); err != nil {
 		return err
 	}

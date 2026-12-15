@@ -74,6 +74,10 @@ A log that stopped being written looks exactly like a quiet one. So before colle
 
 Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream (`sum by (detected_level, event_name)` of `bytes_over_time(...[1h])` and of `count_over_time(...[1h])`, `X-Query-Tags: Source=tvt-levels`), one attribute sample per large stream (the plain selector, up to 1,000 lines from the last hour, `Source=tvt-attrs`: only key names, sizes and distinct-value counts by hash are kept), and, on Grafana Cloud, the Usage Insights query. Each is dropped from usage by the readers.
 
+## Scans from older versions
+
+Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
+
 ## Coverage and gaps
 
 Every evidence source is stored with its coverage: the share of the window its data spans. A source you didn't configure is stored at zero, so the report can say what it couldn't see. `tvt report` and `tvt why` list these as evidence gaps. A signal is only called unread when the sources that could have shown a read cover the window.

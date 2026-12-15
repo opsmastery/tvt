@@ -98,6 +98,7 @@ func runReport(ctx context.Context, o reportOptions, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	oldScanNote(out, in.Scan)
 	in.LabelDrops = o.LabelDrops
 	in.RecordLogEvents = append([]string{}, report.BuiltinRecordMatches.LogEvents...)
 	queue := 0
@@ -275,6 +276,17 @@ func loadReport(ctx context.Context, path string) (report.Input, *collect.Storag
 	return in, info.TSDB, err
 }
 
+// oldScanNote warns when the scan a command reads was written by tvt
+// v0.1.0 or older (issue #228). Those scans don't record their version,
+// and the ones from v0.1.0-rc3 or earlier predate rc4's fix that keeps
+// incident-critical signals dormant, so their drops can't be trusted.
+func oldScanNote(out io.Writer, s report.Scan) {
+	if s.TvtVersion != "" {
+		return
+	}
+	fmt.Fprintf(out, "note: scan %d was written by tvt v0.1.0 or older. If it was v0.1.0-rc3 or earlier, it predates the fix that keeps incident-critical signals dormant, and some of its drops are wrong. Run tvt scan with this version before acting on it.\n", s.ID)
+}
+
 func readLatest(ctx context.Context, path string) (report.Input, store.ScanInfo, error) {
 	st, err := store.Open(ctx, path)
 	if err != nil {
@@ -288,6 +300,7 @@ func readLatest(ctx context.Context, path string) (report.Input, store.ScanInfo,
 	in := report.Input{Scan: report.Scan{
 		ID: info.ID, StartedAt: info.StartedAt, WindowDays: info.WindowDays, LogCoverage: info.LogCoverage,
 		PriceCard: info.PriceCard, Currency: info.Currency, Approximate: info.PricePreset,
+		TvtVersion: info.TvtVersion,
 	}}
 	if info.SelfHosted != nil {
 		in.Retention = info.SelfHosted.Retention

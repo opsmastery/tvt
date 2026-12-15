@@ -119,6 +119,9 @@ type Scan struct {
 	// the card the scan was priced at. PriceCard and Currency are then the
 	// what-if card's.
 	RepricedFrom string `json:"repriced_from,omitempty"`
+	// TvtVersion is the tvt that wrote the scan; empty for a scan from
+	// v0.1.0 or older, which didn't record it.
+	TvtVersion string `json:"tvt_version,omitempty"`
 }
 
 // Source is one evidence source's coverage for the scan's window.
