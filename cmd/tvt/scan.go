@@ -495,6 +495,9 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 
 	// Runbooks: links in alert annotations, read from mirrors or fetched
 	// (GET, no credentials) only when tvt.yaml allows it.
+	for _, d := range in.Dashboards {
+		rbReader.DashboardUIDs = append(rbReader.DashboardUIDs, d.UID)
+	}
 	in.Runbooks = rbReader.Read(ctx, runbook.Links(in.Rules))
 	if len(in.Runbooks) > 0 {
 		failed := 0

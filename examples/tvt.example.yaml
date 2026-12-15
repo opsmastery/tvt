@@ -112,7 +112,10 @@ slos:
 # runs a query (a promql/logql code block, a Grafana Explore or dashboard link)
 # makes its signals hard keeps. Links under a mirror's url_prefix are read from
 # a local checkout; others are fetched with an unauthenticated GET only when
-# fetch is true. Anything tvt can't read is a recorded gap.
+# fetch is true. Anything tvt can't read is a recorded gap. A templated
+# dashboard link (/d/sre-svc-{{ $labels.service }}) declares every scanned
+# dashboard whose uid matches its literal parts (sre-svc-*); a link with no
+# literal uid part, or one that matches no dashboard, is a gap.
 # Readers that only run in some months. A window that misses every month of a
 # season is a gap, and its services' unread signals are dormant, not drops.
 # services are ownership.owners names.

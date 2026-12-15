@@ -48,6 +48,9 @@ type Reader struct {
 	// HTTP is the client for fetches; nil means a client with a 10s
 	// timeout.
 	HTTP *http.Client
+	// DashboardUIDs are the scanned dashboards' UIDs. A templated dashboard
+	// link resolves to every UID its literal parts match (issue #228).
+	DashboardUIDs []string
 }
 
 // ErrFetchOff is returned for a link no mirror covers when fetching is off.
@@ -117,7 +120,7 @@ func (r *Reader) Read(ctx context.Context, links map[string][]string) []collect.
 	for _, link := range keys {
 		rb := collect.Runbook{URL: link, Alerts: links[link]}
 		if strings.Contains(link, "{{") {
-			rb.Err = "templated link: tvt can't tell which page each alert opens"
+			rb.Steps, rb.Err = r.templatedDashboards(link)
 		} else if steps := parse.GrafanaLinkSteps(link); len(steps) > 0 {
 			rb.Steps = steps
 		} else if text, isHTML, err := r.get(ctx, link); err != nil {
@@ -129,6 +132,44 @@ func (r *Reader) Read(ctx context.Context, links map[string][]string) []collect.
 		out = append(out, rb)
 	}
 	return out
+}
+
+// tplMark stands in for a template action while a link is parsed. It is
+// lowercase letters and digits, so url.Parse keeps it as it is.
+const tplMark = "tvttpl7f3a9c"
+
+// templatedDashboards resolves a templated dashboard link such as
+// /d/sre-svc-{{ $labels.service }}/overview: every scanned dashboard whose
+// UID matches the uid segment, each template action standing for one or
+// more characters, is a step. Over-matching only protects more. A link
+// that isn't a dashboard link, a uid with no literal part, or one no
+// dashboard matches stays a gap.
+func (r *Reader) templatedDashboards(link string) ([]parse.RunbookStep, string) {
+	const gap = "templated link: tvt can't tell which page each alert opens"
+	steps := parse.GrafanaLinkSteps(template.ReplaceAllString(link, tplMark))
+	if len(steps) != 1 || steps[0].Kind != parse.StepDashboard || !strings.Contains(steps[0].DashboardUID, tplMark) {
+		return nil, gap
+	}
+	uid := steps[0].DashboardUID
+	literal := strings.ReplaceAll(uid, tplMark, "")
+	if literal == "" {
+		return nil, gap + " (the whole dashboard uid is templated)"
+	}
+	parts := strings.Split(uid, tplMark)
+	for i, p := range parts {
+		parts[i] = regexp.QuoteMeta(p)
+	}
+	re := regexp.MustCompile("^" + strings.Join(parts, ".+") + "$")
+	var out []parse.RunbookStep
+	for _, u := range slices.Sorted(slices.Values(r.DashboardUIDs)) {
+		if re.MatchString(u) {
+			out = append(out, parse.RunbookStep{Kind: parse.StepDashboard, DashboardUID: u})
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Sprintf("%s: no dashboard uid matches %s", gap, strings.ReplaceAll(uid, tplMark, "*"))
+	}
+	return slices.CompactFunc(out, func(a, b parse.RunbookStep) bool { return a.DashboardUID == b.DashboardUID }), ""
 }
 
 func (r *Reader) get(ctx context.Context, link string) (string, bool, error) {
