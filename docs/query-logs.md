@@ -69,6 +69,18 @@ With `GF_SERVER_ROUTER_LOGGING=true`, every request writes a `msg="Request Compl
 - No steady heartbeat: a quiet night logs nothing, so coverage is the share of the window after the first line.
 - One organization per scan for now. The line has `orgId`, and dashboard UIDs are only unique within an org.
 
+## Thanos: not read yet (issue #228)
+
+tvt doesn't read Thanos logs yet. Behind Thanos, the Prometheus query log shows much less than it looks like it does:
+
+- Grafana and people in Explore query Thanos Query (or Thanos Query Frontend), not Prometheus. Thanos fetches series from each Prometheus through the sidecar's StoreAPI, which is not a PromQL query, so it never reaches Prometheus's `query_log_file`. On the tester's stack, the Prometheus query log held almost only rule evaluations.
+- Dashboard panels are still read from the dashboard JSON, as declared readers, so they stay protected. What tvt can't see is everything else sent through Thanos: Explore, scripts, agents and other API clients.
+- The probe still finds its marker in the Prometheus log, so tvt calls that log proven and complete. It is complete for Prometheus, but not for the reads that went through Thanos.
+
+Until tvt reads Thanos, list the scripts and agents you know query through it under `external_consumers` in `tvt.yaml`, so what they read stays kept. Treat every drop as a question for its owner: `tvt check` won't pass a drop the owner hasn't confirmed.
+
+What a Thanos reader will use, verified in Thanos's source (`internal/cortex/frontend/transport/handler.go`): Thanos Query Frontend with `--query-frontend.log-queries-longer-than=-1s` logs every `/api/v1` request as a logfmt `msg="slow query detected"` line with `path`, `remote_user`, `grafana_dashboard_uid`, `grafana_panel_id`, and one `param_<name>` per request parameter (`param_query`, `param_start`, `param_end`, `param_step`). With `--query-frontend.force-query-stats` it adds `total_samples_loaded`. Turn this on now, and ship the log to Loki, so the history is there when tvt reads it.
+
 ## Overhead (measured Nov 9)
 
 The cost of query logging is disk and log volume, not query latency.
