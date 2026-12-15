@@ -61,24 +61,16 @@ func matchesEmpty(m parse.Matcher) bool {
 }
 
 // LabelOnlySelectors returns the distinct SelectorKeys of the selectors
-// in exprs (PromQL) that name no metric outright, sorted. Expressions
-// that don't parse are skipped: they keep the conservative reading.
-func LabelOnlySelectors(exprs []string) []string {
+// in exprs (PromQL) and variables (Grafana variable queries, such as
+// label_values({job="shop"}, route)) that name no metric outright, sorted.
+// Queries that don't parse are skipped: they keep the conservative reading.
+func LabelOnlySelectors(exprs, variables []string) []string {
 	seen := map[string]bool{}
-	for _, e := range exprs {
-		refs, err := parse.PromQL(e)
-		if err != nil {
-			continue
+	eachNameless(exprs, variables, func(r parse.Ref) {
+		if k, ok := SelectorKey(r.Matchers); ok {
+			seen[k] = true
 		}
-		for _, r := range refs {
-			if r.Metric != "" {
-				continue
-			}
-			if k, ok := SelectorKey(r.Matchers); ok {
-				seen[k] = true
-			}
-		}
-	}
+	})
 	out := make([]string, 0, len(seen))
 	for k := range seen {
 		out = append(out, k)
@@ -88,4 +80,43 @@ func LabelOnlySelectors(exprs []string) []string {
 		out = out[:MaxSelectorLookups]
 	}
 	return out
+}
+
+// UnresolvableSelectors counts the distinct selectors in exprs and
+// variables that name no metric, by name or by __name__, and that tvt can't
+// ask the backend about (no SelectorKey): {handler="$handler"} holds only a
+// template variable. Each is read as every metric, assumed.
+func UnresolvableSelectors(exprs, variables []string) int {
+	seen := map[string]bool{}
+	eachNameless(exprs, variables, func(r parse.Ref) {
+		if _, ok := SelectorKey(r.Matchers); ok || hasNameMatcher(r.Matchers) {
+			return
+		}
+		parts := make([]string, 0, len(r.Matchers))
+		for _, m := range r.Matchers {
+			parts = append(parts, m.Label+string(m.Op)+strconv.Quote(m.Value))
+		}
+		sort.Strings(parts)
+		seen[strings.Join(parts, ",")] = true
+	})
+	return len(seen)
+}
+
+// eachNameless calls f with every selector that names no metric outright.
+func eachNameless(exprs, variables []string, f func(parse.Ref)) {
+	each := func(queries []string, read func(string) ([]parse.Ref, error)) {
+		for _, q := range queries {
+			refs, err := read(q)
+			if err != nil {
+				continue
+			}
+			for _, r := range refs {
+				if r.Metric == "" {
+					f(r)
+				}
+			}
+		}
+	}
+	each(exprs, parse.PromQL)
+	each(variables, parse.PromVariable)
 }

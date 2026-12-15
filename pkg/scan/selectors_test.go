@@ -39,16 +39,28 @@ func TestSelectorKey(t *testing.T) {
 }
 
 func TestLabelOnlySelectors(t *testing.T) {
-	got := LabelOnlySelectors([]string{
+	exprs := []string{
 		`sum by (job) (rate({asserts_metric_request="total", asserts_env!=""}[5m]))`,
 		`rate({asserts_env!="", asserts_metric_request="total"}[1m])`, // same selector, other order
-		`up{job="shop"}`,           // names its metric
-		`{__name__=~"node_.+"}`,    // names metrics by __name__ only
-		`rate({team="pay"}[5m]) +`, // doesn't parse
-	})
-	want := []string{`{asserts_env!="",asserts_metric_request="total"}`}
+		`up{job="shop"}`,                        // names its metric
+		`{__name__=~"node_.+"}`,                 // names metrics by __name__ only
+		`rate({team="pay"}[5m]) +`,              // doesn't parse
+		`sum(rate({handler="$handler"}[5m]))`,   // only a variable: nothing to ask
+		`max(rate({handler="$handler"}[5m]))`,   // the same one
+		`rate({job="api", route="$route"}[5m])`, // asked without the variable
+	}
+	variables := []string{
+		`label_values({job="shop"}, route)`,
+		`label_values(up, job)`, // names its metric
+		`label_values(job)`,     // reads no selector
+	}
+	got := LabelOnlySelectors(exprs, variables)
+	want := []string{`{asserts_env!="",asserts_metric_request="total"}`, `{job="api"}`, `{job="shop"}`}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+	if n := UnresolvableSelectors(exprs, variables); n != 1 {
+		t.Errorf("%d unresolvable selectors, want 1 ({handler=\"$handler\"})", n)
 	}
 }
 
