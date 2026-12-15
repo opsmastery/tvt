@@ -580,3 +580,67 @@ func TestVarName(t *testing.T) {
 		}
 	}
 }
+
+// Grafana 12's frontend loads a dashboard through the /apis/ route, so a
+// log from a Grafana 12 stack holds no /api/dashboards/uid/ loads from people
+// (issue #228).
+func TestDashboardViewsGrafana12(t *testing.T) {
+	line := func(orgID, uname, path, status, referer string) string {
+		return fmt.Sprintf(`logger=context userId=2 orgId=%s uname=%s t=2026-12-01T10:00:00Z level=info msg="Request Completed" method=GET path=%s status=%s remote_addr=10.0.0.1 time_ms=12 duration=12ms size=900 referer=%s handler=/apis/* status_source=server`,
+			orgID, uname, path, status, referer)
+	}
+	const base = "/apis/dashboard.grafana.app/v1beta1/namespaces/"
+	p := writeLog(t, strings.Join([]string{
+		line("1", "ann", base+"default/dashboards/a/dto", "200", "https://g/d/a/slug?orgId=1"),
+		line("2", "bob", base+"org-2/dashboards/b/dto", "200", "https://g/grafana/d/b/slug"),
+		line("1", "sa-1-tvt", base+"default/dashboards/a/dto", "200", ""),
+		line("1", "cli", "/apis/dashboard.grafana.app/v2beta1/namespaces/default/dashboards/c", "200", ""),
+		// Not loads: other subresources, the list, other groups, failures.
+		line("1", "ann", base+"default/dashboards/a/versions", "200", "https://g/d/a/slug"),
+		line("1", "ann", base+"default/dashboards", "200", ""),
+		line("1", "ann", "/apis/folder.grafana.app/v1beta1/namespaces/default/folders/a", "200", ""),
+		line("1", "ann", base+"default/dashboards/a/dto", "404", "https://g/d/a/slug"),
+		line("1", "ann", base+"default/dashboards//dto", "200", ""),
+		// No orgId on the line: the namespace names the org.
+		`logger=context uname=dee t=2026-12-01T10:00:01Z msg="Request Completed" method=GET path=` + base + `org-3/dashboards/d/dto status=200 referer=https://g/d/d/x handler=/apis/*`,
+		// No orgId and a Cloud namespace: no org to keep it under.
+		`logger=context uname=dee t=2026-12-01T10:00:02Z msg="Request Completed" method=GET path=` + base + `stacks-9/dashboards/e/dto status=200 referer=https://g/d/e/x handler=/apis/*`,
+	}, "\n"))
+	type view struct {
+		uid, user string
+		org       int64
+		browser   bool
+	}
+	read := func(rl *RouterLog) []view {
+		t.Helper()
+		got, err := rl.DashboardViews(context.Background(), time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []view
+		for _, v := range got {
+			out = append(out, view{v.DashboardUID, v.User, v.OrgID, v.Browser})
+		}
+		return out
+	}
+	want := []view{
+		{"a", "ann", 1, true},
+		{"b", "bob", 2, true},
+		{"c", "cli", 1, false},
+		{"d", "dee", 3, true},
+	}
+	if got := read(&RouterLog{Paths: []string{p}, ExcludeUsers: []string{"sa-1-tvt"}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("views = %+v, want %+v", got, want)
+	}
+	if got := read(&RouterLog{Paths: []string{p}, ExcludeUsers: []string{"sa-1-tvt"}, OrgID: 2}); !reflect.DeepEqual(got, want[1:2]) {
+		t.Errorf("org 2 views = %+v", got)
+	}
+}
+
+func TestNamespaceOrg(t *testing.T) {
+	for ns, want := range map[string]int64{"default": 1, "org-2": 2, "org-17": 17, "org-0": 0, "org-x": 0, "stacks-9": 0, "": 0} {
+		if got := namespaceOrg(ns); got != want {
+			t.Errorf("namespaceOrg(%q) = %d, want %d", ns, got, want)
+		}
+	}
+}
