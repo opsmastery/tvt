@@ -1236,6 +1236,32 @@ func TestScanQueryLogUnproven(t *testing.T) {
 	}
 }
 
+// --skip-probe (issue #228): query logs rebuilt from an archive get no
+// probe, aren't a gap, and their queries count like a live log's.
+func TestScanSkipProbe(t *testing.T) {
+	setNow(t)
+	probes := &atomic.Int32{}
+	l := newLab(t, map[string]http.HandlerFunc{"/api/v1/query": probeSink(t, "", probes)})
+	db := filepath.Join(t.TempDir(), "tvt.db")
+	o := labOptions(l, db)
+	o.SkipProbe = true
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, env, &out); err != nil {
+		t.Fatal(err)
+	}
+	if probes.Load() != 0 || l.lokiProbes.Load() != 0 {
+		t.Errorf("probes sent: prometheus %d, loki %d; want none", probes.Load(), l.lokiProbes.Load())
+	}
+	for _, want := range []string{"prom log     97 queries, coverage", "(archive, not probed (--skip-probe))", "(archive, --skip-probe)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "gap: ") {
+		t.Errorf("an archived log was recorded as a gap:\n%s", out.String())
+	}
+}
+
 // Loki's log (S5 item 5): a Loki that answers the marker but never logs it
 // leaves its query log unproven, coverage 0, with its queries still read;
 // a failed probe request is a gap naming the failure.

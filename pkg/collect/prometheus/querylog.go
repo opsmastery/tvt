@@ -29,6 +29,9 @@ type QueryLog struct {
 	Paths []string
 	// Now returns the current time. Defaults to time.Now.
 	Now func() time.Time
+	// Archived marks files rebuilt from an archive (scan --skip-probe):
+	// Coverage ends at their last entry instead of at now.
+	Archived bool
 	// Bucket is the resolution of Coverage. Defaults to 10 minutes. It should
 	// be longer than the slowest rule group's evaluation interval.
 	Bucket time.Duration
@@ -227,6 +230,7 @@ func (q *QueryLog) Coverage(ctx context.Context, since time.Time) (float64, erro
 		return 0, err
 	}
 	cov := logfile.NewCoverage(since, now, q.Bucket)
+	cov.Archived = q.Archived
 	// Entries before the window count too: they show where the log starts.
 	for i := range es {
 		cov.Add(es[i].at, es[i].rule)

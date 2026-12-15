@@ -31,6 +31,9 @@ type QueryLog struct {
 	Paths []string
 	// Now returns the current time. Defaults to time.Now.
 	Now func() time.Time
+	// Archived marks files rebuilt from an archive (scan --skip-probe):
+	// Coverage ends at their last entry instead of at now.
+	Archived bool
 }
 
 var (
@@ -130,6 +133,7 @@ func (q *QueryLog) Coverage(ctx context.Context, since time.Time) (float64, erro
 		return 0, fmt.Errorf("mimir query log: coverage window starts at %s, not before now", since.Format(time.RFC3339))
 	}
 	cov := logfile.NewCoverage(since, now, 0)
+	cov.Archived = q.Archived
 	if err := q.scan(ctx, time.Time{}, func(l statsLine) { cov.Add(l.at, false) }); err != nil {
 		return 0, err
 	}

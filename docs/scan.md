@@ -26,6 +26,7 @@ tvt scan --grafana https://grafana.example.com \
 | `--loki-query-log` | | Loki's own log, with its `metrics.go` query lines |
 | `--agent-telemetry` | | AI agents' own traces or logs as OTLP JSON (the Collector's `file` exporter). The queries their tool calls ran count as agent reads. See [Agent telemetry](#agent-telemetry) |
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
+| `--skip-probe` | | The query log and Grafana log files are archives (rebuilt from Loki, say), not live logs: send no probe, and count each file as covering only the time up to its last entry. See [query-logs.md](query-logs.md#rebuilding-a-30-day-log-from-loki-issue-228) |
 | `--label-top` | `50` | Measure per-label cardinality for this many of the largest metrics |
 | `--window` | `30` | The evidence window in days. Recommendations wait until a scan's logs cover it |
 | `--config` | | `tvt.yaml` ([example](../examples/tvt.example.yaml)): external consumers, records, SLOs, runbooks and postmortems, ownership, pipelines (a Collector pipeline with `telemetry:` has its exporter rates read), and merged tvt PRs for the savings ledger |
@@ -70,7 +71,7 @@ exporters:
 
 ## The probe
 
-A log that stopped being written looks exactly like a quiet one. So before collecting anything, each scan sends one marker query to every query log it can check (Prometheus `count(tvt_query_log_probe{nonce="..."})`, which selects nothing) and waits up to `--probe-wait` for it to appear. A log where it never shows is recorded as stale, its coverage is zero, and the signals it would have cleared stay held. Details in [query-logs.md](query-logs.md).
+A log that stopped being written looks exactly like a quiet one. So before collecting anything, each scan sends one marker query to every query log it can check (Prometheus `count(tvt_query_log_probe{nonce="..."})`, which selects nothing) and waits up to `--probe-wait` for it to appear. A log where it never shows is recorded as stale, its coverage is zero, and the signals it would have cleared stay held. Details in [query-logs.md](query-logs.md). Files rebuilt from an archive can't show the marker: scan them with `--skip-probe`.
 
 Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream (`sum by (detected_level, event_name)` of `bytes_over_time(...[1h])` and of `count_over_time(...[1h])`, `X-Query-Tags: Source=tvt-levels`), one attribute sample per large stream (the plain selector, up to 1,000 lines from the last hour, `Source=tvt-attrs`: only key names, sizes and distinct-value counts by hash are kept), and, on Grafana Cloud, the Usage Insights query. Each is dropped from usage by the readers.
 
