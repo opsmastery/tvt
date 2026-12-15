@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -334,5 +335,56 @@ func TestWriteFileAtomicDevice(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(p); string(b) != "{}" {
 		t.Errorf("wrote %q", b)
+	}
+}
+
+// A scan from tvt v0.1.0 or older records no version (issue #228): report
+// and scan say so, since one from rc3 or earlier predates rc4's dormant
+// fix. A scan this tvt wrote carries its version and no note.
+func TestOldScanNote(t *testing.T) {
+	setNow(t)
+	l := newLab(t, nil)
+	dir := t.TempDir()
+	db := filepath.Join(dir, "tvt.db")
+	var out bytes.Buffer
+	if err := runScan(context.Background(), labOptions(l, db), env, &out); err != nil {
+		t.Fatalf("scan: %v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "v0.1.0 or older") {
+		t.Errorf("first scan printed the old-scan note:\n%s", out.String())
+	}
+	report := func() string {
+		t.Helper()
+		var o bytes.Buffer
+		if err := runReport(context.Background(), reportOptions{DB: db, JSON: filepath.Join(dir, "r.json")}, &o); err != nil {
+			t.Fatal(err)
+		}
+		return o.String()
+	}
+	if got := report(); strings.Contains(got, "note: scan") {
+		t.Errorf("report on a new scan printed the note:\n%s", got)
+	}
+
+	raw, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`UPDATE scans SET tvt_version = ''`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	if got := report(); !strings.Contains(got, "note: scan 1 was written by tvt v0.1.0 or older") {
+		t.Errorf("report on an old scan lacks the note:\n%s", got)
+	}
+
+	out.Reset()
+	if err := runScan(context.Background(), labOptions(l, db), env, &out); err != nil {
+		t.Fatalf("second scan: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "holds 1 scan from tvt v0.1.0 or older") {
+		t.Errorf("scan output lacks the note:\n%s", out.String())
+	}
+	if got := report(); strings.Contains(got, "note: scan") {
+		t.Errorf("report on the new scan printed the note:\n%s", got)
 	}
 }

@@ -47,7 +47,11 @@ CREATE TABLE IF NOT EXISTS scans (
     tsdb_head_bytes       INTEGER NOT NULL DEFAULT 0,
     tsdb_blocks_bytes     INTEGER NOT NULL DEFAULT 0,
     tsdb_retention_ms     INTEGER NOT NULL DEFAULT 0,
-    tsdb_retention_bytes  INTEGER NOT NULL DEFAULT 0
+    tsdb_retention_bytes  INTEGER NOT NULL DEFAULT 0,
+    -- Schema version 33 (issue #228): the tvt version that wrote the scan
+    -- (version.Version). '' for scans from v0.1.0 or older, which didn't
+    -- record it.
+    tvt_version           TEXT NOT NULL DEFAULT ''
 );
 
 -- Coverage of each usage-evidence source for a scan, configured or not.

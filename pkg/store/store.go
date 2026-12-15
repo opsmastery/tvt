@@ -30,7 +30,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 32
+const SchemaVersion = 33
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -553,6 +553,18 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 			}
 		}
 	}
+	if from < 33 {
+		// scans.tvt_version (issue #228): which tvt wrote each scan, so a
+		// report from an older one can say so. Earlier scans keep ''.
+		for _, q := range []string{
+			`ALTER TABLE scans ADD COLUMN tvt_version TEXT NOT NULL DEFAULT ''`,
+			`UPDATE meta SET value = '33' WHERE key = 'schema_version'`,
+		} {
+			if _, err := tx.ExecContext(ctx, q); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit()
 }
 
@@ -577,6 +589,9 @@ type ScanInfo struct {
 	// TSDB is what the Prometheus server reported about its storage; nil
 	// when it wasn't read (Mimir, or an older scan). cost.Reprice takes it.
 	TSDB *collect.Storage
+	// TvtVersion is the tvt version that wrote the scan; empty for a scan
+	// from v0.1.0 or older.
+	TvtVersion string
 }
 
 // SelfHosted is what a self_hosted price card's costs were computed from,
@@ -610,7 +625,8 @@ func (s *Store) scans(ctx context.Context, tail string) ([]ScanInfo, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, started_at, finished_at, window_days, log_coverage, pricecard, currency, price_preset, price_kind,
 		        bytes_per_sample, bytes_per_sample_from, retention_ms, retention_from, head_bytes_per_series, volume_truncated,
-		        tsdb_measured, tsdb_bytes_per_sample, tsdb_head_series, tsdb_head_bytes, tsdb_blocks_bytes, tsdb_retention_ms, tsdb_retention_bytes
+		        tsdb_measured, tsdb_bytes_per_sample, tsdb_head_series, tsdb_head_bytes, tsdb_blocks_bytes, tsdb_retention_ms, tsdb_retention_bytes,
+		        tvt_version
 		 FROM scans `+tail)
 	if err != nil {
 		return nil, err
@@ -625,7 +641,8 @@ func (s *Store) scans(ctx context.Context, tail string) ([]ScanInfo, error) {
 		var measured bool
 		if err := rows.Scan(&si.ID, &started, &finished, &si.WindowDays, &si.LogCoverage, &si.PriceCard, &si.Currency, &si.PricePreset, &si.PriceKind,
 			&sh.BytesPerSample, &sh.BytesPerSampleFrom, &retention, &sh.RetentionFrom, &sh.HeadBytesPerSeries, &si.VolumeTruncated,
-			&measured, &tsdb.BytesPerSample, &tsdb.HeadSeries, &tsdb.HeadBytes, &tsdb.BlocksBytes, &tsdbRetention, &tsdb.RetentionBytes); err != nil {
+			&measured, &tsdb.BytesPerSample, &tsdb.HeadSeries, &tsdb.HeadBytes, &tsdb.BlocksBytes, &tsdbRetention, &tsdb.RetentionBytes,
+			&si.TvtVersion); err != nil {
 			return nil, err
 		}
 		si.StartedAt, si.FinishedAt = fromMillis(started), fromMillis(finished)
@@ -1093,6 +1110,9 @@ func (s *Store) Scores(ctx context.Context, scanID int64) ([]graph.Score, error)
 // after BeginScan is safe, since Abort after Finish does nothing.
 type Scan struct {
 	ID int64
+	// TvtVersion is stored with the scan by Finish: the version of tvt
+	// that wrote it.
+	TvtVersion string
 
 	tx          *sql.Tx
 	started     time.Time
@@ -1645,8 +1665,8 @@ func (sc *Scan) Finish(ctx context.Context, logCoverage float64) error {
 		return fmt.Errorf("store: log coverage %v outside 0..1", logCoverage)
 	}
 	if _, err := sc.tx.ExecContext(ctx,
-		`UPDATE scans SET finished_at = ?, log_coverage = ? WHERE id = ?`,
-		millis(time.Now()), logCoverage, sc.ID); err != nil {
+		`UPDATE scans SET finished_at = ?, log_coverage = ?, tvt_version = ? WHERE id = ?`,
+		millis(time.Now()), logCoverage, sc.TvtVersion, sc.ID); err != nil {
 		sc.tx.Rollback()
 		return fmt.Errorf("store: finish scan: %w", err)
 	}

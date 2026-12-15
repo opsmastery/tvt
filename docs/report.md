@@ -164,7 +164,7 @@ An acknowledged gap stays in the header with its reason and moves to the row's `
 
 ## The header
 
-`scan` (ID, start, window, log coverage, price card), `sources` (every evidence source's coverage), `gaps` (every gap, acknowledged or not, above), `unmatched_acknowledgements`, `totals` (candidates, recommendations, dormant signals, metric savings, and stream savings apart, since stream selectors overlap, and rule findings), `held`.
+`scan` (ID, start, window, log coverage, price card, and `tvt_version`: the tvt that wrote the scan, absent for one from v0.1.0 or older), `sources` (every evidence source's coverage), `gaps` (every gap, acknowledged or not, above), `unmatched_acknowledgements`, `totals` (candidates, recommendations, dormant signals, metric savings, and stream savings apart, since stream selectors overlap, and rule findings), `held`.
 
 ## Line-level findings
 
