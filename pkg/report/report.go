@@ -458,6 +458,12 @@ func Build(in Input, limit int) Report {
 		lastRead[l.SignalID] = l.LastRead
 	}
 
+	recorded := map[string]bool{} // recording-rule output names
+	for _, c := range in.Consumers {
+		if c.Kind == graph.ConsumerRecordingRule && c.Name != "" {
+			recorded[c.Name] = true
+		}
+	}
 	dropped := map[string]bool{} // metric names recommended for a drop
 	var recs []Recommendation
 	for _, sc := range in.Scores {
@@ -472,6 +478,15 @@ func Build(in Input, limit int) Report {
 				r.Held = map[string]int{}
 			}
 			r.Held[HeldRecord]++
+			continue
+		}
+		// A rule output tvt can't point at a rule for is never dropped
+		// (issue #228): held, whatever its readers.
+		if isHeldRuleOutput(s, recorded) {
+			if r.Held == nil {
+				r.Held = map[string]int{}
+			}
+			r.Held[HeldRuleOutput]++
 			continue
 		}
 		if sc.Held != "" || sc.Confidence <= 0 {
@@ -790,6 +805,34 @@ func actionFor(k graph.SignalKind) string {
 		return ActionReroute
 	}
 	return ActionDrop
+}
+
+// HeldRuleOutput is the held reason for a metric a rule writes that tvt
+// can't point at a rule for, or a label of one (issue #228): ALERTS and
+// ALERTS_FOR_STATE, which every alerting rule writes (Prometheus restores
+// "for" state from ALERTS_FOR_STATE), and a recording-rule output whose rule
+// tvt didn't read. Dropping either in a pipeline is the wrong change.
+const HeldRuleOutput = "rule_output"
+
+// isHeldRuleOutput reports whether a metric or label signal belongs to a
+// rule output tvt holds: ALERTS, ALERTS_FOR_STATE, or a name with a colon
+// (Prometheus reserves colons for recording rules) whose recording rule tvt
+// didn't read, such as one on a second Prometheus behind Thanos. A recording
+// rule tvt read whose output nothing reads stays a recommendation: its fix
+// is removing the rule, which the rules section lists too.
+func isHeldRuleOutput(s graph.Signal, recorded map[string]bool) bool {
+	name := s.Name
+	switch s.Kind {
+	case graph.KindMetric:
+	case graph.KindLabel:
+		name = s.Parent
+	default:
+		return false
+	}
+	if name == "ALERTS" || name == "ALERTS_FOR_STATE" {
+		return true
+	}
+	return strings.Contains(name, ":") && !recorded[name]
 }
 
 // HeldRecord is the held reason for a candidate that is a record (S7 item
