@@ -85,6 +85,42 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+// TestGuessedDashboardKeepsDormant: a panel selecting by a template variable
+// only, {handler="$count_handler"}, could read any metric. On a dashboard
+// nobody viewed, that guess must not turn incident-critical metrics into
+// drop candidates (issue #228); viewed, it keeps everything; and a panel
+// naming the metric is a real reader either way.
+func TestGuessedDashboardKeepsDormant(t *testing.T) {
+	const errs, info = "prom:metric:apiserver_request_errors_total", "prom:metric:alloy_build_info"
+	for _, tc := range []struct {
+		name, expr string
+		viewed     bool
+		errs, info string
+	}{
+		{"guess, not viewed", `sum(rate({handler="$count_handler"}[5m]))`, false, "dormant", "candidate"},
+		{"guess, viewed", `sum(rate({handler="$count_handler"}[5m]))`, true, "keep_high", "keep_high"},
+		{"named, not viewed", `rate(apiserver_request_errors_total[5m])`, false, "candidate", "candidate"},
+	} {
+		in := baseInputs()
+		in.Metrics = append(in.Metrics,
+			collect.MetricCardinality{Metric: "apiserver_request_errors_total", ActiveSeries: 5},
+			collect.MetricCardinality{Metric: "alloy_build_info", ActiveSeries: 2})
+		in.Dashboards = []collect.Dashboard{{UID: "d", Title: "Templated", Panels: []collect.Panel{{ID: 1,
+			Queries: []collect.PanelQuery{{DatasourceType: "prometheus", Expr: tc.expr}}}}}}
+		if tc.viewed {
+			in.Views = []collect.DashboardView{{DashboardUID: "d", OrgID: 1, At: start.Add(-time.Hour), Browser: true}}
+		}
+		out, err := Build(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sigs := signalIDs(out)
+		if sigs[errs].Class != tc.errs || sigs[info].Class != tc.info {
+			t.Errorf("%s: errors %s, info %s, want %s and %s", tc.name, sigs[errs].Class, sigs[info].Class, tc.errs, tc.info)
+		}
+	}
+}
+
 func TestStreamOwnerRequiresImpliedSelector(t *testing.T) {
 	tests := []struct {
 		name   string
