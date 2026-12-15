@@ -18,3 +18,7 @@ clients:
   agents:
     - name: lab-agents
       addresses: [10.89.0.23]
+
+# This capture is minutes long, far below the 0.9 a real scan needs. It tests
+# what tvt ranks, not how much of the window the logs cover.
+min_coverage: 0.00001

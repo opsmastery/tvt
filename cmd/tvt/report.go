@@ -281,6 +281,10 @@ func loadReport(ctx context.Context, path string) (report.Input, *collect.Storag
 // and the ones from v0.1.0-rc3 or earlier predate rc4's fix that keeps
 // incident-critical signals dormant, so their drops can't be trusted.
 func oldScanNote(out io.Writer, s report.Scan) {
+	if s.TvtVersion == "0.1.1" {
+		fmt.Fprintf(out, "note: scan %d was written by tvt v0.1.1, which recommends drops even when the logs cover little of the window, and can turn incident-critical signals into drop candidates. Run tvt scan with this version before acting on it.\n", s.ID)
+		return
+	}
 	if s.TvtVersion != "" {
 		return
 	}

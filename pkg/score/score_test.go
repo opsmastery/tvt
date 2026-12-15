@@ -75,12 +75,14 @@ func TestConfidence(t *testing.T) {
 		{"full", 30, 1, old(), 1, ""},
 		{"long window caps at 1", 90, 1, old(), 1, ""},
 		{"short window recommends nothing", 29, 1, old(), 0, HeldWindow},
-		{"half coverage", 30, 0.5, old(), 0.5, ""},
+		{"at min coverage", 30, 0.9, old(), 0.9, ""},
+		{"below min coverage", 30, 0.89, old(), 0, HeldCoverage},
+		{"half coverage", 30, 0.5, old(), 0, HeldCoverage},
 		{"no coverage", 30, 0, old(), 0, HeldCoverage},
 		{"new signal", 30, 1, now.AddDate(0, 0, -7), 0.5, ""},
 		{"first seen now", 30, 1, now, 0, HeldNew},
 		{"unknown first seen", 30, 1, time.Time{}, 1, ""},
-		{"compound", 30, 0.5, now.AddDate(0, 0, -7), 0.25, ""},
+		{"compound", 30, 0.9, now.AddDate(0, 0, -7), 0.45, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,11 +111,17 @@ func TestMinWindowDays(t *testing.T) {
 
 func TestPerSignalCoverage(t *testing.T) {
 	c := ctx()
-	c.LogCoverage = 1
+	c.LogCoverage, c.MinCoverage = 1, 0.5
 	half := 0.5
 	r, _ := Score(Input{MonthlyCost: 10, Coverage: &half}, c)
 	if !approx(r.Confidence, 0.5) || !approx(r.Priority, 5) {
 		t.Fatalf("got %+v", r)
+	}
+	// The mean passes, but one of the sources behind it doesn't: a read
+	// there would be missed, so the signal is held.
+	weak := 0.4
+	if r, _ := Score(Input{MonthlyCost: 10, Coverage: &half, Weakest: &weak}, c); r.Confidence != 0 || r.Held != HeldCoverage {
+		t.Errorf("weakest source below min_coverage: %+v", r)
 	}
 }
 

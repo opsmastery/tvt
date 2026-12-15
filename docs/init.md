@@ -73,6 +73,7 @@ metrics:
 logs:
   loki: "https://loki.example.com"
 window_days: 30
+min_coverage: 0.9
 ```
 
 Add `external_consumers` for readers tvt can't see, `ownership` so recommendations reach an owner, and `pipelines` so `tvt propose` knows where each change goes. [The example](../examples/tvt.example.yaml) has every section.

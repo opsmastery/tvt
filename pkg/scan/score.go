@@ -61,7 +61,8 @@ type PastRead struct {
 //
 // A signal's coverage is the mean coverage of the usage logs that could
 // have shown it read: its backend's query log and Grafana's router log
-// (dashboard views). Its first sighting counts only when it came after
+// (dashboard views). When either covers less than min_coverage of the
+// window, the signal is held. Its first sighting counts only when it came after
 // tvt started watching its backend (the earliest first sighting of any
 // signal from that backend): a signal from that first scan predates tvt,
 // and its age is unknown. A backend no earlier scan saw is the same.
@@ -105,6 +106,7 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 		Now:           in.Start,
 		WindowDays:    int(in.Window / (24 * time.Hour)),
 		MinWindowDays: in.MinWindowDays,
+		MinCoverage:   in.MinCoverage,
 		Weights:       score.DefaultWeights,
 	}
 	var out []graph.Score
@@ -112,12 +114,14 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 		if s.Class != string(score.ClassCandidate) {
 			continue
 		}
-		cov := (coverage[queryLogSource(s.Source)] + viewCoverage(coverage)) / 2
+		queries, views := coverage[queryLogSource(s.Source)], viewCoverage(coverage)
+		cov, weakest := (queries+views)/2, min(queries, views)
 		input := score.Input{
 			SignalID:    s.ID,
 			MonthlyCost: monthly[s.ID],
 			Evidence:    evidence[s.ID],
 			Coverage:    &cov,
+			Weakest:     &weakest,
 		}
 		if since, ok := watched[s.Source]; ok {
 			if first, ok := in.History.FirstSeen[s.ID]; ok && first.After(since) {
@@ -130,10 +134,10 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 		if !ok {
 			continue
 		}
-		if noViews && r.Held == "" && slices.ContainsFunc(input.Evidence, func(e score.Evidence) bool {
+		if noViews && (r.Held == "" || r.Held == score.HeldCoverage) && slices.ContainsFunc(input.Evidence, func(e score.Evidence) bool {
 			return e.Usage == score.UsageStaleDashboard
 		}) {
-			r.Held = score.HeldViews
+			r.Held = score.HeldViews // more specific than coverage
 		}
 		out = append(out, graph.Score{
 			SignalID:    r.SignalID,

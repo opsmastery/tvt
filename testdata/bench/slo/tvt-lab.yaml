@@ -27,3 +27,7 @@ ownership:
       streams: ['{app="shop"}']
     - name: reconciler
       streams: ['{app="reconciler"}']
+
+# This capture is minutes long, far below the 0.9 a real scan needs. It tests
+# what tvt ranks, not how much of the window the logs cover.
+min_coverage: 0.00001

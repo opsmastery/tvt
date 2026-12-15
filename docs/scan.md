@@ -28,7 +28,7 @@ tvt scan --grafana https://grafana.example.com \
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
 | `--skip-probe` | | The query log and Grafana log files are archives (rebuilt from Loki, say), not live logs: send no probe, and count each file as covering only the time up to its last entry. See [query-logs.md](query-logs.md#rebuilding-a-30-day-log-from-loki-issue-228) |
 | `--label-top` | `50` | Measure per-label cardinality for this many of the largest metrics |
-| `--window` | `30` | The evidence window in days. Recommendations wait until a scan's logs cover it |
+| `--window` | `30` | The evidence window in days. Drops, label removals and stream reroutes wait until a scan's logs cover 90% of it (`min_coverage` in tvt.yaml) |
 | `--config` | | `tvt.yaml` ([example](../examples/tvt.example.yaml)): external consumers, records, SLOs, runbooks and postmortems, ownership, pipelines (a Collector pipeline with `telemetry:` has its exporter rates read), and merged tvt PRs for the savings ledger |
 | `--db` | `tvt.db` | The usage graph database. Created on the first scan; each run adds a scan |
 | `--retries` | `3` | Retry a failed backend request this many times (0 to 10) before the scan fails |
@@ -77,11 +77,13 @@ Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream 
 
 ## Scans from older versions
 
-Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
+Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
 
 ## Coverage and gaps
 
 Every evidence source is stored with its coverage: the share of the window its data spans. A source you didn't configure is stored at zero, so the report can say what it couldn't see. `tvt report` and `tvt why` list these as evidence gaps. A signal is only called unread when the sources that could have shown a read cover the window.
+
+That means both its backend's query log and the log that shows dashboard views (the Grafana router log, or Usage Insights) cover at least `min_coverage` of it (tvt.yaml, default 0.9). Until they do, the signal is held, never recommended for a drop, a label removal or a reroute, and the `scores` line counts it. A log you didn't give covers none of the window: without `--loki-query-log` every stream is held, and without a view log everything is. Lower `min_coverage` only if you accept that a reader in the uncovered part is missed.
 
 ## Backend failures
 

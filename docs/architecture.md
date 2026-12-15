@@ -53,6 +53,7 @@ Declared and incident evidence never decays: an alert evaluates its query whethe
 Confidence is how far the evidence can be trusted to have shown every reader, in 0..1:
 
 - **window:** a scan whose `--window` is shorter than `window_days` (tvt.yaml, default 30) scores every candidate with confidence 0 (`held = window`). Nothing is recommended from less.
+- **min_coverage:** a candidate is held (`held = coverage`, confidence 0) while its backend's query log or the dashboard view log covers less than `min_coverage` (tvt.yaml, default 0.9) of the window. The lower of the two decides, so a full query log never hides a view log that missed most of the window.
 - **coverage:** the mean coverage of the usage logs that could have shown the signal read: its backend's query log (Prometheus, Mimir or Loki) and Grafana's router log, which shows dashboard views. An unconfigured log counts as 0; with neither, confidence is 0 (`held = coverage`).
 - **age:** days since the signal first appeared ÷ 14, capped at 1. A signal tvt saw in its first scan of that backend predates tvt, so its age is unknown and costs nothing; one that first appears in a later scan is new (`held = new` in that scan).
 

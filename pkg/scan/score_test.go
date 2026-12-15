@@ -51,7 +51,7 @@ func TestScoreCandidates(t *testing.T) {
 		{Source: SourceLokiQueryLog, Configured: false, Coverage: 0},
 	}
 	first := now.Add(-60 * day)
-	in := Inputs{Start: now, Window: 30 * day, History: History{
+	in := Inputs{Start: now, Window: 30 * day, MinCoverage: 0.4, History: History{
 		FirstSeen: map[string]time.Time{
 			"prom:metric:unread": first, "prom:metric:adhoc": first, "prom:metric:old_read": first,
 			"prom:metric:stale": first, "prom:metric:rule": first, "prom:metric:alerted": first,
@@ -85,7 +85,7 @@ func TestScoreCandidates(t *testing.T) {
 		{"prom:metric:rule", "recording_rule", 1, 0.75, ""},
 		{"prom:metric:new", "none", 0, 0, score.HeldNew},
 		{"prom:metric:young", "none", 0, 0.75 * 0.5, ""},
-		{"loki:stream:{app=\"a\"}", "none", 0, 0.25, ""}, // tvt never watched loki before: age unknown
+		{"loki:stream:{app=\"a\"}", "none", 0, 0, score.HeldCoverage}, // no Loki query log: nothing could show it read
 	} {
 		r := got[tc.id]
 		if r.Strongest != tc.strongest || !near(r.UsageWeight, tc.weight) || !near(r.Confidence, tc.confidence) || r.Held != tc.held {
@@ -100,10 +100,11 @@ func TestScoreCandidates(t *testing.T) {
 	}
 
 	// Loki first watched a week after Prometheus: its streams from that
-	// scan still predate tvt.
+	// scan still predate tvt. With a query log, the stream is scored.
+	sources[2].Configured, sources[2].Coverage = true, 0.5
 	in.History.FirstSeen["loki:stream:{app=\"a\"}"] = first.Add(7 * day)
 	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since, false) {
-		if r.SignalID == "loki:stream:{app=\"a\"}" && !near(r.Confidence, 0.25) {
+		if r.SignalID == "loki:stream:{app=\"a\"}" && !near(r.Confidence, 0.5) {
 			t.Errorf("stream from loki's first scan: %+v", r)
 		}
 	}

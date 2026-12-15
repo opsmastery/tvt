@@ -369,10 +369,16 @@ func TestOldScanNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer raw.Close()
+	if _, err := raw.Exec(`UPDATE scans SET tvt_version = '0.1.1'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := report(); !strings.Contains(got, "note: scan 1 was written by tvt v0.1.1,") {
+		t.Errorf("report on a v0.1.1 scan lacks the note:\n%s", got)
+	}
 	if _, err := raw.Exec(`UPDATE scans SET tvt_version = ''`); err != nil {
 		t.Fatal(err)
 	}
-	raw.Close()
 	if got := report(); !strings.Contains(got, "note: scan 1 was written by tvt v0.1.0 or older") {
 		t.Errorf("report on an old scan lacks the note:\n%s", got)
 	}

@@ -43,3 +43,7 @@ pipelines:
     branch: main
     files: [alloy/config.alloy]
     handles: ['{job=~"shop|node"}', '{app="shop"}']
+
+# This capture is minutes long, far below the 0.9 a real scan needs. It tests
+# what tvt ranks, not how much of the window the logs cover.
+min_coverage: 0.00001
