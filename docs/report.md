@@ -44,7 +44,7 @@ The HTML row shows the removal next to the action. Golden: `TestBenchmarkLabelDr
 
 ## Dormant: confirm
 
-A dormant signal is unread but looks incident-critical: its name says error, latency, saturation or queue depth, its owner's tier is 0 or 1, a runbook or postmortem names it without querying it, or its owner has a season the window missed.
+A dormant signal is unread but looks incident-critical: its name says error, latency, saturation or queue depth, its owner's tier is 0 or 1, a runbook or postmortem names it without querying it, or its owner has a season the window missed. A reader tvt could only guess at (a panel selecting `{handler="$handler"}` on a dashboard nobody viewed, an ad hoc query naming no metric) doesn't count as a read here: the signal stays dormant, with the guess listed among its readers.
 
 **Seasons.** Some readers only run in some months: a quarter-end close, a holiday peak, tax season. `tvt.yaml` declares them:
 
