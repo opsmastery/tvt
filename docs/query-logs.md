@@ -130,4 +130,34 @@ X-Query-Tags: Source=tvt-probe                                           both
 - Prometheus logs it as an API query (match on the text; Prometheus doesn't log headers). Mimir logs it with `header_x_query_tags="Source=tvt-probe"` when `X-Query-Tags` is in `log_query_request_headers`.
 - Loki (`/loki/api/v1/query`, instant) logs the marker as a `caller=metrics.go component=frontend query_type=metric ... source=tvt-probe` line, plus a querier line and a `query_type=stats` line for the bare selector (checked on the lab's Loki 3.5, Nov 15: in the container log within 3s). Only the frontend line proves the log; the reader drops every marker from usage by its text, so a proxy that strips `X-Query-Tags` doesn't turn it into a read. No stream carries the `tvt_query_log_probe` label, so it touches no chunk.
 - If the marker never appears, the probe request fails, or tvt can't send one (a Prometheus log in a `--mimir` scan), the source's coverage is 0 and the scan records the gap (`scan_sources.gap`). The log's queries still count: unknown means used.
-- So tvt must read the **live** log, not a copy made before the scan. Partners point `--prom-query-log` at the file Prometheus writes (or a mount of it), and `--mimir-query-log`/`--loki-query-log` at the backends' container logs: on Kubernetes the node's `/var/log/pods/...` files, which tvt reads in the CRI format.
+- So tvt must read the **live** log, not a copy made before the scan. Partners point `--prom-query-log` at the file Prometheus writes (or a mount of it), and `--mimir-query-log`/`--loki-query-log` at the backends' container logs: on Kubernetes the node's `/var/log/pods/...` files, which tvt reads in the CRI format. A log rebuilt from an archive is the exception: see the next section.
+
+## Rebuilding a 30-day log from Loki (issue #228)
+
+On Kubernetes, container logs on a node rotate after about an hour of a busy Prometheus, so the live file never covers a 30-day window. If the logs are shipped to Loki, rebuild the window from there and scan the files with `--skip-probe`.
+
+1. Write the query log to the container's output, so the log shipper picks it up. With kube-prometheus-stack: `prometheus.prometheusSpec.queryLogFile: /dev/stdout`. Grafana needs `GF_SERVER_ROUTER_LOGGING=true`.
+2. Export each log as raw lines with `logcli` (the selectors are examples; use your own labels). `--output raw` prints each line as it was logged, which is the format tvt reads:
+
+   ```sh
+   FROM=$(date -u -v-30d +%Y-%m-%dT%H:%M:%SZ)   # GNU date: date -u -d '30 days ago' ...
+   TO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+   logcli query --from "$FROM" --to "$TO" --limit 100000000 --batch 5000 --output raw --quiet \
+     '{namespace="monitoring", container="prometheus"} |= `"params":`' > prom-query.log
+
+   logcli query --from "$FROM" --to "$TO" --limit 100000000 --batch 5000 --output raw --quiet \
+     '{namespace="monitoring", container="grafana"} |= `Request Completed`' > grafana.log
+   ```
+
+   For a large window, add `--parallel-duration 1h --parallel-max-workers 4 --part-path-prefix /tmp/tvt-part --merge-parts` so `logcli` fetches hours in parallel.
+3. Scan with the files as archives:
+
+   ```sh
+   tvt scan --prom http://prometheus:9090 --prom-query-log prom-query.log \
+     --grafana http://grafana:3000 --grafana-log grafana.log --skip-probe
+   ```
+
+With `--skip-probe`, tvt sends no probe and doesn't record the logs as unproven. Each file's coverage ends at its last entry, not at the scan, so an export that stops early covers less of the window. Keep the rule evaluations in the Prometheus export: they are its heartbeat, and they show any gap in the shipped logs as lost coverage.
+
+tvt doesn't query Loki for these logs itself yet. That is planned, and until then the export above is the way to cover 30 days.

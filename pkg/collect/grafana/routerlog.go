@@ -33,6 +33,9 @@ type RouterLog struct {
 	OrgID int64
 	// Now returns the current time. Defaults to time.Now.
 	Now func() time.Time
+	// Archived marks files rebuilt from an archive (scan --skip-probe):
+	// Coverage ends at their last line instead of at now.
+	Archived bool
 }
 
 var _ collect.ViewSource = (*RouterLog)(nil)
@@ -152,31 +155,23 @@ func namespaceOrg(ns string) int64 {
 
 // Coverage is the share of the window after the log's first line, assuming
 // no gaps. Grafana has no steady heartbeat in its log (a quiet night logs
-// nothing), so gaps can't be told apart from idle time.
+// nothing), so gaps can't be told apart from idle time. An Archived log
+// (rebuilt from Loki, say) ends at its last line instead of at now.
 func (r *RouterLog) Coverage(ctx context.Context, since time.Time) (float64, error) {
 	now := r.now()
 	if !since.Before(now) {
 		return 0, fmt.Errorf("grafana router log: coverage window starts at %s, not before now", since.Format(time.RFC3339))
 	}
-	var first time.Time
-	// Lines before since still prove the log covers the window's start.
-	// Lines after now (clock skew, or a log newer than the scan's start)
-	// say nothing about the window and would make the share negative.
-	err := r.scan(ctx, time.Time{}, func(at time.Time, _ map[string]string) {
-		if at.After(now) {
-			return
-		}
-		if first.IsZero() || at.Before(first) {
-			first = at
-		}
-	})
-	if err != nil || first.IsZero() {
+	// Lines before since still prove the log covers the window's start;
+	// lines after now (clock skew, or a log newer than the scan's start)
+	// are left out.
+	cov := logfile.NewCoverage(since, now, 0)
+	cov.Archived = r.Archived
+	err := r.scan(ctx, time.Time{}, func(at time.Time, _ map[string]string) { cov.Add(at, false) })
+	if err != nil {
 		return 0, err
 	}
-	if !first.After(since) {
-		return 1, nil
-	}
-	return min(1, max(0, float64(now.Sub(first))/float64(now.Sub(since)))), nil
+	return cov.Value(), nil
 }
 
 // refererIsDashboard reports whether referer is the page of dashboard uid:

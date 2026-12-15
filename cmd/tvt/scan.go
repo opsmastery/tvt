@@ -88,6 +88,10 @@ type scanOptions struct {
 	// ProbeWait is how long to wait for the probe marker to appear in a
 	// query log before recording the log as unproven.
 	ProbeWait time.Duration
+	// SkipProbe reads the query log files as archives (rebuilt from Loki,
+	// say): no probe is sent, and each covers only the time between its
+	// first and last entries (issue #228).
+	SkipProbe bool
 	// LabelTop is how many of the largest metrics get per-label cardinality.
 	LabelTop int
 	// Config is tvt.yaml: external consumers and ownership. Optional.
@@ -124,6 +128,7 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&o.LokiQueryLogs, "loki-query-log", "Loki log file or glob with metrics.go query lines (repeatable; .gz is read)")
 	fs.Var(&o.AgentTelemetry, "agent-telemetry", "OTLP JSON file or glob of AI agent traces or logs (the Collector's file exporter): the queries their tool calls ran count as agent reads (repeatable; .gz is read)")
 	fs.DurationVar(&o.ProbeWait, "probe-wait", 30*time.Second, "how long to wait for tvt's probe query to appear in each query log")
+	fs.BoolVar(&o.SkipProbe, "skip-probe", false, "query log files are archives (rebuilt from Loki, say), not live logs: send no probe, and count each as covering only the time between its first and last entries")
 	fs.Var(&o.GrafanaLogs, "grafana-log", "Grafana log file or glob with router logging on (repeatable; .gz is read)")
 	fs.IntVar(&o.LabelTop, "label-top", 50, "collect per-label cardinality for this many of the largest metrics")
 	fs.StringVar(&o.Config, "config", "", "tvt.yaml with external_consumers and ownership (optional)")
@@ -521,7 +526,7 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		grafanaLog.Configured = true
 		fmt.Fprintf(out, "%-12s %s, coverage %s\n", "usage ins.", plural(len(in.Views), "dashboard view", "dashboard views"), percent(grafanaLog.Coverage))
 	} else if len(o.GrafanaLogs) > 0 {
-		rl := &grafana.RouterLog{Paths: o.GrafanaLogs, ExcludeUsers: []string{login}, OrgID: in.OrgID, Now: scanNow}
+		rl := &grafana.RouterLog{Paths: o.GrafanaLogs, ExcludeUsers: []string{login}, OrgID: in.OrgID, Now: scanNow, Archived: o.SkipProbe}
 		if in.Views, err = rl.DashboardViews(ctx, since); err != nil {
 			return err
 		}
@@ -535,8 +540,12 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 				browser++
 			}
 		}
-		fmt.Fprintf(out, "%-12s %d dashboard loads (%d in a browser), coverage %s\n",
-			"grafana log", len(in.Views), browser, percent(grafanaLog.Coverage))
+		archive := ""
+		if o.SkipProbe {
+			archive = " (archive, --skip-probe)"
+		}
+		fmt.Fprintf(out, "%-12s %d dashboard loads (%d in a browser), coverage %s%s\n",
+			"grafana log", len(in.Views), browser, percent(grafanaLog.Coverage), archive)
 	} else {
 		fmt.Fprintf(out, "%-12s not configured (--grafana-log): no dashboard counts as viewed\n", "grafana log")
 	}
@@ -1283,6 +1292,9 @@ type queryLog struct {
 	}
 	unprovable string // why there is no probe, when that is a gap
 	probeErr   error
+	// archived: --skip-probe, files rebuilt from an archive. Not probed,
+	// and not a gap: coverage ends at the files' last entry.
+	archived bool
 }
 
 // queryLogs lists the query logs to record, configured or not: the metrics
@@ -1293,8 +1305,10 @@ func (o scanOptions) queryLogs(getenv func(string) string) []*queryLog {
 	var out []*queryLog
 	prom := &queryLog{source: sourcePromQueryLog, flag: "prom-query-log", label: "prom log"}
 	if len(o.PromQueryLogs) > 0 {
-		prom.reader = &prometheus.QueryLog{Paths: o.PromQueryLogs, Now: scanNow}
-		if o.Prom != "" {
+		prom.reader = &prometheus.QueryLog{Paths: o.PromQueryLogs, Now: scanNow, Archived: o.SkipProbe}
+		if o.SkipProbe {
+			prom.archived = true
+		} else if o.Prom != "" {
 			c := prometheus.New(o.Prom, promToken(getenv))
 			c.HTTP = scanHTTP
 			prom.probe = c
@@ -1305,10 +1319,14 @@ func (o scanOptions) queryLogs(getenv func(string) string) []*queryLog {
 	if o.Mimir != "" {
 		m := &queryLog{source: sourceMimirQueryLog, flag: "mimir-query-log", label: "mimir log"}
 		if len(o.MimirQueryLogs) > 0 {
-			m.reader = &mimir.QueryLog{Paths: o.MimirQueryLogs, Now: scanNow}
-			c := prometheus.New(mimirAPI(o.Mimir), promToken(getenv))
-			c.HTTP = scanHTTP
-			m.probe = c
+			m.reader = &mimir.QueryLog{Paths: o.MimirQueryLogs, Now: scanNow, Archived: o.SkipProbe}
+			if o.SkipProbe {
+				m.archived = true
+			} else {
+				c := prometheus.New(mimirAPI(o.Mimir), promToken(getenv))
+				c.HTTP = scanHTTP
+				m.probe = c
+			}
 		}
 		out = append(out, m)
 		if prom.reader != nil {
@@ -1320,10 +1338,14 @@ func (o scanOptions) queryLogs(getenv func(string) string) []*queryLog {
 	if o.Loki != "" {
 		l := &queryLog{source: sourceLokiQueryLog, flag: "loki-query-log", label: "loki log"}
 		if len(o.LokiQueryLogs) > 0 {
-			l.reader = &loki.QueryLog{Paths: o.LokiQueryLogs, Now: scanNow}
-			c := loki.New(o.Loki, lokiToken(getenv))
-			c.HTTP = scanHTTP
-			l.probe = c
+			l.reader = &loki.QueryLog{Paths: o.LokiQueryLogs, Now: scanNow, Archived: o.SkipProbe}
+			if o.SkipProbe {
+				l.archived = true
+			} else {
+				c := loki.New(o.Loki, lokiToken(getenv))
+				c.HTTP = scanHTTP
+				l.probe = c
+			}
 		}
 		out = append(out, l)
 	}
@@ -1344,6 +1366,7 @@ func (ql *queryLog) read(ctx context.Context, since time.Time, nonce string, wai
 	switch {
 	case ql.probeErr != nil:
 		src.Gap = "probe query failed: " + ql.probeErr.Error()
+	case ql.archived:
 	case ql.probe != nil:
 		seen, err := waitForProbe(ctx, ql.reader.(collect.ProbeSource), nonce, wait)
 		if err != nil {
@@ -1370,6 +1393,8 @@ func (ql *queryLog) read(ctx context.Context, since time.Time, nonce string, wai
 	case src.Gap != "":
 		src.Coverage = 0
 		proof = "gap: " + src.Gap
+	case ql.archived:
+		proof = "archive, not probed (--skip-probe)"
 	case ql.probe == nil:
 		proof = "not probed"
 	}

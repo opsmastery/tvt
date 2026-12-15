@@ -11,12 +11,19 @@ import "time"
 // mean nobody queried, so coverage is the share of the window after the
 // log's first entry, assuming no gaps; a log that starts before the window
 // covers all of it. Entries stamped after now are ignored.
+//
+// An archived log (Archived), such as a file rebuilt from Loki for
+// scan --skip-probe, has no probe entry to show it runs to now, so it
+// covers nothing after its last entry.
 type Coverage struct {
 	since, now time.Time
 	bucket     time.Duration
 	seen       []bool
 	first      time.Time
+	last       time.Time
 	heartbeat  bool
+	// Archived ends the log at its last entry instead of at now.
+	Archived bool
 }
 
 // NewCoverage returns a Coverage for the window; bucket defaults to 10
@@ -41,6 +48,9 @@ func (c *Coverage) Add(at time.Time, heartbeat bool) {
 	if c.first.IsZero() || at.Before(c.first) {
 		c.first = at
 	}
+	if at.After(c.last) {
+		c.last = at
+	}
 	if at.Before(c.since) {
 		return
 	}
@@ -58,10 +68,17 @@ func (c *Coverage) Value() float64 {
 		return 0
 	}
 	if !c.heartbeat {
-		if !c.first.After(c.since) {
-			return 1
+		start, end := c.first, c.now
+		if start.Before(c.since) {
+			start = c.since
 		}
-		return float64(c.now.Sub(c.first)) / float64(c.now.Sub(c.since))
+		if c.Archived {
+			end = c.last
+		}
+		if !end.After(start) {
+			return 0
+		}
+		return float64(end.Sub(start)) / float64(c.now.Sub(c.since))
 	}
 	covered := 0
 	for _, s := range c.seen {

@@ -30,6 +30,9 @@ type QueryLog struct {
 	Paths []string
 	// Now returns the current time. Defaults to time.Now.
 	Now func() time.Time
+	// Archived marks files rebuilt from an archive (scan --skip-probe):
+	// Coverage ends at their last entry instead of at now.
+	Archived bool
 	// Bucket is the resolution of Coverage. Defaults to 10 minutes.
 	Bucket time.Duration
 }
@@ -133,6 +136,7 @@ func (q *QueryLog) Coverage(ctx context.Context, since time.Time) (float64, erro
 		return 0, fmt.Errorf("loki query log: coverage window starts at %s, not before now", since.Format(time.RFC3339))
 	}
 	cov := logfile.NewCoverage(since, now, q.Bucket)
+	cov.Archived = q.Archived
 	err := q.scan(ctx, time.Time{}, func(at time.Time, kv map[string]string) { cov.Add(at, kv["component"] == "ruler") })
 	if err != nil {
 		return 0, err
