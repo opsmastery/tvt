@@ -158,7 +158,12 @@ gaps:
     - source: datasources
       match: grafana-pyroscope        # only gaps whose text contains this
       reason: profiles aren't metrics
+    - source: assumed references
+      match: on cloudwatch datasources
+      reason: CloudWatch panels read AWS, not our Prometheus
 ```
+
+Readers assumed only because they query a datasource type tvt doesn't parse are one header gap per type, not one per panel: `40 readers on cloudwatch datasources, which tvt doesn't parse, are assumed to read 12 signals (AWS / ELB, AWS / RDS, AWS / SQS, 37 more)`. They still protect what they're assumed to read. Acknowledging the type, as above, accepts that gap. The two entries cover different things: `datasources` is the scan's count of unparsed queries, and `assumed references` is what those queries are assumed to read.
 
 An acknowledged gap stays in the header with its reason and moves to the row's `acknowledged_gaps`. An unacknowledged one shows in every affected row's `gaps`, and `check` will fail on it (S8). An acknowledgement that matches no gap is listed under `unmatched_acknowledgements`, so stale entries surface. `tvt report --config tvt.yaml` reads them.
 
