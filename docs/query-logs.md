@@ -9,7 +9,7 @@ Phase 0 spike 2 (Nov 8, 2026, tvt-lab: Prometheus 3.5.0, Loki 3.5.3, Mimir 2.16.
 | Prometheus | `query_log_file` in `prometheus.yml` (off by default) | JSON lines in a file | yes | client IP only | logged, tagged `ruleGroup` | no |
 | Loki | on by default at `log_level: info` | logfmt in Loki's own log | yes | `source=` only if the client sends `X-Query-Tags` | logged, `component=ruler` | no |
 | Mimir query-frontend | `frontend.log_queries_longer_than: -1s` (plus `query_stats_enabled: true`) | logfmt in Mimir's own log | yes | `user_agent`; tenant in `user=` | not logged (ruler queries ingesters directly in the default mode) | **yes**, with `log_query_request_headers` |
-| Grafana router log | `GF_SERVER_ROUTER_LOGGING=true` | logfmt in Grafana's own log | no | `uname` | n/a | dashboard loads only (`GET /api/dashboards/uid/:uid`) |
+| Grafana router log | `GF_SERVER_ROUTER_LOGGING=true` | logfmt in Grafana's own log | no | `uname` | n/a | dashboard loads only (`GET /api/dashboards/uid/:uid`, and Grafana 12's `GET /apis/dashboard.grafana.app/<version>/namespaces/<ns>/dashboards/<uid>/dto`) |
 
 **Correction to spike 1.** Grafana 12 *does* forward `X-Dashboard-Uid`, `X-Panel-Id` and `X-Grafana-Org-Id` to the datasource on `/api/ds/query`. Spike 1 saw no attribution because Prometheus doesn't log request headers. Mimir does when asked to, so on Mimir panel usage needs no expression matching. `X-Grafana-User` is not forwarded by default. With `[dataproxy] send_user_header = true` (`GF_DATAPROXY_SEND_USER_HEADER=true`) Grafana 12.1 forwards the login on both `/api/ds/query` and the datasource proxy (`/api/datasources/proxy/uid/...`), and Mimir logs it as `header_x_grafana_user=admin` (verified Nov 9).
 
@@ -61,6 +61,8 @@ One `msg="query stats"` line per query from `component=query-frontend`, with `pa
 ## Grafana router log
 
 With `GF_SERVER_ROUTER_LOGGING=true`, every request writes a `msg="Request Completed"` logfmt line: `uname`, `t`, `method`, `path`, `status`, `referer`, `handler`. A dashboard load is `handler=/api/dashboards/uid/:uid`, `method=GET`, `status=200`.
+
+- **Grafana 12 loads dashboards through a new route.** The frontend fetches `GET /apis/dashboard.grafana.app/v1beta1/namespaces/<ns>/dashboards/<uid>/dto`, logged as `handler=/apis/*`. The old `/api/dashboards/uid/:uid` route is still served, but on a Grafana 12 stack it is mostly API clients such as tvt itself. tvt counts both routes, any API version, and the plain resource get without `/dto`. Other subresources (`/versions`, `/access`) and the list are not loads. The namespace is `default` for org 1 and `org-<id>` for others; tvt uses it for the org when the line has no `orgId`. Reported by an outside tester on Grafana 12.4 (issue #228): before this, every real view on that stack read as 0.
 
 - **tvt's own scan looks like a view.** Fetching dashboard JSON is the same request a browser makes. Two filters separate them: a browser load carries `referer=…/d/<uid>/…` and an API client sends none, and tvt excludes its own login (`GET /api/user` returns the service account's login, e.g. `sa-1-tvt`). Verified Nov 9 against the lab.
 - **Retention.** Grafana logs to the console by default, which is lost when the container is recreated. File logging keeps only 7 days by default. Partners need `[log] mode = console file` with `[log.file] max_days` of at least 30, or the log shipped somewhere (Loki). The lab uses `GF_LOG_MODE="console file"`, `GF_PATHS_LOGS=/var/lib/grafana/logs` (on the data volume) and `GF_LOG_FILE_MAX_DAYS=45`.
