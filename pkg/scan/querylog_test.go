@@ -310,3 +310,47 @@ func TestTemplates(t *testing.T) {
 		}
 	}
 }
+
+// TestAgentTelemetryQueries (S15 item 7): a query read from an agent's
+// own tool-call telemetry is an agent read, named for the agent, even
+// when its text matches a panel and it names no client. A query a cap
+// cut short still reads the metrics it spells out, as an assumed read.
+func TestAgentTelemetryQueries(t *testing.T) {
+	at := start.Add(-time.Hour)
+	in := baseInputs()
+	in.Dashboards = []collect.Dashboard{{UID: "nodes", Title: "Nodes", Panels: []collect.Panel{
+		{ID: 1, Title: "Load", Queries: []collect.PanelQuery{{DatasourceType: "prometheus", Expr: "max(node_load1)"}}}}}}
+	in.Queries = []collect.LoggedQuery{
+		{Source: SourceAgentTelemetryQueries, Language: "promql", Expr: "max(node_load1)", At: at, Actor: "coding-agent", Agent: "coding-agent"},
+		{Source: SourceAgentTelemetryQueries, Language: "promql", Expr: `sum(rate(shop_http_requests_total{route="/ca`, At: at, Actor: "coding-agent", Agent: "coding-agent"},
+	}
+	out, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := map[string]graph.Consumer{}
+	for _, c := range out.Consumers {
+		if !strings.HasPrefix(c.ID, "qlog:") {
+			continue
+		}
+		if c.Client != ClientAgent || c.Kind != graph.ConsumerAgentQuery || c.Name != "agent coding-agent (its own telemetry)" {
+			t.Errorf("agent telemetry query became %+v", c)
+		}
+		agents[c.ID] = c
+	}
+	if len(agents) != 2 {
+		t.Fatalf("%d agent consumers, want 2: %v", len(agents), keys(agents))
+	}
+	read := map[string]graph.Reference{}
+	for _, r := range out.References {
+		if _, ok := agents[r.ConsumerID]; ok {
+			read[r.SignalID] = r
+		}
+	}
+	if r, ok := read["prom:metric:node_load1"]; !ok || r.Actor != "coding-agent" || !r.LastSeen.Equal(at) || r.Assumed {
+		t.Errorf("node_load1 read: %+v (reads %v)", r, keys(read))
+	}
+	if r, ok := read["prom:metric:shop_http_requests_total"]; !ok || !r.Assumed {
+		t.Errorf("capped query's read of shop_http_requests_total: %+v (reads %v)", r, keys(read))
+	}
+}

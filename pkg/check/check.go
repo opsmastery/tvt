@@ -370,6 +370,10 @@ type effect struct {
 	detail string
 	// block is the tvt:begin block the step is in, if any.
 	block string
+	// evidence is the agent evidence field a record loses (S15 item 7),
+	// with evSignal the pipeline's signal: otelcolEffects keeps the
+	// effect only when no pipeline of the other signal keeps a copy.
+	evidence, evSignal string
 }
 
 // ruleDropMarker marks a step that drops or samples data at all: not a

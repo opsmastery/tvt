@@ -51,7 +51,8 @@ const UsageInsightsUID = "grafanacloud-usage-insights"
 const UsageInsightsTag = "Source=tvt"
 
 // ViewSource reports dashboard loads, for Grafana editions without usage
-// insights (OSS: the router log's GET /api/dashboards/uid/:uid lines).
+// insights (OSS: the router log's dashboard loads, GET /api/dashboards/uid/:uid or
+// Grafana 12's /apis/dashboard.grafana.app/... /dashboards/<uid>/dto).
 type ViewSource interface {
 	DashboardViews(ctx context.Context, since time.Time) ([]DashboardView, error)
 	// Coverage reports how complete the log is for the window, 0..1.
@@ -385,6 +386,10 @@ type LoggedQuery struct {
 	Samples int64
 	Bytes   int64
 	Instant bool
+	// Agent names the AI agent that ran the query, when the source itself
+	// says so: a tool call in agent telemetry (S15 item 7). The scan then
+	// reads the query as an agent's, whatever its client.
+	Agent string
 }
 
 // RuleEvaluationSource reads the evaluations a datasource's own ruler

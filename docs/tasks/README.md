@@ -18,7 +18,7 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S12 | [s12](s12-release-candidate.md) | Release candidate | `v0.1.0-rc1` is tagged, and the install guide works on a clean machine | Done Nov 21 for rc1, rc2 released Nov 23, rc3 Nov 27; the clean-machine checks passed on rc3 Dec 3; rc4 Dec 4 (checks passed); v0.1.0 released Dec 7 on da19bb3 (checks passed) |
 | S13 | [s13](s13-alert-noise-1.md) | Alert noise I | Lab alert findings match ground truth | Planned |
 | S14 | [s14](s14-alert-noise-2.md) | Alert noise II | Each seeded noisy alert lands in the right class | Planned |
-| S15 | [s15](s15-agents-and-history.md) | Agents and history | `--as-of` shows each lab state with no leakage, and MCP and CLI answers match | Planned |
+| S15 | [s15](s15-agents-and-history.md) | Agents and history | `--as-of` shows each lab state with no leakage, and MCP and CLI answers match | In progress: item 7 (scan and check); open: items 1–6, item 7's `propose` cap |
 | S16 | [s16](s16-collector-and-conventions.md) | Collector and conventions | Seeded Collector and rename cases are reported correctly | Planned |
 
 ## How these files are written
