@@ -49,6 +49,8 @@ A reader is anything that would break or go blank if a signal went away. tvt fin
 - **Agent telemetry.** The queries AI agents ran through their tools, read from the agents' own traces and logs (`--agent-telemetry`).
 - **tvt.yaml.** `external_consumers` for readers tvt can't see (a billing export, a partner's scrape).
 
+A query such as `rate({job="shop"}[5m])` names no metric. For those in rules, dashboard panels, variables and annotations, and logged queries, the scan asks the backend which metrics carry the labels (a metadata read). A selector holding only template variables (`{handler="$handler"}`) leaves nothing to ask: it is read as every metric, assumed, and the `selectors` line counts it.
+
 What a signal costs comes from the backends: series counts and per-label cardinality, stream bytes, and your price card ([pricecard.md](pricecard.md)).
 
 ## Agent telemetry

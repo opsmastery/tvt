@@ -737,3 +737,45 @@ func TestRuleOutputsAreHeld(t *testing.T) {
 		t.Error("an ordinary unread metric is no longer recommended")
 	}
 }
+
+// What v0.1.1 said about 49 metrics of a scan with no price card (issue
+// #228): "only on dashboards nobody viewed", from a {handler="$handler"}
+// panel that names none of them, "saves 0.00 a month", the first 50 by name.
+func TestGuessedReadersAndNoPriceCard(t *testing.T) {
+	in := Input{Scan: Scan{ID: 1, StartedAt: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), WindowDays: 30, LogCoverage: 1}}
+	in.Consumers = []graph.Consumer{{ID: "panel:1:d:1", Kind: graph.ConsumerDashboardPanel, Name: "Old / panel"}}
+	for _, m := range []struct {
+		name    string
+		series  int64
+		assumed bool
+	}{{"agroal_small", 2, true}, {"alloy_named", 5, false}, {"zookeeper_large", 900, true}} {
+		id := "prom:metric:" + m.name
+		in.Signals = append(in.Signals, graph.Signal{ID: id, Kind: graph.KindMetric, Name: m.name, Source: "prom", Class: "candidate"})
+		in.Scores = append(in.Scores, graph.Score{SignalID: id, Strongest: "stale_dashboard", UsageWeight: 0.5, Confidence: 0.95})
+		in.Costs = append(in.Costs, graph.Cost{SignalID: id, ActiveSeries: m.series})
+		in.References = append(in.References, graph.Reference{SignalID: id, ConsumerID: "panel:1:d:1", Evidence: graph.EvidenceObserved, Assumed: m.assumed})
+	}
+	r := Build(in, 2)
+	if len(r.Recommendations) != 2 || r.Recommendations[0].Signal.Name != "zookeeper_large" || r.Recommendations[1].Signal.Name != "alloy_named" {
+		t.Fatalf("want the two with the most series, largest first: %+v", r.Recommendations)
+	}
+	guess, named := r.Recommendations[0], r.Recommendations[1]
+	for _, c := range []struct {
+		got, want string
+	}{
+		{guess.Claim, "nothing is known to read metric zookeeper_large (dashboards nobody viewed might"},
+		{guess.Claim, "dropping it removes 900 active series (no price card"},
+		{guess.CheapestCheck, `whether "Old / panel" reads zookeeper_large: tvt couldn't tell`},
+		{named.Claim, "metric alloy_named was only on dashboards nobody viewed"},
+		{named.CheapestCheck, `whether "Old / panel" still needs alloy_named`},
+	} {
+		if !strings.Contains(c.got, c.want) {
+			t.Errorf("%q\nlacks %q", c.got, c.want)
+		}
+	}
+	// A card that prices it at nothing is a price, not a missing one.
+	in.Scan.PriceCard, in.Scan.Currency = "card", "USD"
+	if got := Build(in, 1).Recommendations[0].Claim; !strings.Contains(got, "saves 0.00 USD a month") {
+		t.Errorf("with a price card: %q", got)
+	}
+}

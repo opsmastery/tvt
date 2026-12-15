@@ -593,11 +593,12 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		in.Queries = append(in.Queries, queries...)
 	}
 
-	// Label-only selectors in rules, panels and logged queries
+	// Label-only selectors in rules, dashboards and logged queries
 	// ({asserts_metric_request="total"}, {job="shop"}): ask the backend
 	// which metrics carry those labels, so they don't read every metric.
 	// A failure keeps the conservative reading.
-	if sels := labelOnlySelectors(in); len(sels) > 0 {
+	sels, unresolvable := labelOnlySelectors(in)
+	if len(sels) > 0 {
 		sm, err := pc.SelectorMetrics(ctx, sels)
 		if err != nil {
 			fmt.Fprintf(out, "%-12s %s not resolved (%v): they read every metric\n", "selectors", plural(len(sels), "label-only selector", "label-only selectors"), err)
@@ -605,6 +606,9 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 			in.SelectorMetrics = sm
 			fmt.Fprintf(out, "%-12s %d of %s resolved to the metrics carrying their labels\n", "selectors", len(sm), plural(len(sels), "label-only selector", "label-only selectors"))
 		}
+	}
+	if unresolvable > 0 {
+		fmt.Fprintf(out, "%-12s %s in rules and dashboards can't be resolved (only template variables to select by): read as every metric, assumed\n", "selectors", plural(unresolvable, "selector", "selectors"))
 	}
 
 	var older int
@@ -1715,15 +1719,21 @@ func readRewrites(ps []config.Pipeline) (map[string][]propose.Rewrite, []string)
 }
 
 // labelOnlySelectors lists the label-only selectors the scan asks the
-// backend to resolve: those in rules and dashboard panels first, then
-// those in logged PromQL queries (an ad hoc count({job="shop"}) would
-// otherwise read every metric), up to scan.MaxSelectorLookups.
-func labelOnlySelectors(in scan.Inputs) []string {
-	var exprs []string
+// backend to resolve: those in rules and dashboards (panels, variables and
+// annotations) first, then those in logged PromQL queries (an ad hoc
+// count({job="shop"}) would otherwise read every metric), up to
+// scan.MaxSelectorLookups. unresolvable counts the rules' and dashboards'
+// selectors that hold nothing to ask about, such as {handler="$handler"}.
+func labelOnlySelectors(in scan.Inputs) (sels []string, unresolvable int) {
+	var exprs, variables []string
+	promql := func(datasourceType string) bool {
+		lang, _ := collect.QueryLanguage(datasourceType)
+		return lang == "promql"
+	}
 	for _, r := range in.Rules {
 		if len(r.Queries) > 0 { // Grafana-managed: one query per datasource
 			for _, q := range r.Queries {
-				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
+				if promql(q.DatasourceType) {
 					exprs = append(exprs, q.Expr)
 				}
 			}
@@ -1734,13 +1744,24 @@ func labelOnlySelectors(in scan.Inputs) []string {
 	for _, d := range in.Dashboards {
 		for _, p := range d.Panels {
 			for _, q := range p.Queries {
-				if lang, _ := collect.QueryLanguage(q.DatasourceType); lang == "promql" {
+				if promql(q.DatasourceType) {
 					exprs = append(exprs, q.Expr)
 				}
 			}
 		}
+		for _, v := range d.Variables {
+			if (v.Type == "query" || v.Type == "") && promql(v.DatasourceType) {
+				variables = append(variables, v.Query)
+			}
+		}
+		for _, a := range d.Annotations {
+			if promql(a.DatasourceType) {
+				exprs = append(exprs, a.Expr)
+			}
+		}
 	}
-	sels := scan.LabelOnlySelectors(exprs)
+	sels = scan.LabelOnlySelectors(exprs, variables)
+	unresolvable = scan.UnresolvableSelectors(exprs, variables)
 	seen := map[string]bool{}
 	for _, k := range sels {
 		seen[k] = true
@@ -1751,7 +1772,7 @@ func labelOnlySelectors(in scan.Inputs) []string {
 			logged = append(logged, q.Expr)
 		}
 	}
-	for _, k := range scan.LabelOnlySelectors(logged) {
+	for _, k := range scan.LabelOnlySelectors(logged, nil) {
 		if len(sels) >= scan.MaxSelectorLookups {
 			break
 		}
@@ -1759,5 +1780,5 @@ func labelOnlySelectors(in scan.Inputs) []string {
 			sels = append(sels, k)
 		}
 	}
-	return sels
+	return sels, unresolvable
 }

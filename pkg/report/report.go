@@ -551,13 +551,7 @@ func Build(in Input, limit int) Report {
 	// Collapses (S10 item 4): identical lines of streams nothing reads.
 	r.Recommendations = append(r.Recommendations, collapseRecs(in, signals, refs, consumers, gs, listed)...)
 	r.Services = services(in.Signals, r.Recommendations, refs, costs)
-	sort.SliceStable(r.Recommendations, func(i, j int) bool {
-		a, b := r.Recommendations[i], r.Recommendations[j]
-		if a.SavingsPerMinute != b.SavingsPerMinute {
-			return a.SavingsPerMinute > b.SavingsPerMinute
-		}
-		return a.ID < b.ID
-	})
+	sortRecs(r.Recommendations, costs)
 	r.Confirm = confirmRows(in.Signals, costs, gs, listed, in.Scan, limit)
 	if in.Retention > 0 {
 		bySignal := map[string]graph.Signal{}
@@ -577,13 +571,7 @@ func Build(in Input, limit int) Report {
 				r.Recommendations = append(r.Recommendations, retentionRec(*c, bySignal[c.Signal.ID], in.Scan))
 			}
 		}
-		sort.SliceStable(r.Recommendations, func(i, j int) bool {
-			a, b := r.Recommendations[i], r.Recommendations[j]
-			if a.SavingsPerMinute != b.SavingsPerMinute {
-				return a.SavingsPerMinute > b.SavingsPerMinute
-			}
-			return a.ID < b.ID
-		})
+		sortRecs(r.Recommendations, costs)
 	}
 	r.Intervals = intervalRows(in, refs, consumers, costs)
 	r.Pipelines = pipelineTargets(r.Recommendations, r.Confirm, in.PipelineTargets, in.StreamVolumes, gs)
@@ -663,6 +651,9 @@ func confirmRows(signals []graph.Signal, costs map[string]graph.Cost, gs *gaps, 
 		if out[i].Savings.Monthly != out[j].Savings.Monthly {
 			return out[i].Savings.Monthly > out[j].Savings.Monthly
 		}
+		if a, b := costs[out[i].Signal.ID].ActiveSeries, costs[out[j].Signal.ID].ActiveSeries; a != b {
+			return a > b
+		}
 		return out[i].ID < out[j].ID
 	})
 	if limit > 0 && len(out) > limit {
@@ -723,6 +714,22 @@ func labelDrop(rec *Recommendation, c graph.Cost, on bool) string {
 			rec.Signal.Name, c.Merges, rec.Signal.Name))
 	}
 	return ""
+}
+
+// sortRecs puts the highest savings per minute of checking first. Rows that
+// tie, which is all of them without a price card, go by active series, so
+// --top keeps the largest and not the first by name (issue #228).
+func sortRecs(recs []Recommendation, costs map[string]graph.Cost) {
+	sort.SliceStable(recs, func(i, j int) bool {
+		a, b := recs[i], recs[j]
+		if a.SavingsPerMinute != b.SavingsPerMinute {
+			return a.SavingsPerMinute > b.SavingsPerMinute
+		}
+		if m, n := costs[a.Signal.ID].ActiveSeries, costs[b.Signal.ID].ActiveSeries; m != n {
+			return m > n
+		}
+		return a.ID < b.ID
+	})
 }
 
 func heldReason(sc graph.Score) string {
@@ -794,7 +801,7 @@ func recommend(s graph.Signal, sc graph.Score, refs []graph.Reference, consumers
 		l := l
 		rec.Evidence.LastRead = &l
 	}
-	rec.Claim = claim(rec, s, refs, meta)
+	rec.Claim = claim(rec, s, refs, c, meta)
 	rec.CheapestCheck, rec.CheckMinutes = cheapestCheck(rec, s, refs, consumers)
 	rec.SavingsPerMinute = sc.Priority / float64(rec.CheckMinutes)
 	return rec
@@ -887,8 +894,9 @@ func queryLog(signalSource string) string {
 }
 
 // claim is one testable sentence: the readers tvt saw (none, or only weak
-// ones) in the window, and what the change saves.
-func claim(rec Recommendation, s graph.Signal, refs []graph.Reference, meta Scan) string {
+// ones) in the window, and what the change saves. A reader tvt only guessed
+// at is never stated as one, and a saving is never 0.00 for want of a price.
+func claim(rec Recommendation, s graph.Signal, refs []graph.Reference, c graph.Cost, meta Scan) string {
 	var what string
 	switch s.Kind {
 	case graph.KindLabel:
@@ -898,6 +906,18 @@ func claim(rec Recommendation, s graph.Signal, refs []graph.Reference, meta Scan
 	default:
 		what = "metric " + s.Name
 	}
+	// guessed: something may read the signal, but nothing is known to.
+	guessed := false
+	for _, ref := range refs {
+		if ref.Sweep {
+			continue
+		}
+		if !ref.Assumed {
+			guessed = false
+			break
+		}
+		guessed = true
+	}
 	var seen string
 	switch rec.Score.Strongest {
 	case score.UsageNone.String():
@@ -906,6 +926,9 @@ func claim(rec Recommendation, s graph.Signal, refs []graph.Reference, meta Scan
 		seen = "only a sweep over every metric name touched " + what
 	case score.UsageStaleDashboard.String():
 		seen = what + " was only on dashboards nobody viewed"
+		if guessed {
+			seen = "nothing is known to read " + what + " (dashboards nobody viewed might, through a query tvt couldn't resolve to names)"
+		}
 	case score.UsageRecordingRule.String():
 		seen = "only a recording rule nothing protected reads used " + what
 	case score.UsageAdhocQuery.String(), score.UsageAgentQuery.String():
@@ -927,17 +950,24 @@ func claim(rec Recommendation, s graph.Signal, refs []graph.Reference, meta Scan
 	default:
 		do = "dropping it"
 	}
-	money := fmt.Sprintf("%.2f", rec.Savings.Monthly)
+	saves := fmt.Sprintf("saves %.2f", rec.Savings.Monthly)
 	if meta.Currency != "" {
-		money += " " + meta.Currency
+		saves += " " + meta.Currency
 	}
-	return fmt.Sprintf("In the %d days to %s, %s; %s saves %s a month.",
-		meta.WindowDays, meta.StartedAt.UTC().Format("2006-01-02"), seen, do, money)
+	saves += " a month"
+	if meta.PriceCard == "" && rec.Savings.Monthly == 0 {
+		saves = "has no known saving (no price card)"
+		if rec.Action == ActionDrop && c.ActiveSeries > 0 {
+			saves = fmt.Sprintf("removes %d active series (no price card, so no saving in money)", c.ActiveSeries)
+		}
+	}
+	return fmt.Sprintf("In the %d days to %s, %s; %s %s.",
+		meta.WindowDays, meta.StartedAt.UTC().Format("2006-01-02"), seen, do, saves)
 }
 
 // cheapestCheck picks the fastest way to confirm or refute the claim:
 // the person who last read the signal, else its owner, else the owner of a
-// dashboard that shows it, else a search.
+// dashboard that shows it (one that names it first), else a search.
 func cheapestCheck(rec Recommendation, s graph.Signal, refs []graph.Reference, consumers map[string]graph.Consumer) (string, int) {
 	name := s.Name
 	if s.Kind == graph.KindLabel {
@@ -949,12 +979,18 @@ func cheapestCheck(rec Recommendation, s graph.Signal, refs []graph.Reference, c
 	if s.Owner != "" {
 		return fmt.Sprintf("Ask %s whether anything outside Grafana and the query logs reads %s (a script, an export, another tool).", s.Owner, name), 5
 	}
-	for _, ref := range refs {
-		c := consumers[ref.ConsumerID]
-		if !ref.Sweep && (c.Kind == graph.ConsumerDashboardPanel || c.Kind == graph.ConsumerDashboardVariable || c.Kind == graph.ConsumerDashboardAnnotation) {
+	for _, guessed := range []bool{false, true} { // a dashboard that names it first
+		for _, ref := range refs {
+			c := consumers[ref.ConsumerID]
+			if ref.Sweep || ref.Assumed != guessed || (c.Kind != graph.ConsumerDashboardPanel && c.Kind != graph.ConsumerDashboardVariable && c.Kind != graph.ConsumerDashboardAnnotation) {
+				continue
+			}
 			who := c.Team
 			if who == "" {
 				who = "its owner"
+			}
+			if guessed {
+				return fmt.Sprintf("Ask %s whether %q reads %s: tvt couldn't tell, and nobody viewed it in the window.", who, c.Name, name), 5
 			}
 			return fmt.Sprintf("Ask %s whether %q still needs %s: nobody viewed it in the window.", who, c.Name, name), 5
 		}
