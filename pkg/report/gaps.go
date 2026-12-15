@@ -2,6 +2,8 @@ package report
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -162,11 +164,17 @@ func (g *gaps) forSignal(s graph.Signal, listed map[string]bool) []Gap {
 }
 
 // assumedGaps are the header gaps for assumed references: one per
-// consumer, with how many signals it is assumed to read and why.
+// consumer, with how many signals it is assumed to read and why. Readers
+// assumed only because they query a datasource type tvt doesn't parse are
+// one gap per type instead (issue #228): a stack with hundreds of
+// CloudWatch or Elasticsearch panels would otherwise list each of them.
+// Acknowledge them by type: gaps.acknowledge with source "assumed
+// references" and match "on cloudwatch datasources".
 func (g *gaps) assumedGaps(refs []graph.Reference, consumers map[string]graph.Consumer) []Gap {
 	type agg struct {
 		n       int
 		reasons map[string]bool
+		signals map[string]bool
 	}
 	by := map[string]*agg{}
 	for _, r := range refs {
@@ -175,10 +183,11 @@ func (g *gaps) assumedGaps(refs []graph.Reference, consumers map[string]graph.Co
 		}
 		a := by[r.ConsumerID]
 		if a == nil {
-			a = &agg{reasons: map[string]bool{}}
+			a = &agg{reasons: map[string]bool{}, signals: map[string]bool{}}
 			by[r.ConsumerID] = a
 		}
 		a.n++
+		a.signals[r.SignalID] = true
 		for _, why := range r.Reasons {
 			a.reasons[why] = true
 		}
@@ -188,6 +197,11 @@ func (g *gaps) assumedGaps(refs []graph.Reference, consumers map[string]graph.Co
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	type typeAgg struct {
+		readers []string
+		signals map[string]bool
+	}
+	byType := map[string]*typeAgg{}
 	var out []Gap
 	for _, id := range ids {
 		a := by[id]
@@ -196,13 +210,63 @@ func (g *gaps) assumedGaps(refs []graph.Reference, consumers map[string]graph.Co
 			reasons = append(reasons, why)
 		}
 		sort.Strings(reasons)
+		if types, ok := unparsedTypes(reasons); ok {
+			t := byType[types]
+			if t == nil {
+				t = &typeAgg{signals: map[string]bool{}}
+				byType[types] = t
+			}
+			t.readers = append(t.readers, readerName(consumers[id], id))
+			for s := range a.signals {
+				t.signals[s] = true
+			}
+			continue
+		}
 		text := fmt.Sprintf("%s is assumed to read %s", readerName(consumers[id], id), plural(a.n, "signal", "signals"))
 		if len(reasons) > 0 {
 			text += " (" + strings.Join(reasons, "; ") + ")"
 		}
 		out = append(out, g.ack(Gap{Source: SourceAssumedRefs, Kind: GapAssumed, Text: text}))
 	}
+	types := make([]string, 0, len(byType))
+	for t := range byType {
+		types = append(types, t)
+	}
+	sort.Strings(types)
+	for _, ty := range types {
+		t := byType[ty]
+		names := slices.Compact(slices.Sorted(slices.Values(t.readers)))
+		shown := names
+		if len(shown) > 3 {
+			shown = append(shown[:3:3], fmt.Sprintf("%d more", len(names)-3))
+		}
+		verb := "are"
+		if len(names) == 1 {
+			verb = "is"
+		}
+		text := fmt.Sprintf("%s on %s datasources, which tvt doesn't parse, %s assumed to read %s (%s)",
+			plural(len(names), "reader", "readers"), ty, verb, plural(len(t.signals), "signal", "signals"), strings.Join(shown, ", "))
+		out = append(out, g.ack(Gap{Source: SourceAssumedRefs, Kind: GapAssumed, Text: text}))
+	}
 	return out
+}
+
+// unparsedTypeRe matches the reason a query on a datasource tvt doesn't
+// parse is assumed (scan's dsQueries).
+var unparsedTypeRe = regexp.MustCompile(`^on an? (.+) datasource, which tvt doesn't parse\b`)
+
+// unparsedTypes returns the datasource types tvt doesn't parse that the
+// reasons name, joined with " and "; ok is false when they name none. The
+// type explains the rest: such a query also fails to parse as PromQL.
+func unparsedTypes(reasons []string) (string, bool) {
+	var types []string
+	for _, why := range reasons {
+		if m := unparsedTypeRe.FindStringSubmatch(why); m != nil && !slices.Contains(types, m[1]) {
+			types = append(types, m[1])
+		}
+	}
+	sort.Strings(types)
+	return strings.Join(types, " and "), len(types) > 0
 }
 
 // rowGap is an assumed reference's gap on the row of the signal it reads.
