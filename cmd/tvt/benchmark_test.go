@@ -503,14 +503,19 @@ const (
 	outKeep      outcome = "keep"
 	outRecommend outcome = "recommend"
 	outConfirm   outcome = "confirm"
+	// outRemoveRule: the rules section says to remove the recording rule,
+	// and nothing recommends dropping its output (issue #228).
+	outRemoveRule outcome = "remove_rule"
 )
 
 func expectedOutcome(class string) (outcome, bool) {
 	switch class {
 	case "hard_keep", "keep_high":
 		return outKeep, true
-	case "keep_medium", "low", "drop_metric", "drop_label", "route_cold", "drop_rule":
+	case "keep_medium", "low", "drop_metric", "drop_label", "route_cold":
 		return outRecommend, true
+	case "drop_rule":
+		return outRemoveRule, true
 	case "dormant_confirm":
 		return outConfirm, true
 	}
@@ -525,6 +530,15 @@ func expectedOutcome(class string) (outcome, bool) {
 func scoreRecommendations(t *testing.T, g scanGraph, gt groundTruth, r report.Report) recScore {
 	t.Helper()
 	got := map[string]outcome{}
+	for _, rule := range r.Rules {
+		for _, f := range rule.Findings {
+			if f.Kind == graph.RuleUnreadRecording {
+				got["prom:metric:"+rule.Name] = outRemoveRule
+			}
+		}
+	}
+	// After the rules: dropping a rule's output is wrong even when the
+	// rules section also says to remove the rule.
 	for _, rec := range r.Recommendations {
 		got[rec.Signal.ID] = outRecommend
 	}
