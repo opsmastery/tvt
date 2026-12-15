@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,5 +85,38 @@ func TestRead(t *testing.T) {
 	off := &Reader{}
 	if rb := off.Read(context.Background(), map[string][]string{srv.URL + "/rb/page.html": nil}); rb[0].Err != ErrFetchOff.Error() {
 		t.Errorf("fetch off: err %q", rb[0].Err)
+	}
+}
+
+// A templated dashboard link resolves to every dashboard whose UID its
+// literal parts match (issue #228); anything else stays a gap.
+func TestTemplatedDashboardLinks(t *testing.T) {
+	r := &Reader{DashboardUIDs: []string{"sre-svc-cart", "sre-svc-api", "sre-svc-", "sre-other", "svc-cart"}}
+	for _, tc := range []struct {
+		link    string
+		uids    []string
+		errPart string
+	}{
+		{"/d/sre-svc-{{ $labels.service }}", []string{"sre-svc-api", "sre-svc-cart"}, ""},
+		{"https://grafana.example.com/d/sre-svc-{{ $labels.service }}/overview?var-ns={{ $labels.namespace }}", []string{"sre-svc-api", "sre-svc-cart"}, ""},
+		{"/d/{{ $labels.team }}-cart", []string{"sre-svc-cart", "svc-cart"}, ""},
+		{"/d/db-{{ $labels.instance }}", nil, "no dashboard uid matches db-*"},
+		{"/d/{{ $labels.dashboard }}", nil, "the whole dashboard uid is templated"},
+		// Each action stands for at least one character: "sre-svc-" has
+		// nothing after its last "-".
+		{"/d/sre-{{ $labels.a }}-{{ $labels.b }}", []string{"sre-svc-api", "sre-svc-cart"}, ""},
+		{"https://wiki.example.com/runbooks/{{ $labels.alertname }}", nil, "templated link"},
+	} {
+		got := r.Read(context.Background(), map[string][]string{tc.link: {"prometheus/A"}})[0]
+		var uids []string
+		for _, s := range got.Steps {
+			if s.Kind != parse.StepDashboard {
+				t.Errorf("%s: step %+v is not a dashboard", tc.link, s)
+			}
+			uids = append(uids, s.DashboardUID)
+		}
+		if !slices.Equal(uids, tc.uids) || (tc.errPart == "") != (got.Err == "") || !strings.Contains(got.Err, tc.errPart) {
+			t.Errorf("%s: dashboards %v, err %q; want %v, err containing %q", tc.link, uids, got.Err, tc.uids, tc.errPart)
+		}
 	}
 }
