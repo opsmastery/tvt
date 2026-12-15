@@ -937,6 +937,9 @@ func scoreSummary(scores []graph.Score, minWindow int) string {
 	if n := held[score.HeldNew]; n > 0 {
 		line += fmt.Sprintf(", %d held (new this scan)", n)
 	}
+	if n := held[score.HeldViews]; n > 0 {
+		line += fmt.Sprintf(", %d held (a dashboard reads them and no dashboard view was read)", n)
+	}
 	if len(scores) > 0 && scores[0].Priority > 0 {
 		top := scores[0]
 		line += fmt.Sprintf("; top %s (priority %.2f, %s)", top.SignalID, top.Priority, top.Strongest)

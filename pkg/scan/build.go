@@ -514,6 +514,7 @@ func Build(in Inputs) (Output, error) {
 	// couldn't read shows up as a gap; they don't count toward
 	// LogCoverage, which is about usage logs.
 	sources := slices.Clone(in.Sources)
+	viewsSuspect := noViews(sources, len(in.Dashboards), len(lastViewed))
 	sources = append(sources,
 		definitionSource(SourceSLOs, in.SLOsConfigured, len(in.SLOs), sloBad, sloGaps),
 		definitionSource(SourceRunbooks, len(in.Runbooks) > 0, len(in.Runbooks), rbBad, rbGaps),
@@ -580,8 +581,33 @@ func Build(in Inputs) (Output, error) {
 		return Output{}, err
 	}
 	out.StreamAttrs = streamAttrs(in.StreamAttrs, out.StreamVolumes, in.PriceCard, readers)
-	out.Scores = scoreCandidates(in, out.Signals, out.Consumers, out.References, out.Costs, out.Sources, since)
+	out.Scores = scoreCandidates(in, out.Signals, out.Consumers, out.References, out.Costs, out.Sources, since, viewsSuspect)
 	return out, nil
+}
+
+// noViews reports whether the views can't be trusted: a view source is
+// configured and dashboards exist, but no dashboard was viewed in a browser
+// in the window. That is what a log tvt can't read the views from looks like
+// (Grafana 12's new route before tvt matched it, router logging off, the log
+// of another Grafana), and it makes every dashboard look unopened. The view
+// source gets a gap saying so, the report's header warning. (issue #228)
+func noViews(sources []graph.SourceCoverage, dashboards, viewed int) bool {
+	if dashboards == 0 || viewed > 0 {
+		return false
+	}
+	for i := range sources {
+		s := &sources[i]
+		if !s.Configured || (s.Source != SourceGrafanaLog && s.Source != SourceGrafanaUsageInsights) {
+			continue
+		}
+		gap := fmt.Sprintf("no dashboard was viewed in a browser in the window although %d dashboards exist: views can't be trusted, so candidates a dashboard reads are held", dashboards)
+		if s.Gap != "" {
+			gap = s.Gap + "; " + gap
+		}
+		s.Gap = gap
+		return true
+	}
+	return false
 }
 
 // queryLanguage is collect.QueryLanguage with an empty type (a

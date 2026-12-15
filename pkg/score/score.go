@@ -159,6 +159,10 @@ const (
 	HeldCoverage = "coverage"
 	// HeldNew: the signal first appeared at the scan (no history at all).
 	HeldNew = "new"
+	// HeldViews: a dashboard reads the signal, and the view log showed no
+	// dashboard viewed in a browser although dashboards exist, so "nobody
+	// opens it" can't be told from "views weren't read" (issue #228).
+	HeldViews = "views"
 )
 
 // Score returns the result for one signal, and false if the signal is a hard

@@ -2,6 +2,7 @@ package scan
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func TestScoreCandidates(t *testing.T) {
 		LastReads: []PastRead{{SignalID: "prom:metric:old_read", At: now.Add(-45 * day)}},
 	}}
 	got := map[string]graph.Score{}
-	out := scoreCandidates(in, signals, consumers, refs, costs, sources, since)
+	out := scoreCandidates(in, signals, consumers, refs, costs, sources, since, false)
 	for _, r := range out {
 		got[r.SignalID] = r
 	}
@@ -101,7 +102,7 @@ func TestScoreCandidates(t *testing.T) {
 	// Loki first watched a week after Prometheus: its streams from that
 	// scan still predate tvt.
 	in.History.FirstSeen["loki:stream:{app=\"a\"}"] = first.Add(7 * day)
-	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since) {
+	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since, false) {
 		if r.SignalID == "loki:stream:{app=\"a\"}" && !near(r.Confidence, 0.25) {
 			t.Errorf("stream from loki's first scan: %+v", r)
 		}
@@ -111,15 +112,67 @@ func TestScoreCandidates(t *testing.T) {
 	// everything.
 	in.History = History{}
 	in.MinWindowDays = 45
-	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since) {
+	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since, false) {
 		if r.Confidence != 0 || r.Held != score.HeldWindow {
 			t.Errorf("30-day window, window_days 45: %+v", r)
 		}
 	}
 	in.MinWindowDays = 0
-	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since) {
+	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since, false) {
 		if r.Held == score.HeldNew {
 			t.Errorf("first scan held %s as new", r.SignalID)
 		}
+	}
+
+	// No dashboard view read although dashboards exist (issue #228): a
+	// candidate a dashboard reads is held, and nothing else is.
+	for _, r := range scoreCandidates(in, signals, consumers, refs, costs, sources, since, true) {
+		want := ""
+		if r.SignalID == "prom:metric:stale" {
+			want = score.HeldViews
+		}
+		if r.Held != want {
+			t.Errorf("no views: %s held %q, want %q", r.SignalID, r.Held, want)
+		}
+	}
+}
+
+func TestNoViews(t *testing.T) {
+	src := func(name string, configured bool, gap string) []graph.SourceCoverage {
+		return []graph.SourceCoverage{
+			{Source: SourcePromQueryLog, Configured: true, Coverage: 1},
+			{Source: name, Configured: configured, Coverage: 0.9, Gap: gap},
+		}
+	}
+	for _, tc := range []struct {
+		name               string
+		sources            []graph.SourceCoverage
+		dashboards, viewed int
+		want               bool
+	}{
+		{"router log, no views", src(SourceGrafanaLog, true, ""), 12, 0, true},
+		{"usage insights, no views", src(SourceGrafanaUsageInsights, true, ""), 3, 0, true},
+		{"a dashboard viewed", src(SourceGrafanaLog, true, ""), 12, 1, false},
+		{"no dashboards", src(SourceGrafanaLog, true, ""), 0, 0, false},
+		// Unconfigured already counts as 0 coverage and is its own gap.
+		{"no view source", src(SourceGrafanaLog, false, ""), 12, 0, false},
+	} {
+		got := noViews(tc.sources, tc.dashboards, tc.viewed)
+		if got != tc.want {
+			t.Errorf("%s: noViews = %v, want %v", tc.name, got, tc.want)
+		}
+		gap := tc.sources[1].Gap
+		if got != strings.Contains(gap, "no dashboard was viewed") {
+			t.Errorf("%s: gap = %q", tc.name, gap)
+		}
+		if tc.sources[0].Gap != "" {
+			t.Errorf("%s: query log got a gap", tc.name)
+		}
+	}
+	// An existing gap is kept.
+	s := src(SourceGrafanaLog, true, "router log covers 8% of the window")
+	noViews(s, 2, 0)
+	if !strings.HasPrefix(s[1].Gap, "router log covers 8% of the window; no dashboard was viewed") {
+		t.Errorf("gap = %q", s[1].Gap)
 	}
 }
