@@ -17,13 +17,15 @@ The HTML page is one self-contained file (an embedded `html/template`, inline CS
 
 ## What gets recommended
 
-Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (no usage log could show the signal read), `new` (it first appeared in this scan), `views` (a dashboard reads it, and the view source, the Grafana router log or Usage Insights, showed no dashboard viewed in a browser although dashboards exist; the source also gets a header gap saying views can't be trusted). `rule_output` counts what rules write: `ALERTS`, `ALERTS_FOR_STATE`, every metric a recording rule records, any metric with a colon in its name (its rule may run on a Prometheus tvt didn't scan), and their labels. These are never recommended for a drop, whatever reads them. The fix for an output nothing reads is removing its rule, which `rules` lists as `unread_recording_rule`. A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
+Only `candidate` signals with a score above zero confidence. Hard keeps, keep_high and dormant signals never are. Candidates tvt can't trust yet are counted under `held` by reason: `window` (the scan's window is shorter than `window_days`), `coverage` (no usage log could show the signal read), `new` (it first appeared in this scan), `views` (a dashboard reads it, and the view source, the Grafana router log or Usage Insights, showed no dashboard viewed in a browser although dashboards exist; the source also gets a header gap saying views can't be trusted). A label whose metric is recommended for a drop is left out, because the drop covers it. So is `loki:stream:*`, the stand-in for selectors tvt couldn't read.
 
 | Signal | Action |
 | --- | --- |
 | Metric | `drop` |
 | Label | `label_removal`; or `bucket` for a read label whose every reader matches it only by class (S10 item 1): `code=~"5.."`, `code!~"2.."`, `[45]..` are coarse reads (`graph.LabelCoarse`), while an exact value, a grouping, a legend, a reader of every label or an assumed reader blocks it. The row keeps the label and buckets values to their leading digit and 00 (503 to 500), which every coarse pattern still matches; `merges` estimates the series that collide, so it needs a writer that sums them (S10) and isn't proposed yet |
 | Log stream | `reroute`: to cold storage or shorter retention, never line-level (ADR 0006) |
+
+**Rule outputs.** The held reason `rule_output` counts what rules write: `ALERTS`, `ALERTS_FOR_STATE`, every metric a recording rule records, any metric with a colon in its name (its rule may run on a Prometheus tvt didn't scan), and their labels. These are never recommended for a drop, whatever reads them. The fix for an output nothing reads is removing its rule, which `rules` lists as `unread_recording_rule`.
 
 `downsample` and `finding` are reserved for S5 and S6.
 
