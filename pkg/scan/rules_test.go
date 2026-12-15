@@ -127,3 +127,38 @@ func FuzzSquash(f *testing.F) {
 		_, _ = parserWithoutFilter(s)
 	})
 }
+
+// TestRuleCostIndex checks the index that prices rules (issue #228): an
+// evaluation matches a rule by squashed expression and group, one logged
+// with no group (Loki) matches any group, and a Grafana-managed rule is
+// priced from the instant queries with its text.
+func TestRuleCostIndex(t *testing.T) {
+	in := Inputs{
+		RuleEvaluations: []collect.RuleEvaluation{
+			{Source: "prometheus", Group: "a", Expr: "sum(rate(x[5m]))", Samples: 10},
+			{Source: "prometheus", Group: "a", Expr: "sum( rate(x[5m]) )", Samples: 30},
+			{Source: "prometheus", Group: "b", Expr: "sum(rate(x[5m]))", Samples: 1000},
+			{Source: "loki", Expr: `count_over_time({app="x"}[1m])`, Bytes: 50},
+			{Source: "loki", Expr: `count_over_time({app="x"}[1m])`, Bytes: 150},
+		},
+		Queries: []collect.LoggedQuery{
+			{Source: "prometheus", Expr: "up", Instant: true, Samples: 4},
+			{Source: "prometheus", Expr: "up", Instant: true, Samples: 6},
+			{Source: "prometheus", Expr: "up", Samples: 1000}, // a range query: not an evaluation
+		},
+	}
+	ix := newCostIndex(in)
+	got := ruleCost(ix, collect.Rule{Source: "prometheus", Group: "a", Expr: "sum(rate(x[5m]))", Interval: time.Minute}, "r1", []ruleQuery{{"sum(rate(x[5m]))", "promql"}})
+	if got.Evaluations != 2 || got.SamplesPerEval != 20 {
+		t.Errorf("prometheus group a: %d evaluations, %v samples each; want 2, 20", got.Evaluations, got.SamplesPerEval)
+	}
+	got = ruleCost(ix, collect.Rule{Source: "loki", Group: "any", Expr: `count_over_time({app="x"}[1m])`, Interval: time.Minute}, "r2", []ruleQuery{{`count_over_time({app="x"}[1m])`, "logql"}})
+	if got.Evaluations != 2 || got.BytesPerEval != 100 {
+		t.Errorf("loki: %d evaluations, %v bytes each; want 2, 100", got.Evaluations, got.BytesPerEval)
+	}
+	got = ruleCost(ix, collect.Rule{Source: "grafana", EvaluatedBy: collect.EvaluatedByGrafana, Interval: time.Minute,
+		Queries: []collect.PanelQuery{{DatasourceType: "prometheus", Expr: "up"}}}, "r3", []ruleQuery{{"up", "promql"}})
+	if got.Evaluations != 2 || got.SamplesPerEval != 5 {
+		t.Errorf("grafana-managed: %d evaluations, %v samples each; want 2, 5", got.Evaluations, got.SamplesPerEval)
+	}
+}

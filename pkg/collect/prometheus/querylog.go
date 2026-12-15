@@ -1,12 +1,14 @@
 package prometheus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/opsmastery/tvt/internal/logfile"
@@ -30,6 +32,26 @@ type QueryLog struct {
 	// Bucket is the resolution of Coverage. Defaults to 10 minutes. It should
 	// be longer than the slowest rule group's evaluation interval.
 	Bucket time.Duration
+
+	// The log is parsed once, the first time Queries, Coverage or
+	// RuleEvaluations needs it, and kept: a production log is gigabytes,
+	// mostly rule evaluations, and parsing it once per question took most
+	// of a scan (issue #228). Read it after the probe wait, as scan does.
+	once    sync.Once
+	entries []entry
+	loadErr error
+}
+
+// entry is one parsed query log line, with its repeated strings (rule
+// expressions and groups, client addresses) shared.
+type entry struct {
+	at       time.Time
+	query    string
+	group    string // the rule group; "" for an API query
+	rule     bool   // a rule evaluation (ruleGroup present)
+	clientIP string
+	samples  int64
+	instant  bool
 }
 
 var (
@@ -100,15 +122,17 @@ func (l *queryLogLine) instant() bool {
 // logged at or after since, oldest first, with each one's group and
 // queryable samples.
 func (q *QueryLog) RuleEvaluations(ctx context.Context, since time.Time) ([]collect.RuleEvaluation, error) {
-	var out []collect.RuleEvaluation
-	err := q.scan(ctx, since, func(l *queryLogLine) {
-		if l.RuleGroup == nil {
-			return
-		}
-		out = append(out, collect.RuleEvaluation{Source: "prometheus", Group: l.RuleGroup.Name, Expr: l.Params.Query, At: l.at(), Samples: l.samples()})
-	})
+	es, err := q.load(ctx)
 	if err != nil {
 		return nil, err
+	}
+	var out []collect.RuleEvaluation
+	for i := range es {
+		e := &es[i]
+		if !e.rule || e.at.Before(since) {
+			continue
+		}
+		out = append(out, collect.RuleEvaluation{Source: "prometheus", Group: e.group, Expr: e.query, At: e.at, Samples: e.samples})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil
@@ -125,42 +149,64 @@ func (q *QueryLog) now() time.Time {
 // Client is the requesting IP; Actor, DashboardUID and PanelID stay empty
 // because Prometheus doesn't log them.
 func (q *QueryLog) Queries(ctx context.Context, since time.Time) ([]collect.LoggedQuery, error) {
-	var out []collect.LoggedQuery
-	err := q.scan(ctx, since, func(l *queryLogLine) {
-		if l.RuleGroup != nil {
-			return
-		}
-		if _, probe := collect.ProbeNonce(l.Params.Query); probe || collect.IsReplay(l.Params.Query) {
-			return // tvt's own marker or replay, not usage
-		}
-		lq := collect.LoggedQuery{
-			Source:   "prometheus",
-			Expr:     l.Params.Query,
-			Language: "promql",
-			At:       l.at(),
-		}
-		if l.HTTPRequest != nil {
-			lq.Client = l.HTTPRequest.ClientIP
-		}
-		lq.Samples, lq.Instant = l.samples(), l.instant()
-		out = append(out, lq)
-	})
+	es, err := q.load(ctx)
 	if err != nil {
 		return nil, err
+	}
+	var out []collect.LoggedQuery
+	for i := range es {
+		e := &es[i]
+		if e.rule || e.at.Before(since) {
+			continue
+		}
+		if _, probe := collect.ProbeNonce(e.query); probe || collect.IsReplay(e.query) {
+			continue // tvt's own marker or replay, not usage
+		}
+		out = append(out, collect.LoggedQuery{
+			Source:   "prometheus",
+			Expr:     e.query,
+			Language: "promql",
+			At:       e.at,
+			Client:   e.clientIP,
+			Samples:  e.samples,
+			Instant:  e.instant,
+		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	return out, nil
 }
 
 // ProbeSeen reports whether the log holds tvt's marker query for nonce.
+// It reads the files again on every call, since scan polls it while the
+// backend writes, but parses only the lines that contain the nonce.
 func (q *QueryLog) ProbeSeen(ctx context.Context, nonce string) (bool, error) {
+	if nonce == "" {
+		return false, nil
+	}
+	files, err := logfile.Expand(q.Paths)
+	if err != nil {
+		return false, fmt.Errorf("prometheus query log: %w", err)
+	}
+	want := []byte(nonce)
 	found := false
-	err := q.scan(ctx, time.Time{}, func(l *queryLogLine) {
-		if n, ok := collect.ProbeNonce(l.Params.Query); ok && n == nonce && l.RuleGroup == nil {
-			found = true
+	for _, path := range files {
+		err := logfile.ScanFile(ctx, path, func(raw []byte) {
+			if found || !bytes.Contains(raw, want) {
+				return
+			}
+			l, ok := parseQueryLogLine(raw)
+			if n, isProbe := collect.ProbeNonce(l.Params.Query); ok && isProbe && n == nonce && l.RuleGroup == nil {
+				found = true
+			}
+		})
+		if err != nil {
+			return false, fmt.Errorf("prometheus query log %s: %w", path, err)
 		}
-	})
-	return found, err
+		if found {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Coverage is the share of Bucket-sized intervals between since and now that
@@ -176,13 +222,45 @@ func (q *QueryLog) Coverage(ctx context.Context, since time.Time) (float64, erro
 	if !since.Before(now) {
 		return 0, fmt.Errorf("prometheus query log: coverage window starts at %s, not before now", since.Format(time.RFC3339))
 	}
-	cov := logfile.NewCoverage(since, now, q.Bucket)
-	// Read entries before the window too: they show where the log starts.
-	err := q.scan(ctx, time.Time{}, func(l *queryLogLine) { cov.Add(l.at(), l.RuleGroup != nil) })
+	es, err := q.load(ctx)
 	if err != nil {
 		return 0, err
 	}
+	cov := logfile.NewCoverage(since, now, q.Bucket)
+	// Entries before the window count too: they show where the log starts.
+	for i := range es {
+		cov.Add(es[i].at, es[i].rule)
+	}
 	return cov.Value(), nil
+}
+
+// load parses every file once and keeps the entries, all of them: Coverage
+// needs the ones before the window too.
+func (q *QueryLog) load(ctx context.Context) ([]entry, error) {
+	q.once.Do(func() {
+		strs := map[string]string{}
+		intern := func(s string) string {
+			if v, ok := strs[s]; ok {
+				return v
+			}
+			strs[s] = s
+			return s
+		}
+		q.loadErr = q.scan(ctx, time.Time{}, func(l *queryLogLine) {
+			e := entry{at: l.at(), query: intern(l.Params.Query), samples: l.samples(), instant: l.instant()}
+			if l.RuleGroup != nil {
+				e.rule, e.group = true, intern(l.RuleGroup.Name)
+			}
+			if l.HTTPRequest != nil {
+				e.clientIP = intern(l.HTTPRequest.ClientIP)
+			}
+			q.entries = append(q.entries, e)
+		})
+		if q.loadErr != nil {
+			q.entries = nil
+		}
+	})
+	return q.entries, q.loadErr
 }
 
 // errNotQueryLog means no line in a non-empty file parsed as a query log entry.
