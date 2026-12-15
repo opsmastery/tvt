@@ -254,16 +254,20 @@ func TestQueryLogProbe(t *testing.T) {
 		`{"httpRequest":{"clientIP":"10.0.0.2","path":"/api/v1/query"},"params":{"query":"up"},"time":"2026-11-11T10:00:01Z"}`,
 		// tvt's replay of a protected query (S8 item 4): never usage.
 		`{"httpRequest":{"clientIP":"10.0.0.1","path":"/api/v1/query"},"params":{"query":"# tvt-replay\nsum(rate(http_requests_total[5m]))"},"time":"2026-11-11T10:00:02Z"}`,
+		// Text holding a nonce that isn't the marker: ProbeSeen parses only
+		// lines with the nonce in them, and must still check the query.
+		`{"ruleGroup":{"name":"g"},"params":{"query":"count(tvt_query_log_probe{nonce=\"ef56\"})"},"time":"2026-11-11T10:00:03Z"}`,
+		`{"httpRequest":{"clientIP":"10.0.0.3","path":"/api/v1/query"},"params":{"query":"up{id=\"ef56\"}"},"time":"2026-11-11T10:00:04Z"}`,
 	}, "\n")+"\n")
 	ql := &QueryLog{Paths: []string{path}}
 	got, err := ql.Queries(context.Background(), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Expr != "up" {
-		t.Errorf("queries = %+v, want only up", got)
+	if len(got) != 2 || got[0].Expr != "up" || got[1].Expr != `up{id="ef56"}` {
+		t.Errorf("queries = %+v, want up and up{id=\"ef56\"}", got)
 	}
-	for nonce, want := range map[string]bool{"ab12": true, "cd34": false} {
+	for nonce, want := range map[string]bool{"ab12": true, "cd34": false, "ef56": false} {
 		seen, err := ql.ProbeSeen(context.Background(), nonce)
 		if err != nil || seen != want {
 			t.Errorf("ProbeSeen(%s) = %v, %v; want %v", nonce, seen, err, want)

@@ -93,10 +93,11 @@ func ruleAnalysis(in Inputs, ids []string, refs []graph.Reference) ([]graph.Rule
 		dups[key] = append(dups[key], i)
 	}
 
+	cost := newCostIndex(in)
 	for i, r := range in.Rules {
 		id := ids[i]
 		qs := queriesOf(r)
-		costs = append(costs, ruleCost(in, r, id, qs))
+		costs = append(costs, ruleCost(cost, r, id, qs))
 
 		var logql, promql []string
 		for _, q := range qs {
@@ -220,11 +221,73 @@ func usesAbsence(exprs []string) bool {
 	return false
 }
 
+// costTotal is how many logged evaluations (or instant queries) matched
+// one squashed expression, and what they read.
+type costTotal struct{ n, samples, bytes int64 }
+
+func (t *costTotal) add(samples, bytes int64) {
+	t.n++
+	t.samples += samples
+	t.bytes += bytes
+}
+
+// costIndex groups the logged rule evaluations and instant queries by
+// source and squashed expression, once per scan. A production query log
+// holds millions of rule evaluations, and matching each rule against all
+// of them, squashing every line again, took most of a scan (issue #228).
+type costIndex struct {
+	// instant: source + "\x00" + squashed expr.
+	instant map[string]*costTotal
+	// evals: source + "\x00" + squashed expr + "\x00" + group. Loki logs no
+	// group, so its evaluations have group "".
+	evals map[string]*costTotal
+	// evalGroups: the groups logged for source + "\x00" + squashed expr.
+	evalGroups map[string][]string
+}
+
+func newCostIndex(in Inputs) *costIndex {
+	ix := &costIndex{instant: map[string]*costTotal{}, evals: map[string]*costTotal{}, evalGroups: map[string][]string{}}
+	// Rule expressions repeat at every interval: squash each text once.
+	squashed := map[string]string{}
+	sq := func(e string) string {
+		s, ok := squashed[e]
+		if !ok {
+			s = squash(e)
+			squashed[e] = s
+		}
+		return s
+	}
+	for _, lq := range in.Queries {
+		if !lq.Instant {
+			continue
+		}
+		k := lq.Source + "\x00" + sq(lq.Expr)
+		t := ix.instant[k]
+		if t == nil {
+			t = &costTotal{}
+			ix.instant[k] = t
+		}
+		t.add(lq.Samples, lq.Bytes)
+	}
+	for _, e := range in.RuleEvaluations {
+		base := e.Source + "\x00" + sq(e.Expr)
+		k := base + "\x00" + e.Group
+		t := ix.evals[k]
+		if t == nil {
+			t = &costTotal{}
+			ix.evals[k] = t
+			ix.evalGroups[base] = append(ix.evalGroups[base], e.Group)
+		}
+		t.add(e.Samples, e.Bytes)
+	}
+	return ix
+}
+
 // ruleCost is evaluations per day times the measured cost of one
 // evaluation: the datasource ruler's own logged evaluations (Prometheus
 // by group and query, Loki by query), or for a Grafana-managed rule the
 // instant queries Grafana sent with the rule's query text.
-func ruleCost(in Inputs, r collect.Rule, id string, qs []ruleQuery) graph.RuleCost {
+func ruleCost(ix *costIndex, r collect.Rule, id string, qs []ruleQuery) graph.RuleCost {
 	c := graph.RuleCost{ConsumerID: id}
 	if r.Interval > 0 {
 		c.EvalsPerDay = float64(24*time.Hour) / float64(r.Interval)
@@ -244,18 +307,11 @@ func ruleCost(in Inputs, r collect.Rule, id string, qs []ruleQuery) graph.RuleCo
 			if q.lang == "logql" {
 				src = "loki"
 			}
-			want := squash(q.expr)
-			var n, samples, bytes int64
-			for _, lq := range in.Queries {
-				if lq.Instant && lq.Source == src && squash(lq.Expr) == want {
-					n++
-					samples += lq.Samples
-					bytes += lq.Bytes
-				}
-			}
-			if n > 0 {
-				c.SamplesPerEval += float64(samples) / float64(n)
-				c.BytesPerEval += float64(bytes) / float64(n)
+			var n int64
+			if t := ix.instant[src+"\x00"+squash(q.expr)]; t != nil {
+				n = t.n
+				c.SamplesPerEval += float64(t.samples) / float64(t.n)
+				c.BytesPerEval += float64(t.bytes) / float64(t.n)
 			}
 			if minEvals < 0 || n < minEvals {
 				minEvals = n
@@ -263,15 +319,18 @@ func ruleCost(in Inputs, r collect.Rule, id string, qs []ruleQuery) graph.RuleCo
 		}
 		c.Evaluations = max(minEvals, 0)
 	case r.Source == "prometheus" || r.Source == "loki":
-		want := squash(qs[0].expr)
+		// An evaluation logged with no group matches any group; one with a
+		// group matches only the rule's.
+		base := r.Source + "\x00" + squash(qs[0].expr)
 		var samples, bytes int64
-		for _, e := range in.RuleEvaluations {
-			if e.Source != r.Source || squash(e.Expr) != want || (e.Group != "" && e.Group != r.Group) {
+		for _, g := range ix.evalGroups[base] {
+			if g != "" && g != r.Group {
 				continue
 			}
-			c.Evaluations++
-			samples += e.Samples
-			bytes += e.Bytes
+			t := ix.evals[base+"\x00"+g]
+			c.Evaluations += t.n
+			samples += t.samples
+			bytes += t.bytes
 		}
 		if c.Evaluations > 0 {
 			c.SamplesPerEval = float64(samples) / float64(c.Evaluations)
