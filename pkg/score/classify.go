@@ -19,8 +19,9 @@ const (
 	// look at it, rather than a declared dependency evaluating it.
 	ClassKeepHigh Class = "keep_high"
 	// ClassDormant: nothing reads it, but it looks incident-critical (an
-	// error, latency, saturation or queue-depth signal, or a tier 0/1
-	// service's). A question for its owner, never a drop candidate.
+	// error, latency, saturation, queue-depth or queue-age signal, an
+	// authorization outcome, or a tier 0/1 service's). A question for its
+	// owner, never a drop candidate.
 	ClassDormant Class = "dormant"
 	// ClassCandidate: ranked by Score; may be recommended.
 	ClassCandidate Class = "candidate"
@@ -92,6 +93,25 @@ var dormantNames = []struct {
 	{regexp.MustCompile(`^(backlog|lag)$`), "queue-depth signal"},
 }
 
+// securityNames is the security-signal guard: authorization outcomes
+// (who was let in, who was refused), as whole words of a metric name or
+// stream selector. Nobody charts a denied login until the day someone
+// asks who got in, so having no reader says nothing about their value.
+// Kept to words that name the outcome or the check itself: "token" and
+// "session" are too common elsewhere (LLM tokens, user sessions).
+var securityNames = regexp.MustCompile(`^(auth|authn|authz|oauth2?|oidc|saml|sso|mfa|rbac|authentications?|authenticated|unauthenticated|authori[sz]ations?|authori[sz]ed|unauthori[sz]ed|log[io]ns?|signins?|denied|forbidden|permissions?|lockouts?)$`)
+
+// securityReason and queueAgeReason are the reasons the guard gives.
+const (
+	securityReason = "security signal (authorization outcome)"
+	queueAgeReason = "queue-age signal"
+)
+
+// queueWords name a queue ("oldest" counts too): with "age" beside one,
+// the signal is how long work has waited, which is how a stalled consumer
+// shows when depth alone looks fine.
+var queueWords = regexp.MustCompile(`^(queues?|queued|workqueue|backlog|messages?|msgs?)$`)
+
 // DormantReason says why an unread signal looks incident-critical, or ""
 // when it doesn't. Tier 0 and 1 services' signals always do.
 func DormantReason(name string, tier int) string {
@@ -112,6 +132,23 @@ func DormantReason(name string, tier int) string {
 				return d.reason
 			}
 		}
+	}
+	// The older rules answer first, so auth_failures_total stays an error
+	// signal. Then the guard: an authorization outcome, or a queue's age
+	// (an age next to a queue word, or the oldest item's).
+	var age, queue bool
+	for _, w := range words {
+		switch {
+		case securityNames.MatchString(w):
+			return securityReason
+		case w == "age":
+			age = true
+		case w == "oldest", queueWords.MatchString(w):
+			queue = true
+		}
+	}
+	if age && queue {
+		return queueAgeReason
 	}
 	return ""
 }
