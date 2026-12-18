@@ -11,6 +11,7 @@ A `v*` tag runs `.github/workflows/release.yml`: lint, the race suite, then gore
 5. **Docs match the binary.** Every command's `-h` matches its page in `docs/` (init, scan, report, why, propose, check, confirm, version), and the README's command list is current.
 6. **The schema is frozen.** If `SchemaVersion` moved since the last tag, `pkg/store/testdata/schema/vN.sql` exists and the upgrade test passes from the previous release's version.
 7. **Release notes.** Write the highlights, any schema upgrade, and any change to what tvt reads (a new query, endpoint or log) at the top of the release, since goreleaser's changelog is commit titles only.
+8. **The changelog is current.** `CHANGELOG.md` has a section for the new version, dated, with what was under Unreleased, and the compare links at the bottom are updated.
 
 ## Tag
 
