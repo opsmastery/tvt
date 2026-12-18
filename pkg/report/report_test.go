@@ -413,6 +413,23 @@ func TestRowGapsUnique(t *testing.T) {
 	}
 }
 
+// Behind Thanos, a Prometheus signal's row carries the Thanos log's gaps
+// too: a read could have gone through either log. Loki rows don't.
+func TestRowGapsThanos(t *testing.T) {
+	in := fixture()
+	in.Sources = append(in.Sources, graph.SourceCoverage{Source: scan.SourceThanosQueryLog, Configured: true, Coverage: 0.5})
+	r := Build(in, 0)
+	got := byID(r)
+	if rec := got["drop:prom:metric:unread"]; !contains(rec.Evidence.Gaps, "thanos query log covers 50% of the window") {
+		t.Errorf("prom row gaps %v, want the Thanos log's", rec.Evidence.Gaps)
+	}
+	for _, rec := range r.Recommendations {
+		if rec.Signal.Source == "loki" && contains(rec.Evidence.Gaps, "thanos query log covers 50% of the window") {
+			t.Errorf("%s carries the Thanos gap", rec.ID)
+		}
+	}
+}
+
 // TestRules (S6 item 1): rules with findings first, then by daily work,
 // unknown costs last; the HTML lists each finding with its fix.
 func TestRules(t *testing.T) {
