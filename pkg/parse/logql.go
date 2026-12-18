@@ -57,6 +57,9 @@ func logQL(query string) ([]Ref, error) {
 	if !utf8.ValidString(query) {
 		return nil, errors.New("logql: query is not valid UTF-8")
 	}
+	if len(query) > maxQueryBytes {
+		return nil, fmt.Errorf("logql: query is %d bytes, over the %d-byte limit", len(query), maxQueryBytes)
+	}
 	text, vars := substituteGrafanaVars(query)
 	promText, logs, err := rewriteLogQueries(text, vars)
 	if err != nil {
@@ -222,6 +225,9 @@ func rewriteLogQueries(text string, vars []grafanaVar) (string, []*logQuery, err
 	var b strings.Builder
 	var logs []*logQuery
 	ctx := scanContexts(text)
+	if ctx == nil {
+		return "", nil, fmt.Errorf("logql: query over the %d-byte limit", maxQueryBytes)
+	}
 	last := 0
 	for i := 0; i < len(text); i++ {
 		if ctx[i] == ctxCode && text[i] == '#' { // comment to end of line

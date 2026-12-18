@@ -32,6 +32,11 @@ var grafanaDurationVars = map[string]bool{
 	"__interval": true, "__rate_interval": true, "__range": true, "__auto": true,
 }
 
+// maxQueryBytes caps the query text tvt parses: 1 MiB, far past any real
+// query. A longer one is treated as one that doesn't parse, which keeps the
+// conservative reading (every name it could hold, assumed).
+const maxQueryBytes = 1 << 20
+
 var grafanaNumberVars = map[string]bool{
 	"__interval_ms": true, "__rate_interval_ms": true, "__range_s": true, "__range_ms": true,
 }
@@ -61,6 +66,9 @@ func substitute(query string, allPlaceholders bool) (string, []grafanaVar) {
 		return query, nil
 	}
 	ctx := scanContexts(query)
+	if ctx == nil { // over maxQueryBytes: the caller won't parse it
+		return query, nil
+	}
 	var b strings.Builder
 	var vars []grafanaVar
 	last := 0
@@ -121,8 +129,11 @@ const (
 
 // scanContexts labels each byte of a query as code, string (strings and
 // # comments) or duration (inside [...]); contextAt refines code positions
-// after offset or @.
+// after offset or @. A query over maxQueryBytes gets nil.
 func scanContexts(q string) []textCtx {
+	if len(q) > maxQueryBytes {
+		return nil
+	}
 	ctx := make([]textCtx, len(q)+1)
 	// [[var]] tokens are variables, not range brackets: they take the
 	// context around them and leave the bracket depth alone.
