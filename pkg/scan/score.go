@@ -14,8 +14,11 @@ import (
 const (
 	SourcePromQueryLog  = "prometheus query log"
 	SourceMimirQueryLog = "mimir query log"
-	SourceLokiQueryLog  = "loki query log"
-	SourceGrafanaLog    = "grafana router log"
+	// SourceThanosQueryLog is Thanos Query Frontend's log: the reads that
+	// go through Thanos and never reach the Prometheus query log.
+	SourceThanosQueryLog = "thanos query log"
+	SourceLokiQueryLog   = "loki query log"
+	SourceGrafanaLog     = "grafana router log"
 	// SourceGrafanaUsageInsights is Grafana Cloud's view events, in place
 	// of the router log.
 	SourceGrafanaUsageInsights = "grafana usage insights"
@@ -88,7 +91,9 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 		monthly[c.SignalID] = c.MonthlyCost
 	}
 	coverage := map[string]float64{}
+	listed := map[string]bool{}
 	for _, s := range sources {
+		listed[s.Source] = true
 		if s.Configured {
 			coverage[s.Source] = s.Coverage
 		}
@@ -115,6 +120,12 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 			continue
 		}
 		queries, views := coverage[queryLogSource(s.Source)], viewCoverage(coverage)
+		if s.Source == "prom" && listed[SourceThanosQueryLog] {
+			// Behind Thanos a read reaches only one of the two logs: the
+			// signal is as covered as the weaker. Listed but without a log,
+			// Thanos covers nothing.
+			queries = min(queries, coverage[SourceThanosQueryLog])
+		}
 		cov, weakest := (queries+views)/2, min(queries, views)
 		input := score.Input{
 			SignalID:    s.ID,
