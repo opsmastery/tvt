@@ -228,6 +228,10 @@ func scanBenchDB(t *testing.T, st benchState, dir string) string {
 	o := labOptionsAt(dir, l, db)
 	o.LokiQueryLogs = stringList{l.lokiLog}
 	var out strings.Builder
+	// The fixtures' logs are dated: scan at the state's own clock, as the
+	// benchmark does, or their dashboard views age out of the window as
+	// the calendar moves on.
+	setNowAt(t, st.ScanTime)
 	if err := runScan(context.Background(), o, env, &out); err != nil {
 		t.Fatalf("scan: %v\n%s", err, out.String())
 	}
