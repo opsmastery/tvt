@@ -1,6 +1,6 @@
 # S20: Dynatrace declared readers and the selector parser
 
-**Status:** In progress: item 1 written. Items 2 to 5 wait for S18's fixtures.
+**Status:** In progress: item 1 written. For a platform-only tenant (ADR 0015), anomaly detectors (item 2), platform SLOs (item 3) and Dashboard and Notebook documents (item 4) are read and resolved to metric references, and the fixture ground truth resolves in the package tests. Open: log metrics, log events and pipeline rules (item 2), the classic tier (metric events, classic SLOs, classic dashboards), item 5, and turning readers into consumers in `tvt.db`.
 
 **Done when:** every seeded dependency in the fixture ground truth resolves and none of its signals is a candidate.
 
