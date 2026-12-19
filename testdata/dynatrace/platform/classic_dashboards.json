@@ -1,0 +1,1 @@
+{"error":{"code":404,"message":"No static resource platform/classic/config/v1/dashboards for request 'https://abc12345.apps.dynatrace.com/platform/classic/config/v1/dashboards'.","details":{"traceId":"154eec64ec582d6ee28b1b5ef4b405e7"}}}
