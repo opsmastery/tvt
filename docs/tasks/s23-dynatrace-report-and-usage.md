@@ -1,0 +1,17 @@
+# S23: Dynatrace report, why and usage export
+
+**Status:** Planned.
+
+**Done when:** the report runs end to end on a trial tenant, and the benchmark baseline is recorded.
+
+## Before you start
+
+Read `docs/tasks/README.md` and `docs/architecture.md` first. The Dynatrace source is read-only and report only in these sprints: no `propose`, `check` or `confirm` work. The invariants in S18's "Rules for every Dynatrace sprint" apply to each item.
+
+## Must have (in this order)
+
+1. **Report sections** for Dynatrace findings, the gaps list, and the footprint line: requests per API, GiB scanned by tvt, its cost at the card, the budget, sources skipped.
+2. **`tvt why`** for Dynatrace signals.
+3. **`tvt usage --source dynatrace`:** the `kind,id,last_used,source` CSV, with ADR 0014's rule that `last_used` is an upper bound and is never empty. Kinds: `dashboard`, `metric_event`, `slo`.
+4. **Docs:** `docs/dynatrace.md`, and updates to `docs/scan.md`, `docs/usage.md`, `docs/init.md`, the README, CLI `-h` and the changelog.
+5. **Benchmark:** a Dynatrace state in `testdata/bench` with ground truth, wired into `make bench`.
