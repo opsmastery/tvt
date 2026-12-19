@@ -1,6 +1,6 @@
 # S18: Dynatrace tenant spike and fixtures
 
-**Status:** In progress: items 1 and 2 written without a tenant. Items 3 and 4 need a trial tenant.
+**Status:** Items 1 to 4 done on a platform-only trial tenant (Dec 19, 2026). Open: a capture from a tenant with classic access tokens, and the limits the trial never reached.
 
 **Done when:** an ADR records which Dynatrace API facts hold on a real tenant, and scrubbed fixtures are in `testdata/dynatrace/`.
 
@@ -14,6 +14,10 @@ Everything known about the Dynatrace APIs so far comes from the public docs. Not
 2. **Scrubber.** `internal/dtfixture` replaces the environment ID, account, emails, user and host names, entity IDs, IP addresses and tokens with stable fake values. A test fails if a committed fixture holds a token, an email outside `example.com` or a real environment ID.
 3. **Run the capture and write the ADR** (`docs/adr/`, next free number). For each API fact: confirmed, different (with the real shape) or not available. It must answer by measurement: whether querying `dt.system.events` is billed and what the capture scanned; whether the client context header shows up in query events; which fields metric ingest billing events carry and whether any is per metric key; whether the unit price file loads and with which scope; which platform scopes reach classic endpoints through `/platform/classic/`; the JSON shape of classic dashboard tiles and of Dashboard and Notebook documents; the record, concurrency and timeout limits observed.
 4. **Update the open questions** in the design notes with the answers.
+
+## Result
+
+[ADR 0015](../adr/0015-dynatrace-on-a-platform-only-tenant.md) holds the answers, each with its fixture in `testdata/dynatrace/`. Not answered: classic dashboard tile JSON and the classic metrics API (the tenant has no classic apps and its account cannot create classic tokens), and record, concurrency and timeout limits (no query came near them).
 
 ## Rules for every Dynatrace sprint
 

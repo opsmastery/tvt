@@ -10,8 +10,8 @@
 # starts a DQL read, and, when an OAuth client is set, the SSO token
 # request. No settings, document or bucket is written.
 #
-# Cost: the two DQL queries read dt.system.events with a 1 GiB scan limit
-# and a 1,000 record limit each. Whether Dynatrace bills them is one of the
+# Cost: two DQL queries read dt.system.events and one lists metric series,
+# with a 1 GiB scan limit and a 1,000 record limit each. Whether Dynatrace bills them is one of the
 # things this capture measures (see the scannedBytes it prints).
 #
 #   DT_ENVIRONMENT           environment ID, the abc12345 in abc12345.apps.dynatrace.com
@@ -51,7 +51,7 @@ if [ "$MODE" = check ]; then
   for v in DT_PLATFORM_TOKEN DT_API_TOKEN DT_ACCOUNT_UUID DT_OAUTH_CLIENT_ID DT_OAUTH_CLIENT_SECRET; do
     if have "$v"; then echo "$v: set"; else echo "$v: not set"; fi
   done
-  echo "DQL queries:  2, each limited to ${SCAN_LIMIT_GIB} GiB scanned and ${RECORD_LIMIT} records"
+  echo "DQL queries:  3, each limited to ${SCAN_LIMIT_GIB} GiB scanned and ${RECORD_LIMIT} records"
   echo "nothing was sent"
   exit 0
 fi
@@ -124,7 +124,9 @@ if want platform; then
     get platform platform/slos.json "$APPS/platform/slo/v1/slos" -G --data-urlencode 'page-size=200'
     get platform platform/documents.json "$APPS/platform/document/v1/documents" -G --data-urlencode 'page-size=500'
     n=0
-    for id in $(jq -r '.documents[]? | select(.type == "dashboard" or .type == "notebook") | .id' "$OUT/platform/documents.json" 2>/dev/null | head -20); do
+    # A tenant ships hundreds of ready-made documents, each with an originAppId.
+    # The customer's own have none: take those first.
+    for id in $(jq -r '[.documents[]? | select(.type == "dashboard" or .type == "notebook")] | sort_by(.originAppId != null) | .[].id' "$OUT/platform/documents.json" 2>/dev/null | head -20); do
       n=$((n+1)); get platform "platform/document_${n}_content.json" "$APPS/platform/document/v1/documents/$id/content"
     done
     get platform platform/openpipeline_configurations.json "$APPS/platform/openpipeline/v1/configurations"
@@ -134,6 +136,13 @@ if want platform; then
     get platform platform/classic_settings.json "$APPS/platform/classic/environment-api/v2/settings/objects" -G \
       --data-urlencode 'schemaIds=builtin:anomaly-detection.metric-events' --data-urlencode 'pageSize=10'
     get platform platform/classic_dashboards.json "$APPS/platform/classic/config/v1/dashboards"
+    # Settings are readable through the passthrough with settings:objects:read.
+    get platform platform/settings_schemas.json "$APPS/platform/classic/environment-api/v2/settings/schemas"
+    for s in $SETTINGS_SCHEMAS; do
+      get platform "platform/settings_$(printf '%s' "$s" | tr ':.' '__').json" "$APPS/platform/classic/environment-api/v2/settings/objects" -G \
+        --data-urlencode "schemaIds=$s" --data-urlencode 'pageSize=500' \
+        --data-urlencode 'fields=objectId,value,scope,schemaId,schemaVersion'
+    done
   else
     echo "platform API: skipped, DT_PLATFORM_TOKEN is not set"
   fi
@@ -173,6 +182,8 @@ if want query; then
   if have DT_PLATFORM_TOKEN; then
     echo "DQL ($APPS), ${SCAN_LIMIT_GIB} GiB scan limit, ${RECORD_LIMIT} records each"
     dql query_execution_events "fetch dt.system.events, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"QUERY_EXECUTION_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
+    # The metric inventory when the classic metrics API is out of reach.
+    dql metric_series "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit ${RECORD_LIMIT}"
     dql billing_usage_events "fetch dt.system.events, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
   else
     echo "DQL: skipped, DT_PLATFORM_TOKEN is not set"
