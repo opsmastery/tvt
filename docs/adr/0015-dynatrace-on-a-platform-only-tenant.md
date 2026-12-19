@@ -1,6 +1,6 @@
 # 0015. Dynatrace: what a platform-only tenant gives a read-only token
 
-Date: 2026-12-19 · Status: proposed
+Date: 2026-12-19 · Status: accepted (Dec 19, with #258)
 
 ## Context
 
