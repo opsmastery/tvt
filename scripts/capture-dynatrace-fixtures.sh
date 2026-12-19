@@ -10,7 +10,7 @@
 # starts a DQL read, and, when an OAuth client is set, the SSO token
 # request. No settings, document or bucket is written.
 #
-# Cost: two DQL queries read dt.system.events and one lists metric series,
+# Cost: three DQL queries read dt.system.events and one lists metric series,
 # with a 1 GiB scan limit and a 1,000 record limit each. Whether Dynatrace bills them is one of the
 # things this capture measures (see the scannedBytes it prints).
 #
@@ -51,7 +51,7 @@ if [ "$MODE" = check ]; then
   for v in DT_PLATFORM_TOKEN DT_API_TOKEN DT_ACCOUNT_UUID DT_OAUTH_CLIENT_ID DT_OAUTH_CLIENT_SECRET; do
     if have "$v"; then echo "$v: set"; else echo "$v: not set"; fi
   done
-  echo "DQL queries:  3, each limited to ${SCAN_LIMIT_GIB} GiB scanned and ${RECORD_LIMIT} records"
+  echo "DQL queries:  4, each limited to ${SCAN_LIMIT_GIB} GiB scanned and ${RECORD_LIMIT} records"
   echo "nothing was sent"
   exit 0
 fi
@@ -184,6 +184,8 @@ if want query; then
     dql query_execution_events "fetch dt.system.events, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"QUERY_EXECUTION_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
     # The metric inventory when the classic metrics API is out of reach.
     dql metric_series "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit ${RECORD_LIMIT}"
+    # The read tvt's query log reader sends: grouped by text and sender, no user named.
+    dql query_log_summary "fetch dt.system.events, from: now()-7d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fieldsAdd tvt_context = if(client.client_context == \"tvt\" or client.client_context == \"tvt-capture\", client.client_context) | summarize {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}, by: {query_string, table, client.source, client.application_context, tvt_context} | sort runs desc | limit ${RECORD_LIMIT}"
     dql billing_usage_events "fetch dt.system.events, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
   else
     echo "DQL: skipped, DT_PLATFORM_TOKEN is not set"

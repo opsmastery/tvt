@@ -65,6 +65,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.contexts = append(m.contexts, r.Header.Get(ClientContextHeader))
 		m.mu.Unlock()
 		q, _ := body["query"].(string)
+		if strings.HasPrefix(q, "fetch dt.system.events") {
+			m.file(w, "query/query_log_summary_result.json")
+			return
+		}
 		if strings.HasPrefix(q, "metrics ") {
 			m.file(w, "query/metric_series_result.json")
 			return
