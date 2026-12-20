@@ -87,7 +87,7 @@ func sourceGaps(s graph.SourceCoverage) []Gap {
 
 func isQueryLog(source string) bool {
 	switch source {
-	case scan.SourcePromQueryLog, scan.SourceMimirQueryLog, scan.SourceLokiQueryLog, scan.SourceGrafanaLog, scan.SourceGrafanaUsageInsights:
+	case scan.SourcePromQueryLog, scan.SourceMimirQueryLog, scan.SourceLokiQueryLog, scan.SourceGrafanaLog, scan.SourceGrafanaUsageInsights, scan.SourceDynatraceQueryLog:
 		return true
 	}
 	return false
@@ -155,7 +155,13 @@ func (g *gaps) forSignal(s graph.Signal, listed map[string]bool) []Gap {
 	if ql != "" && !listed[ql] {
 		out = append(out, g.ack(Gap{Source: ql, Kind: GapUnconfigured, Text: ql + " not configured"}))
 	}
-	for _, n := range []string{ql, scan.SourceGrafanaLog, scan.SourceGrafanaUsageInsights, scan.SourceCloudDirectQueries, scan.SourceDatasources, scan.SourceSLOs, scan.SourceRunbooks} {
+	names := []string{ql, scan.SourceGrafanaLog, scan.SourceGrafanaUsageInsights, scan.SourceCloudDirectQueries, scan.SourceDatasources, scan.SourceSLOs, scan.SourceRunbooks}
+	if s.Source == scan.MetricsSourceDynatrace {
+		// Nothing in Grafana reads a Dynatrace signal. Its stored readers
+		// are the ones tvt lists on the tenant.
+		names = []string{ql, scan.SourceDynatraceReaders, scan.SourceSLOs, scan.SourceRunbooks}
+	}
+	for _, n := range names {
 		if n != "" {
 			out = append(out, g.bySource[n]...)
 		}

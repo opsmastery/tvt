@@ -1,0 +1,287 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/opsmastery/tvt/pkg/collect"
+	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
+	"github.com/opsmastery/tvt/pkg/graph"
+	"github.com/opsmastery/tvt/pkg/scan"
+)
+
+// dynatrace reports whether the scan reads a Dynatrace environment.
+func (o scanOptions) dynatrace() bool { return o.Source == "dynatrace" }
+
+// validateDynatrace checks the flags of a Dynatrace scan. The environment
+// and the token come from the environment (DT_ENVIRONMENT,
+// DT_PLATFORM_TOKEN), so no backend URL applies.
+func (o scanOptions) validateDynatrace() error {
+	for name, v := range map[string]string{"grafana": o.Grafana, "prom": o.Prom, "mimir": o.Mimir, "loki": o.Loki} {
+		if v != "" {
+			return fmt.Errorf("--%s does not apply to --source dynatrace", name)
+		}
+	}
+	if len(o.PromQueryLogs)+len(o.MimirQueryLogs)+len(o.LokiQueryLogs)+len(o.GrafanaLogs) > 0 {
+		return errors.New("query log and Grafana log files do not apply to --source dynatrace: it reads Dynatrace's own query log")
+	}
+	if o.Retry.Retries < 0 || o.Retry.Retries > 10 {
+		return errors.New("--retries must be between 0 and 10")
+	}
+	if o.Retry.Base < 0 || o.Retry.Max < 0 || (o.Retry.Max > 0 && o.Retry.Base > o.Retry.Max) {
+		return errors.New("--retry-backoff and --retry-max must not be negative, and --retry-backoff must not exceed --retry-max")
+	}
+	if o.Window < 1 {
+		return errors.New("--window must be at least 1 day")
+	}
+	if o.DB == "" {
+		return errors.New("--db must not be empty")
+	}
+	return nil
+}
+
+// newDynatraceClient builds the client; tests point it at a local server.
+var newDynatraceClient = dynatrace.New
+
+// runDynatraceScan reads one Dynatrace environment's metrics and their
+// readers (ADR 0015) into in, then finishes like any scan. Every read is
+// required: one that fails, or that the token may not make, fails the
+// scan, because a reader tvt could not list would make its metrics look
+// unread.
+//
+// It sends two kinds of DQL query, both bounded: over the metrics table
+// and over dt.system.events. Neither scanned a byte on the tenant ADR
+// 0015 was written from. It reads no logs, spans or events.
+func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start time.Time, getenv func(string) string, out io.Writer) error {
+	c, err := newDynatraceClient(dynatrace.Options{Environment: getenv("DT_ENVIRONMENT"), PlatformToken: getenv("DT_PLATFORM_TOKEN")})
+	if err != nil {
+		return fmt.Errorf("%w (set DT_ENVIRONMENT and DT_PLATFORM_TOKEN)", err)
+	}
+	checks, err := c.Preflight(ctx)
+	if err != nil {
+		return err
+	}
+	var refused []string
+	for _, ck := range checks {
+		if !ck.OK {
+			refused = append(refused, fmt.Sprintf("%s: %s (it gives %s)", ck.Source, ck.Detail, ck.Unlocks))
+		}
+	}
+	if len(refused) > 0 {
+		return fmt.Errorf("the platform token cannot read everything a scan needs, nothing was written:\n  %s", strings.Join(refused, "\n  "))
+	}
+	fmt.Fprintf(out, "%-12s the token can read all %d sources\n", "preflight", len(checks))
+
+	var scanned int64
+	inv, n, err := c.MetricInventory(ctx, o.Window)
+	if err != nil {
+		return err
+	}
+	scanned += n
+	in.MetricsSource = scan.MetricsSourceDynatrace
+	var series int64
+	for _, m := range inv {
+		in.Metrics = append(in.Metrics, collect.MetricCardinality{Metric: m.Key, ActiveSeries: m.Series})
+		series += m.Series
+	}
+	fmt.Fprintf(out, "%-12s %s, %d series in the last %d days\n", "metrics", plural(len(inv), "metric key", "metric keys"), series, o.Window)
+
+	detectors, err := c.AnomalyDetectors(ctx)
+	if err != nil {
+		return err
+	}
+	slos, err := c.SLOs(ctx)
+	if err != nil {
+		return err
+	}
+	docs, docGaps, err := c.Documents(ctx)
+	if err != nil {
+		return err
+	}
+	readers := append(append(detectors, slos...), docs...)
+	refs, unread := dynatrace.MetricRefs(readers)
+	var own, readyMade int
+	for _, r := range readers {
+		if r.ReadyMade {
+			readyMade++
+		} else {
+			own++
+		}
+	}
+	fmt.Fprintf(out, "%-12s %s, %s, %s (%d ready-made ones are not readers)\n", "readers",
+		plural(len(detectors), "anomaly detector", "anomaly detectors"), plural(len(slos), "SLO", "SLOs"),
+		plural(len(docs)-readyMade, "dashboard or notebook", "dashboards and notebooks"), readyMade)
+	gaps := append(docGaps, unread...)
+	in.Direct = dynatraceReaders(readers, refs)
+	in.Sources = append(in.Sources, dynatraceReaderSource(own, gaps))
+
+	logged, n, err := c.QueryLog(ctx, o.Window)
+	if err != nil {
+		return err
+	}
+	scanned += n
+	obs := dynatrace.ObservedReads(logged)
+	in.Direct = append(in.Direct, dynatraceObserved(obs)...)
+	ql := dynatraceQueryLogSource(logged, obs, start, in.Window)
+	in.Sources = append(in.Sources, ql)
+	fmt.Fprintf(out, "%-12s %s read, covering %s of the window; %d of tvt's own runs dropped\n", "query log",
+		plural(len(logged), "distinct query", "distinct queries"), percent(ql.Coverage), obs.OwnRuns)
+	for _, g := range gaps {
+		fmt.Fprintf(out, "%-12s %s: %s\n", "gap", g.Source, g.Reason)
+	}
+	for _, g := range obs.Gaps {
+		fmt.Fprintf(out, "%-12s %s: %s\n", "gap", g.Source, g.Reason)
+	}
+	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
+
+	// A Grafana Cloud price card says nothing about Dynatrace. Until the
+	// Dynatrace rate card is read, no signal is priced.
+	in.PriceCard = nil
+	in.DefaultIntervalReason = "Dynatrace is not priced per series interval"
+	fmt.Fprintf(out, "%-12s not priced: the Dynatrace rate card is not read yet\n", "cost")
+	return finishScan(ctx, o, in, start, out)
+}
+
+// dynatraceReaders turns the stored readers into consumers with their
+// metric reads. An anomaly detector and an SLO always protect what they
+// read. A dashboard or notebook is a stored chart: it protects only when
+// the query log shows it was opened (dynatraceObserved).
+func dynatraceReaders(readers []dynatrace.Reader, refs []dynatrace.MetricRef) []scan.DirectReader {
+	type key struct{ kind, id string }
+	reads := map[key][]scan.DirectRead{}
+	for _, r := range refs {
+		k := key{r.Kind, r.ID}
+		rd := scan.DirectRead{Metric: r.Metric, AllLabels: r.AllDims, Assumed: r.Assumed, Labels: dimLabels(r.By, r.Filtered)}
+		if r.Assumed {
+			rd.Reasons = []string{"a query of this reader could not be read in full"}
+		}
+		reads[k] = append(reads[k], rd)
+	}
+	var out []scan.DirectReader
+	for _, r := range readers {
+		if r.ReadyMade {
+			continue
+		}
+		c := graph.Consumer{ID: "dt:" + r.Kind + ":" + r.ID, Name: r.Name, Expr: strings.Join(r.Queries, "\n")}
+		switch r.Kind {
+		case dynatrace.KindAnomalyDetector:
+			c.Kind = graph.ConsumerAlertRule
+		case dynatrace.KindSLO:
+			c.Kind = graph.ConsumerSLO
+		default:
+			c.Kind = graph.ConsumerDashboardPanel
+			c.Name = r.Kind + ": " + r.Name
+		}
+		out = append(out, scan.DirectReader{Consumer: c, Reads: reads[key{r.Kind, r.ID}]})
+	}
+	return out
+}
+
+func dimLabels(by, filtered []string) []graph.LabelRef {
+	var out []graph.LabelRef
+	for _, d := range by {
+		out = append(out, graph.LabelRef{Name: d, Use: graph.LabelGroup})
+	}
+	for _, d := range filtered {
+		out = append(out, graph.LabelRef{Name: d, Use: graph.LabelMatch})
+	}
+	return out
+}
+
+// dynatraceObserved turns the query log's reads into three consumers, one
+// per kind of sender (ADR 0015, decisions 5 and 6):
+//
+//   - a query sent with a token is an ad hoc read;
+//   - a query sent from a Dynatrace app is someone looking at a
+//     dashboard, a notebook or another app, so it counts as a view;
+//   - a query Dynatrace ran itself is a stored reader. When tvt listed
+//     that reader, its metric is already protected. When it did not (a
+//     kind of detector or workflow tvt does not read), the metric is
+//     protected all the same: nobody looked, but something depends on it.
+func dynatraceObserved(obs dynatrace.Observed) []scan.DirectReader {
+	api := scan.DirectReader{Consumer: graph.Consumer{ID: "qlog:dt:api", Kind: graph.ConsumerAdhocQuery,
+		Name: "Dynatrace queries sent with a token (query log)"}}
+	app := scan.DirectReader{Consumer: graph.Consumer{ID: "qlog:dt:app", Kind: graph.ConsumerDashboardPanel,
+		Name: "Dynatrace app queries: dashboards, notebooks and other apps (query log)"}}
+	sys := scan.DirectReader{Consumer: graph.Consumer{ID: "dt:system", Kind: graph.ConsumerExternal,
+		Name: "queries Dynatrace runs itself: detectors and other stored readers (query log)"}}
+	for _, r := range obs.Metrics {
+		rd := scan.DirectRead{Metric: r.Metric, AllLabels: r.AllDims, Assumed: r.Assumed, Labels: dimLabels(r.By, r.Filtered), LastSeen: r.Last}
+		if r.Assumed {
+			rd.Reasons = []string{"a logged query could not be read in full"}
+		}
+		switch r.Class {
+		case dynatrace.ClassAPI:
+			api.Reads = append(api.Reads, rd)
+		case dynatrace.ClassApp:
+			app.Reads = append(app.Reads, rd)
+			if r.Last.After(app.Consumer.LastViewed) {
+				app.Consumer.LastViewed = r.Last
+			}
+		case dynatrace.ClassSystem:
+			rd.LastSeen = time.Time{} // a dependency, not a dated read
+			sys.Reads = append(sys.Reads, rd)
+		}
+	}
+	var out []scan.DirectReader
+	for _, d := range []scan.DirectReader{api, app, sys} {
+		if len(d.Reads) > 0 {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// dynatraceReaderSource is the coverage row of the stored readers: the
+// share of the tenant's own readers tvt could read, with the rest as its
+// gap.
+func dynatraceReaderSource(own int, gaps []dynatrace.Gap) graph.SourceCoverage {
+	s := graph.SourceCoverage{Source: scan.SourceDynatraceReaders, Configured: true, Coverage: 1}
+	bad := map[string]bool{}
+	var lines []string
+	for _, g := range gaps {
+		bad[g.Source] = true
+		lines = append(lines, g.Source+": "+g.Reason)
+	}
+	sort.Strings(lines)
+	if own > 0 && len(bad) > 0 {
+		s.Coverage = float64(max(own-len(bad), 0)) / float64(own)
+	}
+	const maxLines = 5
+	if len(lines) > maxLines {
+		lines = append(lines[:maxLines:maxLines], fmt.Sprintf("and %d more", len(lines)-maxLines))
+	}
+	s.Gap = strings.Join(lines, "\n")
+	return s
+}
+
+// dynatraceQueryLogSource is the coverage row of the query log: the share
+// of the window since its earliest logged query. A tenant, or a log, that
+// is younger than the window cannot vouch for all of it. This does not
+// see a hole inside the logged span.
+func dynatraceQueryLogSource(logged []dynatrace.LoggedQuery, obs dynatrace.Observed, start time.Time, window time.Duration) graph.SourceCoverage {
+	s := graph.SourceCoverage{Source: scan.SourceDynatraceQueryLog, Configured: true}
+	var lines []string
+	var first time.Time
+	for _, l := range logged {
+		if first.IsZero() || l.First.Before(first) {
+			first = l.First
+		}
+	}
+	switch {
+	case first.IsZero():
+		lines = append(lines, "no query was logged in the window, so it cannot show what was read")
+	case first.Before(start):
+		s.Coverage = min(1, float64(start.Sub(first))/float64(window))
+	}
+	for _, g := range obs.Gaps {
+		lines = append(lines, g.Reason)
+	}
+	s.Gap = strings.Join(lines, "\n")
+	return s
+}

@@ -1,0 +1,363 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
+	"github.com/opsmastery/tvt/pkg/graph"
+	"github.com/opsmastery/tvt/pkg/scan"
+	"github.com/opsmastery/tvt/pkg/score"
+	"github.com/opsmastery/tvt/pkg/store"
+)
+
+// fakeDynatrace serves the scrubbed tenant fixtures (testdata/dynatrace,
+// ADR 0015) and records every request.
+type fakeDynatrace struct {
+	t      *testing.T
+	mu     sync.Mutex
+	hits   []string
+	refuse map[string]string // path -> 403 body
+}
+
+func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
+	b, err := os.ReadFile(filepath.Join("../../testdata/dynatrace", name))
+	if err != nil {
+		f.t.Errorf("fixture %s: %v", name, err)
+		http.Error(w, "no fixture", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(b)
+}
+
+func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.hits = append(f.hits, r.Method+" "+r.URL.Path)
+	body := f.refuse[r.URL.Path]
+	f.mu.Unlock()
+	if body != "" {
+		w.WriteHeader(403)
+		io.WriteString(w, body)
+		return
+	}
+	const docs = "/platform/document/v1/documents"
+	switch p := r.URL.Path; {
+	case p == dynatrace.QueryExecutePath:
+		if r.Header.Get(dynatrace.ClientContextHeader) != dynatrace.ClientContext {
+			f.t.Errorf("a query was sent without tvt's client context")
+		}
+		var b struct{ Query string }
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &b)
+		switch {
+		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
+			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
+			f.file(w, "query/query_log_summary_result.json")
+		case strings.HasPrefix(b.Query, "metrics "):
+			f.file(w, "query/metric_series_result.json")
+		default:
+			f.t.Errorf("unexpected query: %s", b.Query)
+			http.Error(w, "no fixture", 400)
+		}
+	case p == "/platform/classic/environment-api/v2/settings/objects":
+		f.file(w, "platform/settings_builtin_davis_anomaly-detectors.json")
+	case p == "/platform/slo/v1/slos":
+		f.file(w, "platform/slos.json")
+	case p == docs:
+		f.file(w, "platform/documents.json")
+	case p == docs+"/00000000-0000-4000-8000-000000000002/content":
+		f.file(w, "platform/document_1_content.json")
+	case p == docs+"/00000000-0000-4000-8000-000000000003/content":
+		f.file(w, "platform/document_2_content.json")
+	default:
+		f.t.Errorf("unexpected request: %s %s", r.Method, p)
+		http.Error(w, "not found", 404)
+	}
+}
+
+func newFakeDynatrace(t *testing.T) *fakeDynatrace {
+	t.Helper()
+	f := &fakeDynatrace{t: t, refuse: map[string]string{}}
+	srv := httptest.NewTLSServer(f)
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := newDynatraceClient
+	newDynatraceClient = func(o dynatrace.Options) (*dynatrace.Client, error) {
+		if o.Environment != "abc12345" || o.PlatformToken == "" {
+			t.Errorf("client options = %q and a token of %d bytes, want the environment's values", o.Environment, len(o.PlatformToken))
+		}
+		return &dynatrace.Client{PlatformURL: srv.URL, PlatformToken: o.PlatformToken, ExtraHosts: []string{u.Host}, Transport: srv.Client().Transport}, nil
+	}
+	t.Cleanup(func() { newDynatraceClient = old })
+	return f
+}
+
+func dynatraceEnv(k string) string {
+	return map[string]string{"DT_ENVIRONMENT": "abc12345", "DT_PLATFORM_TOKEN": "a-platform-token"}[k]
+}
+
+// The fixtures were captured on Dec 19, 2026, a few hours after the seed.
+var dynatraceScanTime = time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+// A Dynatrace scan of the seeded tenant gives the seed's ground truth
+// (tvt-lab dynatrace/ground-truth.yaml), and holds every candidate: the
+// query log is hours old, far short of the window.
+func TestScanDynatrace(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	db := filepath.Join(t.TempDir(), "tvt.db")
+	o := scanOptions{Source: "dynatrace", DB: db, Window: 30}
+	if err := o.validate(); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{
+		"preflight    the token can read all 5 sources",
+		"metrics      52 metric keys",
+		"readers      1 anomaly detector, 1 SLO, 2 dashboards and notebooks (4 ready-made ones are not readers)",
+		"11 of tvt's own runs dropped",
+		"grail        0 bytes scanned",
+		"cost         not priced",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "a-platform-token") {
+		t.Error("the token is in the output")
+	}
+	// Read-only: GET, and POST only to the query endpoint.
+	for _, h := range f.hits {
+		if !strings.HasPrefix(h, "GET ") && h != "POST "+dynatrace.QueryExecutePath {
+			t.Errorf("the scan sent %s", h)
+		}
+	}
+
+	g := readGraph(t, db)
+	if len(g.signals) != 52 {
+		t.Errorf("%d signals, want the 52 metric keys", len(g.signals))
+	}
+	class := func(metric string) string {
+		s, ok := g.signals["dt:metric:"+metric]
+		if !ok {
+			t.Fatalf("no signal for %s", metric)
+		}
+		if s.Kind != graph.KindMetric || s.Source != scan.MetricsSourceDynatrace {
+			t.Errorf("%s: kind %q source %q", metric, s.Kind, s.Source)
+		}
+		return s.Class
+	}
+	for metric, want := range map[string]score.Class{
+		// The anomaly detector and the SLO read these.
+		"tvt.seed.checkout.errors":   score.ClassHardKeep,
+		"tvt.seed.checkout.requests": score.ClassHardKeep,
+		// Charted and queried, but no app query shows the dashboard or
+		// the notebook opened: weak evidence, never protection.
+		"tvt.seed.checkout.cart_value":     score.ClassCandidate,
+		"tvt.seed.queried_only.cache_hits": score.ClassCandidate,
+		// Only an unopened notebook reads it.
+		"tvt.seed.notebook_only.latency_ms": score.ClassCandidate,
+		// Nothing reads it and its name says queue depth, so tvt asks
+		// the owner instead of proposing a drop.
+		"tvt.seed.classic_only.queue_depth": score.ClassDormant,
+		"tvt.seed.unused.legacy_gauge":      score.ClassCandidate,
+		"tvt.seed.unused.debug_counter":     score.ClassCandidate,
+	} {
+		if got := class(metric); got != string(want) {
+			t.Errorf("%s is %q, want %q", metric, got, want)
+		}
+	}
+
+	readers := map[string][]string{}
+	for _, r := range g.refs {
+		c := g.consumers[r.ConsumerID]
+		readers[r.SignalID] = append(readers[r.SignalID], string(c.Kind)+" "+r.ConsumerID)
+		if r.ConsumerID == "qlog:dt:api" && (r.Evidence != graph.EvidenceObserved || r.LastSeen.IsZero()) {
+			t.Errorf("logged read of %s: evidence %q, last seen %v", r.SignalID, r.Evidence, r.LastSeen)
+		}
+	}
+	has := func(metric, reader string) bool {
+		for _, r := range readers["dt:metric:"+metric] {
+			if strings.HasPrefix(r, reader) {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("tvt.seed.checkout.errors", "alert_rule dt:anomaly_detector:") || !has("tvt.seed.checkout.errors", "slo dt:slo:") {
+		t.Errorf("checkout.errors readers = %v, want the detector and the SLO", readers["dt:metric:tvt.seed.checkout.errors"])
+	}
+	// The detector's own evaluations are in the query log. They add a
+	// dependency, never an observed read by a person.
+	if !has("tvt.seed.checkout.errors", "external dt:system") || has("tvt.seed.checkout.errors", "adhoc_query") {
+		t.Errorf("checkout.errors readers = %v", readers["dt:metric:tvt.seed.checkout.errors"])
+	}
+	if !has("tvt.seed.queried_only.cache_hits", "adhoc_query qlog:dt:api") || len(readers["dt:metric:tvt.seed.queried_only.cache_hits"]) != 1 {
+		t.Errorf("cache_hits readers = %v, want only the logged API query", readers["dt:metric:tvt.seed.queried_only.cache_hits"])
+	}
+	if !has("tvt.seed.notebook_only.latency_ms", "dashboard_panel dt:notebook:") {
+		t.Errorf("latency_ms readers = %v, want the notebook", readers["dt:metric:tvt.seed.notebook_only.latency_ms"])
+	}
+	for _, m := range []string{"tvt.seed.unused.legacy_gauge", "tvt.seed.unused.debug_counter", "tvt.seed.classic_only.queue_depth"} {
+		if len(readers["dt:metric:"+m]) != 0 {
+			t.Errorf("%s has readers %v", m, readers["dt:metric:"+m])
+		}
+	}
+	// tvt's own inventory query reads every metric. It must show as a
+	// reader of none: only the seed's metrics and whatever the tenant's
+	// own queries name have a reader.
+	if n := len(readers); n > 12 {
+		t.Errorf("%d of 52 metrics have a reader: tvt's own queries are being counted", n)
+	}
+
+	ctx := context.Background()
+	st, err := store.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, err := st.LatestScan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := st.Sources(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov := map[string]graph.SourceCoverage{}
+	for _, s := range sources {
+		cov[s.Source] = s
+	}
+	if ql := cov[scan.SourceDynatraceQueryLog]; !ql.Configured || ql.Coverage <= 0 || ql.Coverage > 0.01 {
+		t.Errorf("query log coverage = %+v, want a few hours of 30 days", ql)
+	}
+	// The one query logged with no text was tvt's own capture: no gap.
+	if gap := cov[scan.SourceDynatraceQueryLog].Gap; gap != "" {
+		t.Errorf("query log gap = %q", gap)
+	}
+	if rd := cov[scan.SourceDynatraceReaders]; !rd.Configured || rd.Coverage != 1 || rd.Gap != "" {
+		t.Errorf("readers source = %+v", rd)
+	}
+	scores, err := st.Scores(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scores) == 0 {
+		t.Fatal("no candidate was scored")
+	}
+	for _, s := range scores {
+		if s.Held != string(score.HeldCoverage) || s.MonthlyCost != 0 {
+			t.Errorf("%s: held %q, cost %v: every candidate must be held for coverage and unpriced", s.SignalID, s.Held, s.MonthlyCost)
+		}
+	}
+}
+
+// A token that cannot list one kind of reader stops the scan, with
+// Dynatrace's own message: a metric that reader protects would otherwise
+// look unread.
+func TestScanDynatraceRefusesAPartialToken(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.refuse["/platform/slo/v1/slos"] = `{"error":{"code":403,"message":"Missing scope slo:slos:read"}}`
+	db := filepath.Join(t.TempDir(), "tvt.db")
+	var out bytes.Buffer
+	err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30}, dynatraceEnv, &out)
+	if err == nil || !strings.Contains(err.Error(), "slo:slos:read") || !strings.Contains(err.Error(), "nothing was written") {
+		t.Fatalf("err = %v, want the missing scope", err)
+	}
+	if _, serr := os.Stat(db); serr == nil {
+		t.Error("a database was written")
+	}
+}
+
+func TestScanDynatraceFlags(t *testing.T) {
+	for name, o := range map[string]scanOptions{
+		"a Grafana URL":     {Source: "dynatrace", DB: "tvt.db", Window: 30, Grafana: "https://g.example"},
+		"a query log file":  {Source: "dynatrace", DB: "tvt.db", Window: 30, PromQueryLogs: stringList{"q.log"}},
+		"an unknown source": {Source: "datadog", DB: "tvt.db", Window: 30},
+		"no window":         {Source: "dynatrace", DB: "tvt.db"},
+	} {
+		if err := o.validate(); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: filepath.Join(t.TempDir(), "tvt.db"), Window: 30},
+		func(string) string { return "" }, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "DT_ENVIRONMENT") {
+		t.Errorf("err = %v, want the variables to set", err)
+	}
+}
+
+// report and why read a Dynatrace scan like any other. Nothing is
+// recommended from a query log that covers hours of the window, the
+// detector is named as the reader of what it reads, and no gap names
+// Grafana.
+func TestReportAndWhyOnADynatraceScan(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	dir := t.TempDir()
+	db := filepath.Join(dir, "tvt.db")
+	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30}, dynatraceEnv, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	jsonPath := filepath.Join(dir, "report.json")
+	var out bytes.Buffer
+	if err := runReport(context.Background(), reportOptions{DB: db, JSON: jsonPath, HTML: filepath.Join(dir, "report.html"), Top: 50}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	raw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		Recommendations []struct {
+			Signal string `json:"signal"`
+			Action string `json:"action"`
+		} `json:"recommendations"`
+	}
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rep.Recommendations {
+		if strings.HasPrefix(r.Action, "drop") {
+			t.Errorf("%s is recommended as %s from a query log that covers hours", r.Signal, r.Action)
+		}
+	}
+	if !bytes.Contains(raw, []byte("dynatrace query log")) {
+		t.Error("the report does not name the Dynatrace query log")
+	}
+
+	out.Reset()
+	if err := runWhy(context.Background(), whyOptions{DB: db, Signal: "dt:metric:tvt.seed.checkout.errors"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "tvt seed: checkout errors high") {
+		t.Errorf("why does not name the detector:\n%s", out.String())
+	}
+	out.Reset()
+	if err := runWhy(context.Background(), whyOptions{DB: db, Signal: "dt:metric:tvt.seed.unused.legacy_gauge"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "dynatrace query log") || strings.Contains(strings.ToLower(out.String()), "grafana") {
+		t.Errorf("why on an unread Dynatrace metric should name the Dynatrace query log's gap and nothing of Grafana's:\n%s", out.String())
+	}
+}
