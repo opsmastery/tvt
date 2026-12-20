@@ -120,6 +120,11 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 			continue
 		}
 		queries, views := coverage[queryLogSource(s.Source)], viewCoverage(coverage)
+		if s.Source == MetricsSourceDynatrace {
+			// Dynatrace logs a dashboard's queries with everyone else's:
+			// its query log is the view log.
+			views = queries
+		}
 		if s.Source == "prom" && listed[SourceThanosQueryLog] {
 			// Behind Thanos a read reaches only one of the two logs: the
 			// signal is as covered as the weaker. Listed but without a log,
@@ -204,6 +209,8 @@ func queryLogSource(signalSource string) string {
 		return SourceMimirQueryLog
 	case "loki":
 		return SourceLokiQueryLog
+	case MetricsSourceDynatrace:
+		return SourceDynatraceQueryLog
 	}
 	return ""
 }

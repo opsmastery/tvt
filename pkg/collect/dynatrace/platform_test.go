@@ -69,6 +69,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.file(w, "query/query_log_summary_result.json")
 			return
 		}
+		if strings.HasPrefix(q, "timeseries {p0 = sum(") {
+			m.file(w, "query/metric_data_points_result.json")
+			return
+		}
 		if strings.HasPrefix(q, "metrics ") {
 			m.file(w, "query/metric_series_result.json")
 			return
@@ -455,5 +459,26 @@ func TestMetricRefsUnreadableQuery(t *testing.T) {
 		if r.Metric == "a.b" && (!r.Assumed || !r.AllDims) {
 			t.Errorf("a metric from an unreadable query must be assumed read in full: %+v", r)
 		}
+	}
+}
+
+// Grail answers the metrics command for the last 10 days only. A scan's
+// 30-day window must not be sent as the inventory's timeframe, and a
+// refusal must carry Grail's sentence, not only its code.
+func TestMetricInventoryWindow(t *testing.T) {
+	m, c := newMock(t)
+	if _, _, err := c.MetricInventory(context.Background(), 30); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := m.bodies[0]["query"].(string); !strings.HasPrefix(q, "metrics from: now()-9d ") {
+		t.Errorf("a 30-day window was sent as %q", q)
+	}
+	if InventoryDays(3) != 3 || InventoryDays(30) != MaxInventoryDays {
+		t.Errorf("InventoryDays: 3 -> %d, 30 -> %d", InventoryDays(3), InventoryDays(30))
+	}
+	m.override[QueryExecutePath] = answer(400, `{"error":{"code":400,"message":"INVALID_METRICS_TIMEFRAME","details":{"errorMessage":"only last 10 days data is allowed."}}}`)
+	_, _, err := c.MetricInventory(context.Background(), 7)
+	if err == nil || !strings.Contains(err.Error(), "INVALID_METRICS_TIMEFRAME: only last 10 days data is allowed.") {
+		t.Errorf("err = %v, want the code and the sentence", err)
 	}
 }

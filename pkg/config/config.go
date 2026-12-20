@@ -90,6 +90,9 @@ type Config struct {
 	Grafana yaml.Node `yaml:"grafana"`
 	Metrics yaml.Node `yaml:"metrics"`
 	Logs    yaml.Node `yaml:"logs"`
+	// Dynatrace records the environment tvt init tested. A scan takes it
+	// from DT_ENVIRONMENT.
+	Dynatrace yaml.Node `yaml:"dynatrace"`
 	// Pipelines are where signals are shaped (ADR 0007, S6 item 4): each
 	// signal maps to the one pipeline whose handles match its labels.
 	Pipelines []Pipeline `yaml:"pipelines"`

@@ -72,6 +72,8 @@ var (
 // environment (TVT_GRAFANA_TOKEN, TVT_PROM_TOKEN, TVT_LOKI_TOKEN), never flags,
 // so they don't end up in shell history or CI logs.
 type scanOptions struct {
+	// Source is what to scan: "grafana" (the default) or "dynatrace".
+	Source  string
 	Grafana string
 	Prom    string
 	Mimir   string
@@ -122,7 +124,8 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	var o scanOptions
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&o.Grafana, "grafana", "", "Grafana base URL (required)")
+	fs.StringVar(&o.Source, "source", "grafana", "what to scan: grafana (Grafana with Prometheus or Mimir, and Loki), or dynatrace (metrics only so far; DT_ENVIRONMENT and DT_PLATFORM_TOKEN)")
+	fs.StringVar(&o.Grafana, "grafana", "", "Grafana base URL (required unless --source dynatrace)")
 	fs.StringVar(&o.Prom, "prom", "", "Prometheus base URL")
 	fs.StringVar(&o.Mimir, "mimir", "", "Mimir base URL (alternative to --prom); /prometheus is appended if missing")
 	fs.StringVar(&o.Loki, "loki", "", "Loki base URL: rules and stream volume are collected")
@@ -296,6 +299,10 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 	}
 	if !in.SLOsConfigured {
 		fmt.Fprintf(out, "%-12s not configured (slos.paths in tvt.yaml)\n", "slos")
+	}
+
+	if o.dynatrace() {
+		return runDynatraceScan(ctx, o, in, start, getenv, out)
 	}
 
 	// Query logs: each one tvt can probe gets the marker now, before
@@ -617,6 +624,13 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		fmt.Fprintf(out, "%-12s %s in rules and dashboards can't be resolved (only template variables to select by): read as every metric, assumed\n", "selectors", plural(unresolvable, "selector", "selectors"))
 	}
 
+	return finishScan(ctx, o, in, start, out)
+}
+
+// finishScan builds the graph from what a scan collected, prints its
+// summary and writes it, unless a backend failed on the way.
+func finishScan(ctx context.Context, o scanOptions, in scan.Inputs, start time.Time, out io.Writer) error {
+	var err error
 	var older int
 	if in.History, older, err = history(ctx, o.DB); err != nil {
 		return err
@@ -656,7 +670,9 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 	if len(in.Pipelines) > 0 {
 		fmt.Fprintf(out, "%-12s %s\n", "pipelines", pipelineSummary(in.Pipelines, g.PipelineTargets))
 	}
-	fmt.Fprintf(out, "%-12s %s\n", "overflow", overflowSummary(in, g.OverflowFindings))
+	if !o.dynatrace() {
+		fmt.Fprintf(out, "%-12s %s\n", "overflow", overflowSummary(in, g.OverflowFindings))
+	}
 	if in.SLOsConfigured {
 		fmt.Fprintf(out, "%-12s %s\n", "slo coverage", sloSummary(g.SLOFindings, len(in.Owners) > 0))
 	}
@@ -1200,6 +1216,13 @@ func plural(n int, one, many string) string {
 }
 
 func (o scanOptions) validate() error {
+	switch o.Source {
+	case "", "grafana":
+	case "dynatrace":
+		return o.validateDynatrace()
+	default:
+		return fmt.Errorf("--source must be grafana or dynatrace, not %q", o.Source)
+	}
 	if o.Grafana == "" {
 		return errors.New("--grafana is required")
 	}

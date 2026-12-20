@@ -9,6 +9,8 @@
 Every signal tvt marks unread had no reader in your evidence window, and every gap is listed. If you find a reader we missed, that's a bug, and the benchmark gets a new case.
 
 > Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus (also behind Thanos Query Frontend), Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
+>
+> Dynatrace is early and on `main` only, not in a release yet: `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([scan.md](docs/scan.md#dynatrace)). It prices nothing, reads no logs or spans, and proposes no change. Datadog is read by `tvt usage` only.
 
 ## Install
 
@@ -25,7 +27,7 @@ On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest
 | `tvt propose` | Config changes as a patch per pipeline repo, or a draft PR | [propose.md](docs/propose.md) |
 | `tvt check` | The CI gate: refuses a change that breaks an alert, SLO, viewed dashboard or record | [check.md](docs/check.md) |
 | `tvt confirm` | Records an owner's confirm, dismiss or keep on the PR | [confirm.md](docs/confirm.md) |
-| `tvt usage` | Writes when each Datadog monitor, dashboard and SLO was last used, for `opsmk prune` | [usage.md](docs/usage.md) |
+| `tvt usage` | Writes when each Datadog monitor, dashboard and SLO was last used, or each Dynatrace dashboard was last opened, for `opsmk prune` | [usage.md](docs/usage.md) |
 | `tvt version` | The version, commit and build date | [version.md](docs/version.md) |
 
 ```sh

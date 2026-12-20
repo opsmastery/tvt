@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/opsmastery/tvt/pkg/parse/dql"
@@ -15,12 +16,15 @@ const (
 	ClassOwn = "own"
 	// ClassSystem is Dynatrace running a stored query: an anomaly
 	// detector's evaluation, usage tracking. The event carries a
-	// client.source. It is not a person's read: the stored reader, when
-	// there is one, is what keeps the telemetry.
+	// client.source and no application context. It is not a person's
+	// read: the stored reader, when there is one, is what keeps the
+	// telemetry.
 	ClassSystem = "system"
 	// ClassApp is a query sent from a Dynatrace app (Dashboards,
 	// Notebooks, Problems): the event carries a
-	// client.application_context.
+	// client.application_context. The Dashboards app also sets
+	// client.source, to the URL of the dashboard that ran the query, so
+	// the application context is checked first.
 	ClassApp = "app"
 	// ClassAPI is a query sent with a token and neither marker.
 	ClassAPI = "api"
@@ -49,6 +53,9 @@ type LoggedQuery struct {
 	// client.application_context.
 	Source, App string
 	Class       string
+	// Dashboard is the document ID of the dashboard that ran the query,
+	// when the Dashboards app sent it. Empty otherwise.
+	Dashboard string
 	// Runs is how many times it ran, Failed how many of those did not
 	// succeed, Users how many distinct users sent it. No user is named:
 	// the read asks Grail for the count only.
@@ -83,10 +90,11 @@ func (c *Client) QueryLog(ctx context.Context, days int) ([]LoggedQuery, int64, 
 		switch {
 		case str(r["tvt_context"]) != "":
 			l.Class = ClassOwn
-		case l.Source != "":
-			l.Class = ClassSystem
 		case l.App != "":
 			l.Class = ClassApp
+			l.Dashboard = dashboardID(l.App, l.Source)
+		case l.Source != "":
+			l.Class = ClassSystem
 		default:
 			l.Class = ClassAPI
 		}
@@ -131,6 +139,31 @@ func (c *Client) QueryLog(ctx context.Context, days int) ([]LoggedQuery, int64, 
 	return out, res.ScannedBytes, nil
 }
 
+// dashboardsApp is the application context of the Dashboards app, and
+// dashboardPath the path its client.source URL ends in, before the
+// document ID (seen on the tenant ADR 0015 was written from).
+const (
+	dashboardsApp = "dynatrace.dashboards"
+	dashboardPath = "/ui/dashboard/"
+)
+
+// dashboardID is the document ID in a Dashboards app query's source URL,
+// or "" when the query is not from that app or the URL has another shape.
+func dashboardID(app, source string) string {
+	if app != dashboardsApp {
+		return ""
+	}
+	i := strings.LastIndex(source, dashboardPath)
+	if i < 0 {
+		return ""
+	}
+	id := source[i+len(dashboardPath):]
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return ""
+	}
+	return id
+}
+
 func str(v any) string {
 	s, _ := v.(string)
 	return s
@@ -163,8 +196,20 @@ type TableRead struct {
 	First, Last  time.Time
 }
 
+// DashboardView is a dashboard the query log shows opened: the
+// Dashboards app ran its tiles' queries.
+type DashboardView struct {
+	// ID is the dashboard's document ID.
+	ID string
+	// Runs is how many tile queries ran, across every opening.
+	Runs        int64
+	First, Last time.Time
+}
+
 // Observed is what the query log proves was read.
 type Observed struct {
+	// Views are the dashboards opened in the window, sorted by ID.
+	Views []DashboardView
 	// Metrics is sorted by metric then class, Tables by table then
 	// class.
 	Metrics []ObservedRead
@@ -186,6 +231,7 @@ func ObservedReads(logged []LoggedQuery) Observed {
 	metrics := map[mkey]*ObservedRead{}
 	tables := map[tkey]*TableRead{}
 	var o Observed
+	views := map[string]*DashboardView{}
 	var noText, unread int64
 	span := func(first, last *time.Time, l LoggedQuery) {
 		if first.IsZero() || l.First.Before(*first) {
@@ -199,6 +245,15 @@ func ObservedReads(logged []LoggedQuery) Observed {
 		if l.Class == ClassOwn {
 			o.OwnRuns += l.Runs
 			continue
+		}
+		if l.Dashboard != "" {
+			v := views[l.Dashboard]
+			if v == nil {
+				v = &DashboardView{ID: l.Dashboard}
+				views[l.Dashboard] = v
+			}
+			v.Runs += l.Runs
+			span(&v.First, &v.Last, l)
 		}
 		if l.Query == "" {
 			noText += l.Runs
@@ -237,6 +292,10 @@ func ObservedReads(logged []LoggedQuery) Observed {
 			span(&r.First, &r.Last, l)
 		}
 	}
+	for _, v := range views {
+		o.Views = append(o.Views, *v)
+	}
+	sort.Slice(o.Views, func(i, j int) bool { return o.Views[i].ID < o.Views[j].ID })
 	for _, r := range metrics {
 		o.Metrics = append(o.Metrics, *r)
 	}
