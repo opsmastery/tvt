@@ -16,10 +16,11 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S10 | [s10](s10-reduce-before-drop.md) | Reduce before drop | For each lab finding, `propose` picks the least-lossy action that `check` accepts | In progress: items 1 to 6 done (PRs #146–#164, #180, #190) and item 7 part one (#189); open: item 7's cap and one-copy writers, the Collector and VictoriaMetrics tenant tiers |
 | S11 | [s11](s11-savings-ledger.md) | Savings ledger | The MVP gate is rehearsed on the lab: merge a tvt PR, and the next scan records measured savings | Done Nov 22 (PRs #168–#194): the lab rehearsal measured the merged PR's saving |
 | S12 | [s12](s12-release-candidate.md) | Release candidate | `v0.1.0-rc1` is tagged, and the install guide works on a clean machine | Done Nov 21 for rc1, rc2 released Nov 23, rc3 Nov 27; the clean-machine checks passed on rc3 Dec 3; rc4 Dec 4 (checks passed); v0.1.0 released Dec 7 on da19bb3 (checks passed) |
-| S13 | [s13](s13-alert-noise-1.md) | Alert noise I | Lab alert findings match ground truth | Planned |
-| S14 | [s14](s14-alert-noise-2.md) | Alert noise II | Each seeded noisy alert lands in the right class | Planned |
+| S13 | [s13](s13-alert-noise-1.md) | Alert rules: lint and detection delay | Lab alert rule findings match ground truth | Planned |
+| S14 | [s14](s14-alert-noise-2.md) | Alert noise II | n/a | Moved Nov 28 to the Alert Quality Analyzer (firing history); overlapping alerts went to S13 |
 | S15 | [s15](s15-agents-and-history.md) | Agents and history | `--as-of` shows each lab state with no leakage, and MCP and CLI answers match | In progress: item 7 (scan and check); open: items 1–6, item 7's `propose` cap |
 | S16 | [s16](s16-collector-and-conventions.md) | Collector and conventions | Seeded Collector and rename cases are reported correctly | Planned |
+| S17 | [s17](s17-pipeline-safety-and-coverage.md) | Pipeline safety and coverage | Seeded pipeline changes and uninstrumented services are reported correctly; `tvt export` round-trips the lab graph | Planned |
 
 ## How these files are written
 
