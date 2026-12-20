@@ -7,7 +7,9 @@ import (
 )
 
 // dataPointBatch is how many metric keys one data point query counts.
-const dataPointBatch = 25
+// Grail refuses more than 10 in one timeseries command
+// (TOO_MANY_METRIC_KEYS_IN_TIMESERIES).
+const dataPointBatch = 10
 
 // MetricDataPoints counts the data points ingested for each key in the
 // last days days (at most MaxInventoryDays): what Dynatrace bills metric
@@ -64,6 +66,6 @@ func (c *Client) MetricDataPoints(ctx context.Context, keys []string, days int) 
 }
 
 // BuiltIn reports whether a metric key is one of Dynatrace's own (dt.*).
-// tvt assumes those come with host and application monitoring and are not
-// billed per data point, so it does not price them.
+// tvt prices them per data point like any other key and says so on each:
+// a contract can include some with host or application monitoring.
 func BuiltIn(key string) bool { return strings.HasPrefix(key, "dt.") }

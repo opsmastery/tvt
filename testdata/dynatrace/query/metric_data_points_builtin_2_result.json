@@ -1,0 +1,67 @@
+{
+  "state": "SUCCEEDED",
+  "result": {
+    "records": [
+      {
+        "p0": 36.0,
+        "p1": 36.0,
+        "p2": 36.0,
+        "p3": 2996.0,
+        "p4": 2996.0,
+        "p5": 2996.0,
+        "p6": 1286.0,
+        "p7": 1286.0,
+        "p8": 1286.0,
+        "p9": 1286.0
+      }
+    ],
+    "types": [
+      {
+        "indexRange": [
+          0,
+          0
+        ],
+        "mappings": {
+          "p0": {
+            "type": "double"
+          },
+          "p1": {
+            "type": "double"
+          },
+          "p2": {
+            "type": "double"
+          },
+          "p3": {
+            "type": "double"
+          },
+          "p4": {
+            "type": "double"
+          },
+          "p5": {
+            "type": "double"
+          },
+          "p6": {
+            "type": "double"
+          },
+          "p7": {
+            "type": "double"
+          },
+          "p8": {
+            "type": "double"
+          },
+          "p9": {
+            "type": "double"
+          }
+        }
+      }
+    ],
+    "metadata": {
+      "grail": {
+        "scannedBytes": 0,
+        "scannedDataPoints": 9077,
+        "sampled": false,
+        "notifications": []
+      }
+    }
+  }
+}

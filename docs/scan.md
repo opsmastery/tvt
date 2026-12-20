@@ -84,9 +84,7 @@ Every DQL query carries a scan limit and a record limit, and an answer that is p
 
 The query log's coverage is the share of the window since its earliest logged query. A new tenant has hours or days of it, so every candidate is held until the log covers `min_coverage` of the window. tvt does not yet see a hole inside the logged span.
 
-Nothing is priced yet: a Dynatrace scan ignores `price_card`, and every cost is empty.
-
-Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, custom metric keys are priced by the data points they ingested. It is an estimate, and `dt.*` keys are not priced. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate, and a built-in `dt.*` key is priced like a custom one, which is too high where your contract includes it. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
 
 
 ## Agent telemetry
