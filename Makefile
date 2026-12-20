@@ -77,3 +77,7 @@ hooks:
 
 clean:
 	rm -rf bin dist
+
+.PHONY: ci
+ci:
+	./scripts/ci.sh

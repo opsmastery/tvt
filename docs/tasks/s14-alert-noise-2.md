@@ -1,18 +1,13 @@
 # S14: alert noise II
 
-**Status:** Planned.
+**Status:** Moved Nov 28, 2026: firing-history work moved to the separate Alert Quality Analyzer; nothing left to build here.
 
-**Done when:** each seeded noisy alert lands in the right class.
+**Done when:** n/a.
 
-## Before you start
+## Where the items went
 
-Continuous-mode work pulled forward from the roadmap's "Next" section; it starts once the MVP's code is complete. All findings are report only with ready-to-apply snippets: tvt never edits a rule, and every signal an alert reads stays a hard keep. Read `docs/tasks/README.md` and `docs/architecture.md` first.
+1. **Firing-history classes** (transient, fires during maintenance, co-firing duplicates, silent for 90 days): Alert Quality Analyzer.
+2. **Overlapping wildcard and specific alerts:** stays in tvt as S13 item 4, because it needs only the rule expressions.
+3. **Delivery failures** (`alertmanager_notifications_failed_total` per integration): Alert Quality Analyzer.
 
-- S13 merged.
-- tvt-lab's S13–S14 seeds (`lab-backlog.md`).
-
-## Must have (in this order)
-
-1. **Firing-history classes** from the `ALERTS` series (and the Mimir or Loki ruler equivalents): transient (resolved within 5 minutes), fires during maintenance (overlaps a silence, `mute_time_intervals` or a change window), co-firing duplicates (heavily overlapping firing intervals on the same target), and silent for 90 days. Each class comes with a snippet (`for`, `keep_firing_for`, `mute_time_intervals`, `inhibit_rules`, `group_by`). A silent alert is flagged for its owner to confirm, never proposed for removal.
-2. **Overlapping wildcard and specific alerts** on the same metric and target, in the duplicate class, with the exclusion matcher to add to the wildcard.
-3. **Delivery failures:** `alertmanager_notifications_failed_total` against `alertmanager_notifications_total` per integration. An alert that fires into a failing receiver is silent.
+S13's former item 3, **thresholds against a robust baseline** (median and MAD over 14 days), and the roadmap's **alerts per incident** also moved to the Alert Quality Analyzer, which backtests every proposed threshold against past incidents. The file is kept so sprint numbers stay stable.

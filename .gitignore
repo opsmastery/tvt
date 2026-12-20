@@ -20,3 +20,6 @@
 /rc1/
 # local working notes for coding sessions, kept out of the repo
 CLAUDE.md
+
+# raw Dynatrace API captures (S18): tenant IDs, emails and host names
+/testdata/dynatrace/raw/

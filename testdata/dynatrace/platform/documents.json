@@ -1,0 +1,130 @@
+{
+  "documents": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "tvt seed dashboard",
+      "type": "dashboard",
+      "isPrivate": true,
+      "externalId": null,
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000006",
+      "originAppId": null,
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000006",
+        "createdTime": "2026-12-19T22:27:45.758Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000006",
+        "lastModifiedTime": "2026-12-19T22:27:45.758Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read",
+        "delete",
+        "write"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "tvt seed notebook",
+      "type": "notebook",
+      "isPrivate": true,
+      "externalId": null,
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000006",
+      "originAppId": null,
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000006",
+        "createdTime": "2026-12-19T22:27:46.682Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000006",
+        "lastModifiedTime": "2026-12-19T22:27:46.682Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read",
+        "delete",
+        "write"
+      ]
+    },
+    {
+      "id": "dynatrace.clouds.AWS-overview-classic",
+      "name": "Classic AWS overview",
+      "type": "dashboard",
+      "isPrivate": false,
+      "externalId": "dynatrace.clouds.AWS-overview-classic",
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000005",
+      "originAppId": "dynatrace.clouds",
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000005",
+        "createdTime": "2026-12-19T21:13:02.570Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000005",
+        "lastModifiedTime": "2026-12-19T21:13:02.570Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read"
+      ]
+    },
+    {
+      "id": "dynatrace.clouds.Azure-overview-classic",
+      "name": "Classic Azure overview",
+      "type": "dashboard",
+      "isPrivate": false,
+      "externalId": "dynatrace.clouds.Azure-overview-classic",
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000005",
+      "originAppId": "dynatrace.clouds",
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000005",
+        "createdTime": "2026-12-19T21:13:02.570Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000005",
+        "lastModifiedTime": "2026-12-19T21:13:02.570Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read"
+      ]
+    },
+    {
+      "id": "dynatrace.clouds.aws-api-gateway-v1-rest",
+      "name": "AWS API Gateway REST",
+      "type": "dashboard",
+      "isPrivate": false,
+      "externalId": "dynatrace.clouds.aws-api-gateway-v1-rest",
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000005",
+      "originAppId": "dynatrace.clouds",
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000005",
+        "createdTime": "2026-12-19T21:13:02.570Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000005",
+        "lastModifiedTime": "2026-12-19T21:13:02.570Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read"
+      ]
+    },
+    {
+      "id": "dynatrace.clouds.aws-api-gateway-v2-http-ws",
+      "name": "AWS API Gateway HTTP and WebSocket",
+      "type": "dashboard",
+      "isPrivate": false,
+      "externalId": "dynatrace.clouds.aws-api-gateway-v2-http-ws",
+      "version": 1,
+      "owner": "00000000-0000-4000-8000-000000000005",
+      "originAppId": "dynatrace.clouds",
+      "modificationInfo": {
+        "createdBy": "00000000-0000-4000-8000-000000000005",
+        "createdTime": "2026-12-19T21:13:02.570Z",
+        "lastModifiedBy": "00000000-0000-4000-8000-000000000005",
+        "lastModifiedTime": "2026-12-19T21:13:02.570Z",
+        "lastModifyingAppId": null
+      },
+      "access": [
+        "read"
+      ]
+    }
+  ],
+  "nextPageKey": null,
+  "totalCount": 6
+}
