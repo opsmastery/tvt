@@ -2,6 +2,7 @@ package dynatrace
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +150,108 @@ func TestObservedReadsGaps(t *testing.T) {
 	}
 	if len(o.Tables) != 1 || o.Tables[0].Table != "logs" || o.Tables[0].Runs != 5 {
 		t.Errorf("tables = %+v", o.Tables)
+	}
+}
+
+// A dashboard someone opened: the Dashboards app ran its tiles' queries,
+// and the event names the dashboard in client.source (a real capture,
+// Dec 20). It has a client.source like a system query does, but it is a
+// person looking: an app read, and a view of that dashboard.
+func TestQueryLogDashboardViews(t *testing.T) {
+	m, c := newMock(t)
+	m.override[QueryExecutePath] = func(w http.ResponseWriter, r *http.Request) {
+		m.file(w, "query/query_log_summary_apps_result.json")
+	}
+	logged, _, err := c.QueryLog(context.Background(), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logged) != 3 {
+		t.Fatalf("%d logged queries, want the fixture's 3", len(logged))
+	}
+	const dash = "00000000-0000-4000-8000-000000000002" // the seed dashboard in platform/documents.json
+	var fromDash int
+	for _, l := range logged {
+		if l.Class != ClassApp {
+			t.Errorf("%q from %s is %s, want app", l.Query, l.App, l.Class)
+		}
+		if l.Dashboard != "" {
+			fromDash++
+			if l.Dashboard != dash || l.App != "dynatrace.dashboards" {
+				t.Errorf("dashboard = %q from %s", l.Dashboard, l.App)
+			}
+		}
+	}
+	if fromDash != 2 {
+		t.Errorf("%d queries from the dashboard, want its 2 tiles", fromDash)
+	}
+	o := ObservedReads(logged)
+	if len(o.Views) != 1 || o.Views[0].ID != dash || o.Views[0].Runs != 2 || o.Views[0].Last.Before(o.Views[0].First) || o.Views[0].First.IsZero() {
+		t.Errorf("views = %+v, want one view of the seed dashboard with 2 tile runs", o.Views)
+	}
+	got := map[string]string{}
+	for _, r := range o.Metrics {
+		got[r.Metric] = r.Class
+	}
+	if len(got) != 2 || got["tvt.seed.checkout.cart_value"] != ClassApp || got["tvt.seed.checkout.requests"] != ClassApp {
+		t.Errorf("metric reads = %v, want the two tiles' metrics as app reads", got)
+	}
+}
+
+func TestDashboardID(t *testing.T) {
+	for _, tc := range []struct{ app, source, want string }{
+		{"dynatrace.dashboards", "https://x--abc12345.apps.dynatrace.com/ui/dashboard/11111111-2222-4333-8444-555555555555", "11111111-2222-4333-8444-555555555555"},
+		{"dynatrace.notebooks", "https://x--abc12345.apps.dynatrace.com/ui/dashboard/11111111", ""},
+		{"dynatrace.dashboards", "https://x--abc12345.apps.dynatrace.com/ui/dashboard/", ""},
+		{"dynatrace.dashboards", "https://x--abc12345.apps.dynatrace.com/ui/dashboard/1/edit", ""},
+		{"dynatrace.dashboards", "", ""},
+		{"dynatrace.dashboards", "dt.statistics.ui.anomaly_detection.StaticThresholdAnomalyDetectionAnalyzer", ""},
+	} {
+		if got := dashboardID(tc.app, tc.source); got != tc.want {
+			t.Errorf("dashboardID(%q, %q) = %q, want %q", tc.app, tc.source, got, tc.want)
+		}
+	}
+}
+
+func TestUsage(t *testing.T) {
+	// No dashboard opened: every asset is a gap, none gets a row.
+	_, c := newMock(t)
+	res, err := c.Usage(context.Background(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Usage) != 0 || len(res.Gaps) != 4 || res.Detectors != 1 || res.SLOs != 1 || res.Dashboards != 1 || res.Notebooks != 1 {
+		t.Errorf("no view logged: %+v", res)
+	}
+	if res.LogFrom.IsZero() {
+		t.Error("no start of the query log")
+	}
+
+	// The seed dashboard opened once (the Dec 20 capture).
+	m, c := newMock(t)
+	m.override[QueryExecutePath] = func(w http.ResponseWriter, r *http.Request) {
+		m.file(w, "query/query_log_summary_apps_result.json")
+	}
+	res, err = c.Usage(context.Background(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Usage) != 1 || len(res.Gaps) != 3 {
+		t.Fatalf("usage = %+v, gaps = %+v", res.Usage, res.Gaps)
+	}
+	u := res.Usage[0]
+	if u.Kind != KindDashboard || u.ID != "00000000-0000-4000-8000-000000000002" || u.Source != SourceQueryLogView ||
+		u.LastUsed.Format("2006-01-02") != "2026-12-20" || u.Name != "tvt seed dashboard" {
+		t.Errorf("usage row = %+v", u)
+	}
+	for _, g := range res.Gaps {
+		if g.Kind == KindDashboard || g.Reason == "" {
+			t.Errorf("gap = %+v", g)
+		}
+	}
+	for _, h := range m.hit {
+		if !strings.HasPrefix(h, "GET ") && h != "POST "+QueryExecutePath {
+			t.Errorf("usage sent %s", h)
+		}
 	}
 }

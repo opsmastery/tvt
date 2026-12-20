@@ -29,6 +29,8 @@ type fakeDynatrace struct {
 	mu     sync.Mutex
 	hits   []string
 	refuse map[string]string // path -> 403 body
+	// queryLog is the fixture answering the query log read.
+	queryLog string
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -65,7 +67,7 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
-			f.file(w, "query/query_log_summary_result.json")
+			f.file(w, f.queryLog)
 		case strings.HasPrefix(b.Query, "metrics "):
 			// Grail refuses a metrics timeframe over 10 days. The body is
 			// the live tenant's answer to a 30-day one.
@@ -97,7 +99,7 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newFakeDynatrace(t *testing.T) *fakeDynatrace {
 	t.Helper()
-	f := &fakeDynatrace{t: t, refuse: map[string]string{}}
+	f := &fakeDynatrace{t: t, refuse: map[string]string{}, queryLog: "query/query_log_summary_result.json"}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
@@ -141,7 +143,7 @@ func TestScanDynatrace(t *testing.T) {
 		"preflight    the token can read all 5 sources",
 		"metrics      52 metric keys, 371 series written in the last 9 days",
 		"readers      1 anomaly detector, 1 SLO, 2 dashboards and notebooks (4 ready-made ones are not readers)",
-		"11 of tvt's own runs dropped",
+		"0 dashboards opened; 11 of tvt's own runs dropped",
 		"grail        0 bytes scanned",
 		"cost         not priced",
 	} {
@@ -366,5 +368,60 @@ func TestReportAndWhyOnADynatraceScan(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "dynatrace query log") || strings.Contains(strings.ToLower(out.String()), "grafana") {
 		t.Errorf("why on an unread Dynatrace metric should name the Dynatrace query log's gap and nothing of Grafana's:\n%s", out.String())
+	}
+}
+
+// Someone opened the seed dashboard (the Dec 20 capture): what it charts
+// becomes keep_high, through the dashboard itself and through the app
+// queries, and tvt usage writes the dashboard's last view.
+func TestDynatraceDashboardView(t *testing.T) {
+	setNowAt(t, time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC))
+	f := newFakeDynatrace(t)
+	f.queryLog = "query/query_log_summary_apps_result.json"
+	dir := t.TempDir()
+	db := filepath.Join(dir, "tvt.db")
+	var out bytes.Buffer
+	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30}, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "1 dashboard opened") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	g := readGraph(t, db)
+	// cart_value is read only by the dashboard: viewed, so keep_high.
+	// requests is also the SLO's, which outranks a view.
+	if c := g.signals["dt:metric:tvt.seed.checkout.cart_value"].Class; c != string(score.ClassKeepHigh) {
+		t.Errorf("cart_value is %q, want keep_high", c)
+	}
+	if c := g.signals["dt:metric:tvt.seed.checkout.requests"].Class; c != string(score.ClassHardKeep) {
+		t.Errorf("requests is %q, want hard_keep", c)
+	}
+	if v := g.consumers["dt:dashboard:00000000-0000-4000-8000-000000000002"].LastViewed; v.Format("2006-01-02T15:04") != "2026-12-20T03:46" {
+		t.Errorf("dashboard last viewed %v", v)
+	}
+	// An opened dashboard is never a system dependency.
+	for _, r := range g.refs {
+		if r.ConsumerID == "dt:system" {
+			t.Errorf("a dashboard query was read as a system query: %+v", r)
+		}
+	}
+
+	csvPath := filepath.Join(dir, "usage.csv")
+	out.Reset()
+	if err := runDynatraceUsage(context.Background(), usageOptions{Source: "dynatrace", Out: csvPath, Gaps: true}, dynatraceEnv, &out, io.Discard); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	raw, err := os.ReadFile(csvPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "kind,id,last_used,source\ndashboard,00000000-0000-4000-8000-000000000002,2026-12-20T03:46:09Z,dynatrace:query-log-view\n"
+	if string(raw) != want {
+		t.Errorf("usage CSV =\n%s\nwant\n%s", raw, want)
+	}
+	for _, s := range []string{"Read 1 anomaly detectors, 1 SLOs, 1 dashboards and 1 notebooks.", "Wrote 1 rows", "No evidence for 3 assets", "notebook 00000000-0000-4000-8000-000000000003"} {
+		if !strings.Contains(out.String(), s) {
+			t.Errorf("summary lacks %q:\n%s", s, out.String())
+		}
 	}
 }

@@ -73,10 +73,10 @@ What it reads, all read-only:
 | Metric keys and their series counts, as written in the last 9 days (Dynatrace answers this query for 10 days at most, whatever `--window` is) | One DQL query over the metrics table | Metric signals (`dt:metric:<key>`) |
 | Anomaly detectors | Settings, schema `builtin:davis.anomaly-detectors` | Alerts: a hard keep on what they read |
 | SLOs | The platform SLO API | A hard keep on what their indicator reads |
-| Dashboards and notebooks you made | The Document API | Stored charts. They protect a metric only once the query log shows an app ran the query. Ready-made documents that ship with an app are not readers |
+| Dashboards and notebooks you made | The Document API | Stored charts. A dashboard the query log shows opened is a viewed dashboard, and what it charts is `keep_high`. An unopened one is weak evidence. Opening a notebook runs no query, so a notebook counts only when its query was run. Ready-made documents that ship with an app are not readers |
 | Executed queries | One DQL query over `dt.system.events`, grouped by query text and sender | See below |
 
-A logged query counts by who sent it. One sent with a token is an ad hoc read. One sent from a Dynatrace app (a dashboard, a notebook, another app) is a view, so its metric is `keep_high`. One Dynatrace ran itself (a detector's evaluation, for example) is a dependency, so its metric is a hard keep even when tvt didn't list the stored reader behind it. tvt's own queries carry the client context `tvt` and are dropped: they never count as use. tvt asks Dynatrace for counts only, so no user is named in what it reads.
+A logged query counts by who sent it. One sent with a token is an ad hoc read. One sent from a Dynatrace app (a dashboard, a notebook, another app) is a view, so its metric is `keep_high`. The Dashboards app names the dashboard on each query, which is how tvt knows which dashboard was opened and when. One Dynatrace ran itself (a detector's evaluation, for example) is a dependency, so its metric is a hard keep even when tvt didn't list the stored reader behind it. tvt's own queries carry the client context `tvt` and are dropped: they never count as use. tvt asks Dynatrace for counts only, so no user is named in what it reads.
 
 Before anything else, the scan checks that the token can read all five sources. If it can't, the scan stops with Dynatrace's own message, which names the missing scope, and writes nothing. A scan that couldn't list one kind of reader would call that reader's metrics unread.
 

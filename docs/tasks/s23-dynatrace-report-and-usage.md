@@ -1,6 +1,6 @@
 # S23: Dynatrace report, why and usage export
 
-**Status:** Planned.
+**Status:** In progress: `tvt usage --source dynatrace` writes each dashboard's last view from the query log (`dynatrace:query-log-view`). Unviewed dashboards, detectors, SLOs and notebooks get no row. `opsmk prune` does not read the rows yet. Report and `why` work on a Dynatrace scan; the footprint line and Dynatrace wording are open.
 
 **Done when:** the report runs end to end on a trial tenant, and the benchmark baseline is recorded.
 
