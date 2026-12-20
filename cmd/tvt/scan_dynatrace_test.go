@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
+	"github.com/opsmastery/tvt/pkg/config"
 	"github.com/opsmastery/tvt/pkg/graph"
 	"github.com/opsmastery/tvt/pkg/scan"
 	"github.com/opsmastery/tvt/pkg/score"
@@ -423,5 +424,51 @@ func TestDynatraceDashboardView(t *testing.T) {
 		if !strings.Contains(out.String(), s) {
 			t.Errorf("summary lacks %q:\n%s", s, out.String())
 		}
+	}
+}
+
+func TestInitDynatrace(t *testing.T) {
+	f := newFakeDynatrace(t)
+	out := filepath.Join(t.TempDir(), "tvt.yaml")
+	var stdout, stderr bytes.Buffer
+	o := initOptions{scanOptions: scanOptions{Source: "dynatrace"}, Out: out}
+	if code := initDynatrace(o, dynatraceEnv, &stdout, &stderr); code != exitOK {
+		t.Fatalf("exit %d\n%s%s", code, stdout.String(), stderr.String())
+	}
+	if n := strings.Count(stdout.String(), "ok    dynatrace   reads "); n != 5 {
+		t.Errorf("%d ok lines, want 5:\n%s", n, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "Next: tvt scan --config "+out+" --source dynatrace") {
+		t.Errorf("output:\n%s", stdout.String())
+	}
+	if _, err := config.Load(out); err != nil {
+		t.Fatalf("the written tvt.yaml doesn't load: %v", err)
+	}
+	b, _ := os.ReadFile(out)
+	if !strings.Contains(string(b), `environment: "abc12345"`) || strings.Contains(string(b), "a-platform-token") {
+		t.Errorf("config:\n%s", b)
+	}
+	// It does not overwrite.
+	if code := initDynatrace(o, dynatraceEnv, &stdout, &stderr); code != exitUsage {
+		t.Errorf("overwrite without --force: exit %d", code)
+	}
+
+	// A token short of one scope: the line names it, nothing is written.
+	f.refuse["/platform/slo/v1/slos"] = `{"error":{"code":403,"message":"Missing scope slo:slos:read"}}`
+	out2 := filepath.Join(t.TempDir(), "tvt.yaml")
+	stdout.Reset()
+	if code := initDynatrace(initOptions{scanOptions: scanOptions{Source: "dynatrace"}, Out: out2}, dynatraceEnv, &stdout, &stderr); code != exitError {
+		t.Errorf("a partial token: exit %d", code)
+	}
+	if !strings.Contains(stdout.String(), "fail  dynatrace") || !strings.Contains(stdout.String(), "slo:slos:read") || !strings.Contains(stdout.String(), "not written") {
+		t.Errorf("output:\n%s", stdout.String())
+	}
+	if _, err := os.Stat(out2); err == nil {
+		t.Error("tvt.yaml was written")
+	}
+
+	// A Grafana URL does not apply.
+	if code := initDynatrace(initOptions{scanOptions: scanOptions{Source: "dynatrace", Grafana: "https://g.example"}, Out: out2}, dynatraceEnv, &stdout, &stderr); code != exitUsage {
+		t.Errorf("--grafana with dynatrace: exit %d", code)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/opsmastery/tvt/internal/httpx"
+	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
 )
 
 // initCheck is one thing tvt init tested.
@@ -54,9 +55,13 @@ are on, and a GITHUB_TOKEN isn't broader than it has to be. Then writes
 tvt.yaml. A URL left out is asked for when stdin is a terminal.
 Tokens come from the environment, as for scan. Exit 0: written; 1: a
 check failed (nothing written without --force); 2: bad flags.
+
+With --source dynatrace it tests what tvt scan --source dynatrace reads,
+on DT_ENVIRONMENT and DT_PLATFORM_TOKEN, and takes no backend URL.
 `)
 		fs.PrintDefaults()
 	}
+	fs.StringVar(&o.Source, "source", "grafana", "what to set up: grafana (Grafana with Prometheus, Mimir, Loki) or dynatrace")
 	fs.StringVar(&o.Grafana, "grafana", "", "Grafana base URL")
 	fs.StringVar(&o.Prom, "prom", "", "Prometheus base URL")
 	fs.StringVar(&o.Mimir, "mimir", "", "Mimir base URL (instead of --prom)")
@@ -75,6 +80,9 @@ check failed (nothing written without --force); 2: bad flags.
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "tvt init: unexpected argument %q\n", fs.Arg(0))
 		return exitUsage
+	}
+	if o.dynatrace() {
+		return initDynatrace(o, os.Getenv, stdout, stderr)
 	}
 	if isTerminal(stdin) {
 		in := bufio.NewReader(stdin)
@@ -324,6 +332,64 @@ func printChecks(w io.Writer, cs []initCheck) bool {
 		fmt.Fprintln(w, line)
 	}
 	return failed
+}
+
+// initDynatrace is tvt init for a Dynatrace environment: the preflight a
+// scan runs first, one line per source, then tvt.yaml. A scan refuses a
+// token that cannot read every source, so each refusal is a failure.
+func initDynatrace(o initOptions, getenv func(string) string, stdout, stderr io.Writer) int {
+	o.Window, o.DB = 30, "tvt.db"
+	if err := o.validate(); err != nil {
+		fmt.Fprintf(stderr, "tvt init: %v\n", err)
+		return exitUsage
+	}
+	env := strings.TrimSpace(getenv("DT_ENVIRONMENT"))
+	c, err := newDynatraceClient(dynatrace.Options{Environment: env, PlatformToken: getenv("DT_PLATFORM_TOKEN")})
+	if err != nil {
+		fmt.Fprintf(stderr, "tvt init: %v (set DT_ENVIRONMENT and DT_PLATFORM_TOKEN)\n", err)
+		return exitUsage
+	}
+	if !o.Force {
+		if _, err := os.Stat(o.Out); err == nil {
+			fmt.Fprintf(stderr, "tvt init: %s exists (--force overwrites it)\n", o.Out)
+			return exitUsage
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	checks, err := c.Preflight(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "tvt init: %v\n", err)
+		return exitError
+	}
+	var cs []initCheck
+	for _, ck := range checks {
+		if ck.OK {
+			cs = append(cs, initCheck{"dynatrace", "reads " + ck.Source, levelOK, ""})
+		} else {
+			cs = append(cs, initCheck{"dynatrace", "reads " + ck.Source, levelFail, ck.Detail + " (it gives " + ck.Unlocks + ")"})
+		}
+	}
+	failed := printChecks(stdout, cs)
+	if failed && !o.Force {
+		fmt.Fprintf(stdout, "\n%s not written: add the scope Dynatrace names to the platform token, or pass --force.\n", o.Out)
+		return exitError
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Written by tvt init on %s. The environment and the token still come from\n", time.Now().UTC().Format("2006-01-02"))
+	b.WriteString("# DT_ENVIRONMENT and DT_PLATFORM_TOKEN; this records what was tested. Never put a token in this file.\n")
+	b.WriteString("# More sections (external_consumers, ownership, records): examples/tvt.example.yaml.\n")
+	fmt.Fprintf(&b, "dynatrace:\n  environment: %s\n", yamlString(env))
+	b.WriteString("window_days: 30\nmin_coverage: 0.9\n")
+	if err := os.WriteFile(o.Out, []byte(b.String()), 0o644); err != nil {
+		fmt.Fprintf(stderr, "tvt init: %v\n", err)
+		return exitError
+	}
+	fmt.Fprintf(stdout, "\nwrote %s. Next: tvt scan --config %s --source dynatrace\n", o.Out, o.Out)
+	if failed {
+		return exitError
+	}
+	return exitOK
 }
 
 // initConfig is the tvt.yaml init writes: the backends, and pointers to
