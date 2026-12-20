@@ -136,6 +136,10 @@ type Inputs struct {
 	// Scrape gives per-metric scrape intervals and types (Prometheus); nil
 	// when the backend has no targets API (Mimir).
 	Scrape *collect.Scrape
+	// MetricIntervals gives a metric an interval measured some other way
+	// than scrape metadata, with how it was measured (Dynatrace: the data
+	// points ingested, as an effective interval). It wins over the rest.
+	MetricIntervals map[string]MetricInterval
 	// DefaultInterval is used for a metric no API gives an interval for,
 	// recorded as assumed with DefaultIntervalReason.
 	DefaultInterval       time.Duration

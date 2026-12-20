@@ -69,6 +69,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.file(w, "query/query_log_summary_result.json")
 			return
 		}
+		if strings.HasPrefix(q, "timeseries {p0 = sum(") {
+			m.file(w, "query/metric_data_points_result.json")
+			return
+		}
 		if strings.HasPrefix(q, "metrics ") {
 			m.file(w, "query/metric_series_result.json")
 			return

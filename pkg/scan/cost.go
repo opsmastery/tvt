@@ -56,6 +56,10 @@ func priceCosts(in Inputs, costs []graph.Cost) (*cost.Storage, error) {
 		if !ok {
 			continue
 		}
+		if mi, ok := in.MetricIntervals[name]; ok {
+			c.Interval, c.IntervalAssumed = mi.Interval, mi.How
+			continue
+		}
 		switch fam, known := familyOf(in.Scrape, name); {
 		case ruleInterval[name] > 0:
 			c.Interval = ruleInterval[name]
@@ -77,6 +81,12 @@ func priceCosts(in Inputs, costs []graph.Cost) (*cost.Storage, error) {
 		return nil, nil
 	}
 	return cost.Price(*in.PriceCard, costs, in.Storage)
+}
+
+// MetricInterval is a metric's interval and how it was arrived at.
+type MetricInterval struct {
+	Interval time.Duration
+	How      string
 }
 
 const streamPrefix = "loki:stream:"
