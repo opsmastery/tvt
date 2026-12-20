@@ -43,6 +43,30 @@ as_of: 2026-11-08                     # when the numbers were copied
 
 Out of scope for v1: per-team or per-environment price overrides (Phase 2), and currency conversion.
 
+## Dynatrace
+
+A Dynatrace Platform Subscription card has a `dynatrace:` block: the price of one unit of each rate card capability, keyed as Dynatrace's Account Management API keys it.
+
+```yaml
+version: 1
+name: my-dynatrace-rates
+currency: USD
+dynatrace:
+  capabilities:
+    METRICS_INGEST: 0.0000015        # one metric data point ($0.15 per 100k)
+    LOG_MANAGEMENT_INGEST: 0.20      # one GiB
+```
+
+Your own rates are in Account Management, under Subscription. The preset `dynatrace-dps` holds the public list prices, before any discount: approximate, like every preset.
+
+What `tvt scan --source dynatrace` prices with it, so far:
+
+- **Custom metric keys**, by `METRICS_INGEST`. tvt counts the data points each key ingested in the last 9 days (Grail answers no further back), and scales that to a 30-day month. This is an estimate: Dynatrace bills metric ingest as one total and records nothing per key.
+- **Built-in keys (`dt.*`) are not priced.** tvt assumes they come with host and application monitoring and are not billed per data point. If your contract bills them, the figure is low.
+- An included allotment of data points is not modeled, and nothing is reconciled against the bill yet. The other capabilities are accepted and not used yet: logs, spans and retention are not read.
+
+A card without a `dynatrace:` block prices nothing on a Dynatrace scan.
+
 ## Using a card
 
 In `tvt.yaml`, `pricecard:` is a file (relative to `tvt.yaml`) or the name of a shipped preset:

@@ -86,6 +86,9 @@ The query log's coverage is the share of the window since its earliest logged qu
 
 Nothing is priced yet: a Dynatrace scan ignores `price_card`, and every cost is empty.
 
+Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, custom metric keys are priced by the data points they ingested. It is an estimate, and `dt.*` keys are not priced. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+
+
 ## Agent telemetry
 
 AI agents now read telemetry too: an agent investigating an incident queries Prometheus, Mimir or Loki through an MCP server, a shell command or a fetch. When the query goes through a proxy, or to Grafana Cloud, which logs direct API queries without their text, the agent's own telemetry is the only record of what it read. Under the GenAI semantic conventions the query is in the `execute_tool` span's `gen_ai.tool.call.arguments`; coding agents also log it in their `tool_result` event's `tool_parameters` and `full_command`.

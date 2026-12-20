@@ -69,6 +69,9 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
 			f.file(w, f.queryLog)
+		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`tvt.seed.checkout.cart_value`, rollup: count), ") &&
+			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
+			f.file(w, "query/metric_data_points_result.json")
 		case strings.HasPrefix(b.Query, "metrics "):
 			// Grail refuses a metrics timeframe over 10 days. The body is
 			// the live tenant's answer to a 30-day one.
@@ -470,5 +473,70 @@ func TestInitDynatrace(t *testing.T) {
 	// A Grafana URL does not apply.
 	if code := initDynatrace(initOptions{scanOptions: scanOptions{Source: "dynatrace", Grafana: "https://g.example"}, Out: out2}, dynatraceEnv, &stdout, &stderr); code != exitUsage {
 		t.Errorf("--grafana with dynatrace: exit %d", code)
+	}
+}
+
+// With a card that has Dynatrace prices, custom metric keys are priced by
+// the data points they ingested, and Dynatrace's own keys are not.
+func TestScanDynatraceCost(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "tvt.yaml")
+	if err := os.WriteFile(cfg, []byte("pricecard: dynatrace-dps\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "tvt.db")
+	var out bytes.Buffer
+	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30, Config: cfg}, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "9 custom metric keys priced by the data points ingested in the last 9 days, at dynatrace-dps") {
+		t.Errorf("output:\n%s", out.String())
+	}
+	g := struct{ costs map[string]graph.Cost }{map[string]graph.Cost{}}
+	{
+		st, err := store.Open(context.Background(), db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		info, err := st.LatestScan(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cs, err := st.Costs(context.Background(), info.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cs {
+			g.costs[c.SignalID] = c
+		}
+	}
+	// 6,800 data points in 9 days at $0.15 per 100k, as tvt's 30-day month.
+	const perMonth = 30.0 / 9 * 0.0000015
+	for metric, points := range map[string]float64{
+		"tvt.seed.unused.debug_counter": 6800, "tvt.seed.checkout.requests": 102, "tvt.seed.checkout.cart_value": 680, "tvt.seed.probe": 1,
+	} {
+		got, want := g.costs["dt:metric:"+metric].MonthlyCost, points*perMonth
+		if got <= 0 || got < want*0.999 || got > want*1.001 {
+			t.Errorf("%s costs %g a month, want %g", metric, got, want)
+		}
+	}
+	priced := 0
+	for id, c := range g.costs {
+		if strings.HasPrefix(id, "dt:metric:dt.") {
+			if c.MonthlyCost != 0 || !strings.Contains(c.IntervalAssumed, "built-in") {
+				t.Errorf("%s: cost %g, %q: a built-in key must not be priced", id, c.MonthlyCost, c.IntervalAssumed)
+			}
+		} else if c.MonthlyCost > 0 {
+			priced++
+			if !strings.Contains(c.IntervalAssumed, "data points ingested") {
+				t.Errorf("%s: how = %q", id, c.IntervalAssumed)
+			}
+		}
+	}
+	if priced != 9 {
+		t.Errorf("%d keys priced, want the 9 custom ones", priced)
 	}
 }

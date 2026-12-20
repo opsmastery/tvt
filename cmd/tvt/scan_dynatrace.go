@@ -142,11 +142,37 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	}
 	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
 
-	// A Grafana Cloud price card says nothing about Dynatrace. Until the
-	// Dynatrace rate card is read, no signal is priced.
-	in.PriceCard = nil
 	in.DefaultIntervalReason = "Dynatrace is not priced per series interval"
-	fmt.Fprintf(out, "%-12s not priced: the Dynatrace rate card is not read yet\n", "cost")
+	if in.PriceCard == nil || in.PriceCard.DataPointPrice() <= 0 {
+		// A card without Dynatrace prices says nothing about this bill.
+		in.PriceCard = nil
+		fmt.Fprintf(out, "%-12s not priced: set pricecard in tvt.yaml to dynatrace-dps (list prices) or a card with your own dynatrace rates\n", "cost")
+		return finishScan(ctx, o, in, start, out)
+	}
+	days := dynatrace.InventoryDays(o.Window)
+	var custom []string
+	seriesBy := map[string]int64{}
+	for _, m := range inv {
+		seriesBy[m.Key] = m.Series
+		if !dynatrace.BuiltIn(m.Key) {
+			custom = append(custom, m.Key)
+		}
+	}
+	points, n, err := c.MetricDataPoints(ctx, custom, days)
+	if err != nil {
+		return err
+	}
+	scanned += n
+	in.MetricIntervals = map[string]scan.MetricInterval{}
+	for _, m := range inv {
+		if dynatrace.BuiltIn(m.Key) {
+			in.MetricIntervals[m.Key] = scan.MetricInterval{How: "a Dynatrace built-in metric: assumed to come with host and application monitoring, not billed per data point"}
+			continue
+		}
+		in.MetricIntervals[m.Key] = dataPointInterval(seriesBy[m.Key], points[m.Key], days)
+	}
+	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s; %d built-in (dt.*) keys not priced. An estimate: Dynatrace records no bill per metric key (%d bytes scanned)\n",
+		"cost", plural(len(custom), "custom metric key", "custom metric keys"), days, in.PriceCard.Name, len(inv)-len(custom), n)
 	return finishScan(ctx, o, in, start, out)
 }
 
@@ -307,6 +333,18 @@ func dynatraceQueryLogSource(logged []dynatrace.LoggedQuery, obs dynatrace.Obser
 	}
 	s.Gap = strings.Join(lines, "\n")
 	return s
+}
+
+// dataPointInterval turns a metric's ingested data points into the
+// interval its series would be written at to produce them, which is what
+// the cost math counts samples from. No data point, no cost.
+func dataPointInterval(series, points int64, days int) scan.MetricInterval {
+	how := fmt.Sprintf("%d data points ingested in the last %d days, as an effective interval", points, days)
+	if series <= 0 || points <= 0 {
+		return scan.MetricInterval{How: how}
+	}
+	window := time.Duration(days) * 24 * time.Hour
+	return scan.MetricInterval{Interval: time.Duration(float64(window) * float64(series) / float64(points)), How: how}
 }
 
 // dynatraceUsageDays is how far back tvt usage reads the query log.
