@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/opsmastery/tvt/pkg/collect"
+	"github.com/opsmastery/tvt/pkg/collect/datadog"
 	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
 	"github.com/opsmastery/tvt/pkg/graph"
 	"github.com/opsmastery/tvt/pkg/scan"
@@ -127,11 +128,12 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	}
 	scanned += n
 	obs := dynatrace.ObservedReads(logged)
+	viewed := markDashboardViews(in.Direct, obs.Views)
 	in.Direct = append(in.Direct, dynatraceObserved(obs)...)
 	ql := dynatraceQueryLogSource(logged, obs, start, in.Window)
 	in.Sources = append(in.Sources, ql)
-	fmt.Fprintf(out, "%-12s %s read, covering %s of the window; %d of tvt's own runs dropped\n", "query log",
-		plural(len(logged), "distinct query", "distinct queries"), percent(ql.Coverage), obs.OwnRuns)
+	fmt.Fprintf(out, "%-12s %s read, covering %s of the window; %s opened; %d of tvt's own runs dropped\n", "query log",
+		plural(len(logged), "distinct query", "distinct queries"), percent(ql.Coverage), plural(viewed, "dashboard", "dashboards"), obs.OwnRuns)
 	for _, g := range gaps {
 		fmt.Fprintf(out, "%-12s %s: %s\n", "gap", g.Source, g.Reason)
 	}
@@ -181,6 +183,26 @@ func dynatraceReaders(readers []dynatrace.Reader, refs []dynatrace.MetricRef) []
 		out = append(out, scan.DirectReader{Consumer: c, Reads: reads[key{r.Kind, r.ID}]})
 	}
 	return out
+}
+
+// markDashboardViews stamps each dashboard the query log shows opened
+// with its last view, so what it charts is keep_high like a viewed
+// Grafana dashboard's, and returns how many were. A view of a dashboard
+// tvt did not list changes nothing here: the queries it ran are app reads
+// all the same (dynatraceObserved).
+func markDashboardViews(readers []scan.DirectReader, views []dynatrace.DashboardView) int {
+	last := map[string]time.Time{}
+	for _, v := range views {
+		last["dt:"+dynatrace.KindDashboard+":"+v.ID] = v.Last
+	}
+	n := 0
+	for i := range readers {
+		if at, ok := last[readers[i].Consumer.ID]; ok {
+			readers[i].Consumer.LastViewed = at
+			n++
+		}
+	}
+	return n
 }
 
 func dimLabels(by, filtered []string) []graph.LabelRef {
@@ -285,4 +307,51 @@ func dynatraceQueryLogSource(logged []dynatrace.LoggedQuery, obs dynatrace.Obser
 	}
 	s.Gap = strings.Join(lines, "\n")
 	return s
+}
+
+// dynatraceUsageDays is how far back tvt usage reads the query log.
+const dynatraceUsageDays = 30
+
+// runDynatraceUsage writes when each Dynatrace dashboard was last opened
+// as the usage CSV. Like the Datadog one it writes no tvt.db.
+func runDynatraceUsage(ctx context.Context, o usageOptions, getenv func(string) string, stdout, stderr io.Writer) error {
+	c, err := newDynatraceClient(dynatrace.Options{Environment: getenv("DT_ENVIRONMENT"), PlatformToken: getenv("DT_PLATFORM_TOKEN")})
+	if err != nil {
+		return fmt.Errorf("%w (set DT_ENVIRONMENT and DT_PLATFORM_TOKEN)", err)
+	}
+	r, err := c.Usage(ctx, dynatraceUsageDays)
+	if err != nil {
+		return err
+	}
+	rows := make([]datadog.Usage, 0, len(r.Usage))
+	for _, u := range r.Usage {
+		rows = append(rows, datadog.Usage{Kind: u.Kind, ID: u.ID, Title: u.Name, LastUsed: u.LastUsed, Source: u.Source})
+	}
+	summary := stdout
+	if o.Out == "-" {
+		summary = stderr // keep standard output for the CSV
+		if err := writeUsageCSV(stdout, "dynatrace", rows); err != nil {
+			return err
+		}
+	} else if err := writeUsageFile(o.Out, "dynatrace", rows); err != nil {
+		return err
+	}
+	fmt.Fprintf(summary, "Read %d anomaly detectors, %d SLOs, %d dashboards and %d notebooks.\n", r.Detectors, r.SLOs, r.Dashboards, r.Notebooks)
+	fmt.Fprintf(summary, "Wrote %d rows to %s: dashboards the query log shows opened.\n", len(rows), o.Out)
+	if r.LogFrom.IsZero() {
+		fmt.Fprintf(summary, "The query log holds no query in the last %d days, so it shows no view.\n", dynatraceUsageDays)
+	} else {
+		fmt.Fprintf(summary, "Views from the query log since %s. A view before that is not seen.\n", r.LogFrom.Format(time.RFC3339))
+	}
+	if len(r.Gaps) > 0 {
+		fmt.Fprintf(summary, "No evidence for %d assets (no row, so never retired). Detectors, SLOs and notebooks never get a row: the log shows no use of them.\n", len(r.Gaps))
+		if o.Gaps {
+			for _, g := range r.Gaps {
+				fmt.Fprintf(summary, "  %s %s (%s): %s\n", g.Kind, g.ID, g.Name, g.Reason)
+			}
+		} else {
+			fmt.Fprintln(summary, "Run with --gaps to list them.")
+		}
+	}
+	return nil
 }

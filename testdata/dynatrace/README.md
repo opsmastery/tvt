@@ -10,4 +10,6 @@ The files here come from a platform-only trial tenant seeded by `tvt-lab`'s `dyn
 
 `query/query_log_summary_result.json` is the read tvt's query log reader sends, captured the same day and cut to the seed's queries, tvt's own and eight others. It names no user: the query asks for counts.
 
+`query/query_log_summary_apps_result.json` is the same read on Dec 20, cut to the queries sent from Dynatrace apps, minutes after the seed dashboard and notebook were opened once in a browser. The dashboard's two tile queries are in it, with the dashboard's URL in `client.source`. The notebook is not: opening it ran nothing. Two hand edits after scrubbing: the dashboard's ID is set to the one `platform/documents.json` uses, and the app host label in the URL is replaced.
+
 Read a scrubbed file before committing it. A name inside free text, such as a dashboard title, is hidden only when you pass it with `-hide`.

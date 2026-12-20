@@ -8,11 +8,13 @@ tvt usage --out vendor-usage.csv
 opsmk prune -i snapshot.json --usage vendor-usage.csv
 ```
 
+For Dynatrace, see [Dynatrace](#dynatrace) below.
+
 ## Flags
 
 | Flag | Default | What |
 | --- | --- | --- |
-| `--source` | `datadog` | The vendor to read |
+| `--source` | `datadog` | The vendor to read: `datadog` or `dynatrace` |
 | `--out` | `vendor-usage.csv` | The CSV to write; `-` for standard output (the summary then goes to standard error) |
 | `--gaps` | off | List every asset without evidence |
 
@@ -53,3 +55,30 @@ A view is the request the browser makes when someone opens a dashboard or an SLO
 An asset tvt has no evidence for gets no row, and `opsmk prune` never retires an asset without a row. That is any monitor Datadog gives no last state change time for, and, when the key cannot read Audit Trail or it holds no events yet, every dashboard and every SLO without an SLO alert firing now. The summary counts them; `--gaps` lists each with the reason.
 
 A monitor that never fires may still guard a rare failure. opsmk lists retirements for an owner to sign off; nothing is deleted.
+
+## Dynatrace
+
+```sh
+export DT_ENVIRONMENT=abc12345 DT_PLATFORM_TOKEN=...   # as for tvt scan --source dynatrace
+tvt usage --source dynatrace --out vendor-usage.csv
+```
+
+```
+kind,id,last_used,source
+dashboard,11111111-2222-4333-8444-555555555555,2026-12-20T03:46:09Z,dynatrace:query-log-view
+```
+
+One source so far:
+
+| Source | Meaning | last_used |
+| --- | --- | --- |
+| `query-log-view` | Someone opened the dashboard: the Dashboards app ran its tiles' queries, and Dynatrace's query log names the dashboard on each | The latest such query in the last 30 days |
+
+What gets no row, and so is never retired:
+
+- A dashboard with no view in the query log. tvt does not yet write an upper bound for it, because it has not been shown that every way of opening a dashboard is logged.
+- Anomaly detectors and SLOs. The log shows their evaluations, which are not use.
+- Notebooks. Opening one runs no query, so the log shows no view.
+- Ready-made dashboards and notebooks that ship with a Dynatrace app. They are not yours to retire.
+
+`id` is the document ID. `opsmk prune` does not read `dynatrace:` rows yet.
