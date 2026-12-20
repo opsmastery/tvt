@@ -1,6 +1,6 @@
 # S19: Dynatrace client, preflight and metric inventory
 
-**Status:** In progress: item 1 written. Items 2 to 4 wait for S18's fixtures.
+**Status:** In progress: item 1 written. Item 3's platform read is written (`MetricInventory`, a bounded DQL query, per ADR 0015) and item 4's mock serves the fixtures in the package tests. Open: preflight and `tvt init` (item 2), writing the inventory to `tvt.db` through `tvt scan --source dynatrace` (item 3), and the classic Metrics API fields, which no fixture covers yet.
 
 **Done when:** a scan against the mock lists every fixture metric with its billable flag, last written time and cardinality, and the preflight test covers each missing-scope case.
 

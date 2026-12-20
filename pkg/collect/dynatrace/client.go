@@ -31,6 +31,14 @@ import (
 // DQL query, which reads.
 const QueryExecutePath = "/platform/storage/query/v1/query:execute"
 
+// ClientContextHeader marks a DQL query with who sent it. Dynatrace
+// records the value in the query event's client.client_context field
+// (ADR 0015), which is how tvt finds its own queries and drops them.
+const (
+	ClientContextHeader = "dt-client-context"
+	ClientContext       = "tvt"
+)
+
 // MaxPages bounds a paged read, so a backend that keeps returning a next
 // page key cannot hold a scan forever.
 const MaxPages = 10000
@@ -254,6 +262,7 @@ func (c *Client) do(ctx context.Context, api API, method, path string, q url.Val
 		}
 		post.Header = req.Header
 		post.Header.Set("Content-Type", "application/json")
+		post.Header.Set(ClientContextHeader, ClientContext)
 		req = post
 	}
 	req.Header.Set("Authorization", auth)
