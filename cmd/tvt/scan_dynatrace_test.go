@@ -67,6 +67,13 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
 			f.file(w, "query/query_log_summary_result.json")
 		case strings.HasPrefix(b.Query, "metrics "):
+			// Grail refuses a metrics timeframe over 10 days. The body is
+			// the live tenant's answer to a 30-day one.
+			if !strings.HasPrefix(b.Query, "metrics from: now()-9d ") {
+				w.WriteHeader(400)
+				io.WriteString(w, `{"error":{"code":400,"message":"INVALID_METRICS_TIMEFRAME","details":{"errorMessage":"isn't a valid timeframe: only last 10 days data is allowed."}}}`)
+				return
+			}
 			f.file(w, "query/metric_series_result.json")
 		default:
 			f.t.Errorf("unexpected query: %s", b.Query)
@@ -132,7 +139,7 @@ func TestScanDynatrace(t *testing.T) {
 	}
 	for _, want := range []string{
 		"preflight    the token can read all 5 sources",
-		"metrics      52 metric keys",
+		"metrics      52 metric keys, 371 series written in the last 9 days",
 		"readers      1 anomaly detector, 1 SLO, 2 dashboards and notebooks (4 ready-made ones are not readers)",
 		"11 of tvt's own runs dropped",
 		"grail        0 bytes scanned",

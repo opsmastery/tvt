@@ -303,9 +303,16 @@ func errorMessage(body string) string {
 	var e struct {
 		Error struct {
 			Message string `json:"message"`
+			Details struct {
+				ErrorMessage string `json:"errorMessage"`
+			} `json:"details"`
 		} `json:"error"`
 	}
 	if json.Unmarshal([]byte(body), &e) == nil && e.Error.Message != "" {
+		// Grail puts a code in message and the sentence in details.
+		if d := e.Error.Details.ErrorMessage; d != "" && d != e.Error.Message {
+			return e.Error.Message + ": " + d
+		}
 		return e.Error.Message
 	}
 	return body

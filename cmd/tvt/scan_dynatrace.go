@@ -89,7 +89,8 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		in.Metrics = append(in.Metrics, collect.MetricCardinality{Metric: m.Key, ActiveSeries: m.Series})
 		series += m.Series
 	}
-	fmt.Fprintf(out, "%-12s %s, %d series in the last %d days\n", "metrics", plural(len(inv), "metric key", "metric keys"), series, o.Window)
+	fmt.Fprintf(out, "%-12s %s, %d series written in the last %d days (Dynatrace lists no further back)\n", "metrics",
+		plural(len(inv), "metric key", "metric keys"), series, dynatrace.InventoryDays(o.Window))
 
 	detectors, err := c.AnomalyDetectors(ctx)
 	if err != nil {

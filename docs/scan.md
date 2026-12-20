@@ -70,7 +70,7 @@ What it reads, all read-only:
 
 | What | From | Becomes |
 | --- | --- | --- |
-| Metric keys and their series counts | One DQL query over the metrics table | Metric signals (`dt:metric:<key>`) |
+| Metric keys and their series counts, as written in the last 9 days (Dynatrace answers this query for 10 days at most, whatever `--window` is) | One DQL query over the metrics table | Metric signals (`dt:metric:<key>`) |
 | Anomaly detectors | Settings, schema `builtin:davis.anomaly-detectors` | Alerts: a hard keep on what they read |
 | SLOs | The platform SLO API | A hard keep on what their indicator reads |
 | Dashboards and notebooks you made | The Document API | Stored charts. They protect a metric only once the query log shows an app ran the query. Ready-made documents that ship with an app are not readers |
