@@ -1,0 +1,39 @@
+{
+  "state": "SUCCEEDED",
+  "result": {
+    "records": [
+      {
+        "p0": 86.0,
+        "p1": 35.0,
+        "p2": 35.0
+      }
+    ],
+    "types": [
+      {
+        "indexRange": [
+          0,
+          0
+        ],
+        "mappings": {
+          "p0": {
+            "type": "double"
+          },
+          "p1": {
+            "type": "double"
+          },
+          "p2": {
+            "type": "double"
+          }
+        }
+      }
+    ],
+    "metadata": {
+      "grail": {
+        "scannedBytes": 0,
+        "scannedDataPoints": 892,
+        "sampled": false,
+        "notifications": []
+      }
+    }
+  }
+}

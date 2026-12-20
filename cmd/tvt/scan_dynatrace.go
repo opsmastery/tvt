@@ -150,29 +150,35 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		return finishScan(ctx, o, in, start, out)
 	}
 	days := dynatrace.InventoryDays(o.Window)
-	var custom []string
+	// Custom keys first, then Dynatrace's own: one count per batch of keys.
+	var custom, builtIn []string
 	seriesBy := map[string]int64{}
 	for _, m := range inv {
 		seriesBy[m.Key] = m.Series
-		if !dynatrace.BuiltIn(m.Key) {
+		if dynatrace.BuiltIn(m.Key) {
+			builtIn = append(builtIn, m.Key)
+		} else {
 			custom = append(custom, m.Key)
 		}
 	}
-	points, n, err := c.MetricDataPoints(ctx, custom, days)
-	if err != nil {
-		return err
-	}
-	scanned += n
 	in.MetricIntervals = map[string]scan.MetricInterval{}
-	for _, m := range inv {
-		if dynatrace.BuiltIn(m.Key) {
-			in.MetricIntervals[m.Key] = scan.MetricInterval{How: "a Dynatrace built-in metric: assumed to come with host and application monitoring, not billed per data point"}
-			continue
+	var pointBytes int64
+	for _, keys := range [][]string{custom, builtIn} {
+		points, b, err := c.MetricDataPoints(ctx, keys, days)
+		if err != nil {
+			return err
 		}
-		in.MetricIntervals[m.Key] = dataPointInterval(seriesBy[m.Key], points[m.Key], days)
+		pointBytes += b
+		for _, k := range keys {
+			mi := dataPointInterval(seriesBy[k], points[k], days)
+			if dynatrace.BuiltIn(k) {
+				mi.How += builtInPriced
+			}
+			in.MetricIntervals[k] = mi
+		}
 	}
-	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s; %d built-in (dt.*) keys not priced. An estimate: Dynatrace records no bill per metric key (%d bytes scanned)\n",
-		"cost", plural(len(custom), "custom metric key", "custom metric keys"), days, in.PriceCard.Name, len(inv)-len(custom), n)
+	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s: %d custom, %d built-in (dt.*). An estimate: Dynatrace records no bill per metric key, and a built-in key that host or application monitoring includes is priced too high (%d bytes scanned)\n",
+		"cost", plural(len(inv), "metric key", "metric keys"), days, in.PriceCard.Name, len(custom), len(builtIn), pointBytes)
 	return finishScan(ctx, o, in, start, out)
 }
 
@@ -334,6 +340,12 @@ func dynatraceQueryLogSource(logged []dynatrace.LoggedQuery, obs dynatrace.Obser
 	s.Gap = strings.Join(lines, "\n")
 	return s
 }
+
+// builtInPriced is added to how a built-in key was priced. Dynatrace's
+// rate card has one price per metric data point, so tvt prices a dt.* key
+// like a custom one. A contract that includes some with host or
+// application monitoring makes that figure too high.
+const builtInPriced = "; a Dynatrace built-in metric, priced like a custom one: if host or application monitoring includes it in your contract, this is too high"
 
 // dataPointInterval turns a metric's ingested data points into the
 // interval its series would be written at to produce them, which is what

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -72,6 +73,21 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`tvt.seed.checkout.cart_value`, rollup: count), ") &&
 			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
 			f.file(w, "query/metric_data_points_result.json")
+		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`dt.") &&
+			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
+			// The built-in keys, ten to a query: Grail refuses more.
+			if strings.Contains(b.Query, "p10 = ") {
+				w.WriteHeader(400)
+				io.WriteString(w, `{"error":{"code":400,"message":"TOO_MANY_METRIC_KEYS_IN_TIMESERIES","details":{"errorMessage":"You can only use up to 10 different metric keys."}}}`)
+				return
+			}
+			n, ok := builtInBatches[strings.SplitN(strings.TrimPrefix(b.Query, "timeseries {p0 = sum(`"), "`", 2)[0]]
+			if !ok {
+				f.t.Errorf("unexpected built-in batch: %s", b.Query)
+				http.Error(w, "no fixture", 400)
+				return
+			}
+			f.file(w, "query/metric_data_points_builtin_"+strconv.Itoa(n)+"_result.json")
 		case strings.HasPrefix(b.Query, "metrics "):
 			// Grail refuses a metrics timeframe over 10 days. The body is
 			// the live tenant's answer to a 30-day one.
@@ -477,7 +493,7 @@ func TestInitDynatrace(t *testing.T) {
 }
 
 // With a card that has Dynatrace prices, custom metric keys are priced by
-// the data points they ingested, and Dynatrace's own keys are not.
+// the data points they ingested, Dynatrace's own keys included.
 func TestScanDynatraceCost(t *testing.T) {
 	setNowAt(t, dynatraceScanTime)
 	newFakeDynatrace(t)
@@ -491,7 +507,7 @@ func TestScanDynatraceCost(t *testing.T) {
 	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30, Config: cfg}, dynatraceEnv, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "9 custom metric keys priced by the data points ingested in the last 9 days, at dynatrace-dps") {
+	if !strings.Contains(out.String(), "52 metric keys priced by the data points ingested in the last 9 days, at dynatrace-dps: 9 custom, 43 built-in (dt.*)") {
 		t.Errorf("output:\n%s", out.String())
 	}
 	g := struct{ costs map[string]graph.Cost }{map[string]graph.Cost{}}
@@ -523,20 +539,46 @@ func TestScanDynatraceCost(t *testing.T) {
 			t.Errorf("%s costs %g a month, want %g", metric, got, want)
 		}
 	}
-	priced := 0
+	// A built-in key is priced the same way, and says what that assumes.
+	for metric, points := range map[string]float64{
+		"dt.billing.code_monitoring.usage": 86, "dt.sfm.server.monitored_entities.attribute_change_update_queue_size": 185159,
+	} {
+		c := g.costs["dt:metric:"+metric]
+		if want := points * perMonth; c.MonthlyCost < want*0.999 || c.MonthlyCost > want*1.001 {
+			t.Errorf("%s costs %g a month, want %g", metric, c.MonthlyCost, want)
+		}
+	}
+	custom, builtIn := 0, 0
 	for id, c := range g.costs {
+		if c.MonthlyCost <= 0 {
+			t.Errorf("%s is not priced", id)
+		}
+		if !strings.Contains(c.IntervalAssumed, "data points ingested") {
+			t.Errorf("%s: how = %q", id, c.IntervalAssumed)
+		}
 		if strings.HasPrefix(id, "dt:metric:dt.") {
-			if c.MonthlyCost != 0 || !strings.Contains(c.IntervalAssumed, "built-in") {
-				t.Errorf("%s: cost %g, %q: a built-in key must not be priced", id, c.MonthlyCost, c.IntervalAssumed)
+			builtIn++
+			if !strings.Contains(c.IntervalAssumed, "built-in metric, priced like a custom one") {
+				t.Errorf("%s: how = %q: a built-in key must say what its price assumes", id, c.IntervalAssumed)
 			}
-		} else if c.MonthlyCost > 0 {
-			priced++
-			if !strings.Contains(c.IntervalAssumed, "data points ingested") {
+		} else {
+			custom++
+			if strings.Contains(c.IntervalAssumed, "built-in") {
 				t.Errorf("%s: how = %q", id, c.IntervalAssumed)
 			}
 		}
 	}
-	if priced != 9 {
-		t.Errorf("%d keys priced, want the 9 custom ones", priced)
+	if custom != 9 || builtIn != 43 {
+		t.Errorf("%d custom and %d built-in keys priced, want 9 and 43", custom, builtIn)
 	}
+}
+
+// builtInBatches is the first key of each built-in data point query the
+// fixture inventory makes, and the recorded answer it gets.
+var builtInBatches = map[string]int{
+	"dt.billing.code_monitoring.usage":                                0,
+	"dt.billing.traces.maximum_included_adaptive_volume_per_minute":   1,
+	"dt.sfm.ingest.api.request_size":                                  2,
+	"dt.sfm.server.configured_data_retention.rum_non_aggregated_data": 3,
+	"dt.sfm.server.monitored_entities.overall_generic_entity_count":   4,
 }

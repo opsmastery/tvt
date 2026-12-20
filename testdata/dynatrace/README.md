@@ -12,4 +12,6 @@ The files here come from a platform-only trial tenant seeded by `tvt-lab`'s `dyn
 
 `query/query_log_summary_apps_result.json` is the same read on Dec 20, cut to the queries sent from Dynatrace apps, minutes after the seed dashboard and notebook were opened once in a browser. The dashboard's two tile queries are in it, with the dashboard's URL in `client.source`. The notebook is not: opening it ran nothing. Two hand edits after scrubbing: the dashboard's ID is set to the one `platform/documents.json` uses, and the app host label in the URL is replaced.
 
+`query/metric_data_points_result.json` is the data point count for the nine `tvt.seed.*` keys on Dec 20, and `query/metric_data_points_builtin_0_result.json` to `_4_` the same count for the 43 `dt.*` keys of `metric_series_result.json`, ten keys to a query in sorted order (Grail refuses more than ten: `TOO_MANY_METRIC_KEYS_IN_TIMESERIES`). Only the records, types and the scan counters are kept.
+
 Read a scrubbed file before committing it. A name inside free text, such as a dashboard title, is hidden only when you pass it with `-hide`.
