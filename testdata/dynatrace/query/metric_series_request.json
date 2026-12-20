@@ -1,0 +1,7 @@
+{
+  "query": "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit 1000",
+  "maxResultRecords": 1000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

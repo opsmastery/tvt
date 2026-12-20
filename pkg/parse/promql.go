@@ -45,7 +45,9 @@ func PromQL(query string) ([]Ref, error) {
 	text, vars := substituteGrafanaVars(query)
 	var expr parser.Expr
 	var err error
-	if utf8.ValidString(query) {
+	if len(query) > maxQueryBytes {
+		err = fmt.Errorf("query is %d bytes, over the %d-byte limit", len(query), maxQueryBytes)
+	} else if utf8.ValidString(query) {
 		p := parser.NewParser(parser.Options{EnableExperimentalFunctions: true})
 		expr, err = p.ParseExpr(text)
 	} else {

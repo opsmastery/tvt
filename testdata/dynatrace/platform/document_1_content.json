@@ -1,0 +1,32 @@
+{
+  "version": 13,
+  "variables": [],
+  "tiles": {
+    "0": {
+      "type": "data",
+      "title": "Checkout requests",
+      "visualization": "lineChart",
+      "query": "timeseries sum(tvt.seed.checkout.requests), by: {region}"
+    },
+    "1": {
+      "type": "data",
+      "title": "Cart value",
+      "visualization": "lineChart",
+      "query": "timeseries avg(tvt.seed.checkout.cart_value), by: {region}"
+    }
+  },
+  "layouts": {
+    "0": {
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 6
+    },
+    "1": {
+      "x": 12,
+      "y": 0,
+      "w": 12,
+      "h": 6
+    }
+  }
+}

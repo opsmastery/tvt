@@ -83,9 +83,10 @@ Three two-day sprints right after v0.1.0, each with a done-when on the lab (`doc
 Backends are added where a cut saves users the most: high list price per unit, billed on volume, with usage evidence `tvt` can read.
 
 1. Datadog (custom metrics, indexed logs, indexed spans)
-2. AWS CloudWatch (custom metrics, logs)
-3. Azure Monitor Logs
-4. Splunk Cloud Platform logs
+2. Dynatrace (Grail logs, spans and metrics, host monitoring modes). Read-only and report only at first: usage evidence comes from metric events, SLOs, dashboards, notebooks and the DQL query log, and cost from the customer's own rate card. Reads Dynatrace doesn't record are listed as gaps.
+3. AWS CloudWatch (custom metrics, logs)
+4. Azure Monitor Logs
+5. Splunk Cloud Platform logs
 
 Also planned:
 
@@ -98,7 +99,7 @@ Also planned:
 - A Backstage plugin showing each service's telemetry cost, unread signals and open recommendations.
 - Time-boxed detail (`tvt propose --temporary 7d`): raise detail for one question and open the revert PR at the same time.
 
-Then, driven by demand: New Relic, Sumo Logic, Google Cloud Logging, Dynatrace, Honeycomb and Elastic. Cheap per-GB OpenTelemetry-native backends are covered through OTel Collector proposals without a dedicated collector.
+Then, driven by demand: New Relic, Sumo Logic, Google Cloud Logging, Honeycomb and Elastic. Cheap per-GB OpenTelemetry-native backends are covered through OTel Collector proposals without a dedicated collector.
 
 ## Further out: policy and governance (target: second half of 2027)
 
