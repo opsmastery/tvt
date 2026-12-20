@@ -864,12 +864,19 @@ func readerSource(ref graph.Reference, c graph.Consumer) string {
 		return SourceRulesAPI
 	case strings.HasPrefix(ref.ConsumerID, "panel:"), strings.HasPrefix(ref.ConsumerID, "var:"), strings.HasPrefix(ref.ConsumerID, "annot:"):
 		return SourceDashboard
+	case ref.ConsumerID == "dt:system":
+		// Queries Dynatrace runs itself, seen in its query log.
+		return SourceQueryLog
 	case c.Kind == graph.ConsumerSLO:
 		return SourceSLO
 	case c.Kind == graph.ConsumerRunbook:
 		return SourceRunbook
 	case c.Kind == graph.ConsumerExternal:
 		return SourceExternal
+	case c.Kind == graph.ConsumerAlertRule:
+		return SourceRulesAPI
+	case c.Kind == graph.ConsumerDashboardPanel:
+		return SourceDashboard
 	}
 	return SourceAssumed
 }
@@ -889,6 +896,8 @@ func queryLog(signalSource string) string {
 		return scan.SourceMimirQueryLog
 	case "loki":
 		return scan.SourceLokiQueryLog
+	case scan.MetricsSourceDynatrace:
+		return scan.SourceDynatraceQueryLog
 	}
 	return ""
 }

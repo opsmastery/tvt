@@ -115,6 +115,11 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 			continue
 		}
 		queries, views := coverage[queryLogSource(s.Source)], viewCoverage(coverage)
+		if s.Source == MetricsSourceDynatrace {
+			// Dynatrace logs a dashboard's queries with everyone else's:
+			// its query log is the view log.
+			views = queries
+		}
 		cov, weakest := (queries+views)/2, min(queries, views)
 		input := score.Input{
 			SignalID:    s.ID,
@@ -193,6 +198,8 @@ func queryLogSource(signalSource string) string {
 		return SourceMimirQueryLog
 	case "loki":
 		return SourceLokiQueryLog
+	case MetricsSourceDynatrace:
+		return SourceDynatraceQueryLog
 	}
 	return ""
 }

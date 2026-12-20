@@ -73,9 +73,11 @@ func (c *Client) Preflight(ctx context.Context) ([]Check, error) {
 	return out, nil
 }
 
-// Ready reports whether a scan can run at all: the inventory and the
-// query log are both readable. The other sources may be missing, and
-// each is then a gap the scan lists.
+// Ready reports whether the inventory and the query log are both
+// readable: the least tvt needs to say anything about a tenant. tvt scan
+// asks for more: it refuses to run unless every check passes, because a
+// kind of reader it cannot list would make that reader's metrics look
+// unread.
 func Ready(checks []Check) bool {
 	n := 0
 	for i, c := range checks {
