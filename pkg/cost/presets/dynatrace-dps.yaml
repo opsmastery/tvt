@@ -1,0 +1,20 @@
+# Dynatrace Platform Subscription list prices. Approximate: before any
+# discount or commitment, and the page gives no effective date. Checked
+# against the public rate card on the as_of date. Your own rate card is in
+# Account Management, under Subscription.
+version: 1
+name: dynatrace-dps
+currency: USD
+preset: true
+source: https://www.dynatrace.com/pricing/rate-card/
+as_of: 2026-12-20
+dynatrace:
+  capabilities:
+    METRICS_INGEST: 0.0000015          # "$0.15 per 100k datapoints"
+    METRICS_EXTENDED_RETAIN: 0.0007    # "$0.0007 per GiB-day"
+    LOG_MANAGEMENT_INGEST: 0.20        # "$0.20 per GiB"
+    LOG_MANAGEMENT_RETAIN: 0.0007      # "$0.0007 per GiB-day"
+    LOG_MANAGEMENT_ANALYZE: 0.0035     # "$0.0035 per GiB-scanned"
+    TRACE_INGEST: 0.20                 # "$0.20 per GiB"
+    TRACE_RETAIN: 0.0007               # "$0.0007 per GiB-day"
+    TRACE_QUERY: 0.0035                # "$0.0035 per GiB-scanned"

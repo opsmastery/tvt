@@ -1,0 +1,26 @@
+file	status	bytes	request
+platform/bucket_definitions.json	200	8550	GET https://abc12345.apps.dynatrace.com/platform/storage/management/v1/bucket-definitions
+platform/slos.json	200	742	GET https://abc12345.apps.dynatrace.com/platform/slo/v1/slos
+platform/documents.json	200	254918	GET https://abc12345.apps.dynatrace.com/platform/document/v1/documents
+platform/document_1_content.json	200	591	GET https://abc12345.apps.dynatrace.com/platform/document/v1/documents/00000000-0000-4000-8000-000000000002/content
+platform/document_2_content.json	200	325	GET https://abc12345.apps.dynatrace.com/platform/document/v1/documents/00000000-0000-4000-8000-000000000003/content
+platform/openpipeline_configurations.json	200	11042	GET https://abc12345.apps.dynatrace.com/platform/openpipeline/v1/configurations
+platform/unit_prices.json	404	289	GET https://abc12345.apps.dynatrace.com/platform/storage/files/v1/files/dt/dps-cost-control/unit-prices
+platform/classic_metrics.json	403	116	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/metrics
+platform/classic_settings.json	200	41	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/classic_dashboards.json	404	237	GET https://abc12345.apps.dynatrace.com/platform/classic/config/v1/dashboards
+platform/settings_schemas.json	200	45259	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas
+platform/settings_builtin_anomaly-detection_metric-events.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_davis_anomaly-detectors.json	200	1138	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_logmonitoring_schemaless-log-metric.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_logmonitoring_log-events.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_logmonitoring_log-storage-settings.json	200	5607	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_logmonitoring_log-custom-attributes.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_openpipeline_logs_pipelines.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_openpipeline_spans_pipelines.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_host_monitoring_mode.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_host_monitoring.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+account/subscriptions.json	200	179	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions
+account/rate_cards.json	200	6985	GET https://api.dynatrace.com/sub/v1/accounts/00000000-0000-4000-8000-000000000000/rate-cards
+account/cost.json	200	35	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/cost
+account/usage.json	200	35	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/usage

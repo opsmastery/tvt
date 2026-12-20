@@ -68,12 +68,14 @@ Seeds the lab needs, grouped by the sprint whose tests use them. Land each one i
 - vmagent with stream aggregation in front of one shop metric.
 - A status-code label read only through `=~"5.."`: a bucketing proposal, not a drop.
 
-## S13–S14
+## S13
 
 **Status:** Planned.
 
-- A flapping alert with no `for`, an alert that fires inside a silence window, two alerts that always co-fire, an alert whose runbook file hasn't changed in over 90 days, and a receiver that fails.
-- A wildcard alert and a resource-specific alert on the same shop metric, and an alert whose threshold sits inside the metric's normal range.
+- An alert with no `for` debounce, an alert whose runbook file hasn't changed in over 90 days, and an alert with no owner or severity label.
+- A wildcard alert and a resource-specific alert on the same shop metric.
+
+Moved to the Alert Quality Analyzer with S14 (Nov 28): the flapping alert, the alert that fires inside a silence window, the two alerts that always co-fire, the failing receiver, and the threshold inside the metric's normal range.
 
 ## S15
 
@@ -87,6 +89,16 @@ Seeds the lab needs, grouped by the sprint whose tests use them. Land each one i
 **Status:** Planned.
 
 - Shop spans named with raw product paths, the spanmetrics histogram on default buckets, a volatile resource attribute in the metric identity, and a debug exporter left on.
+
+## S17
+
+**Status:** Planned.
+
+- A Collector config PR that removes an attribute a viewed dashboard groups by, and one that renames a metric an alert reads; a harmless PR that only reorders processors (replay must show no change).
+- An Alloy change that drops debug logs nothing reads (replay passes, with the cost change).
+- A catalog service that sends nothing, one with metrics but no traces, and a call to an uninstrumented downstream (client span, no server span).
+- A PII canary value in one log stream, to prove `tvt sample` redacts it before writing.
+- An application PR that adds a `user_id` attribute to a request-count metric (known value count, so the series estimate can be checked) and one that adds a bounded `http.route` label (small, no warning).
 
 ## kube-prometheus-stack fixtures (from S5)
 

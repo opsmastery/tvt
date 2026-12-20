@@ -1,0 +1,590 @@
+{
+  "state": "SUCCEEDED",
+  "progress": 100,
+  "result": {
+    "records": [
+      {
+        "query_string": null,
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": "tvt-capture",
+        "runs": "1",
+        "first": "2026-12-19T23:34:10.786000000Z",
+        "last": "2026-12-19T23:34:10.786000000Z",
+        "users": "1",
+        "failed": "1",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" AND (billing_type == \"*\" OR isNull(billing_type)) | summarize billed_invocations = takeAny(billed_invocations), by:{event.id} | summarize total=toLong(sum(billed_invocations))",
+        "table": "dt.system.events",
+        "client.source": "dt.lima.lima-usage-stream.retriever.usage.function-invocations",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "3",
+        "first": "2026-12-19T21:37:05.866000000Z",
+        "last": "2026-12-19T23:37:04.952000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | summarize billed_bytes_deduplicated = takeAny(billed_bytes), by:{event.id} | summarize total=toLong(sum(billed_bytes_deduplicated))",
+        "table": "dt.system.events",
+        "client.source": "dt.lima.lima-usage-stream.retriever.usage.query-executions-events",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "3",
+        "first": "2026-12-19T21:27:45.820000000Z",
+        "last": "2026-12-19T23:27:47.170000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | summarize billed_bytes_deduplicated = takeAny(billed_bytes), by:{event.id} | summarize total=toLong(sum(billed_bytes_deduplicated))",
+        "table": "dt.system.events",
+        "client.source": "dt.lima.lima-usage-stream.retriever.usage.query-executions-logs",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "3",
+        "first": "2026-12-19T21:27:45.878000000Z",
+        "last": "2026-12-19T23:27:47.237000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | summarize billed_bytes_deduplicated = takeAny(billed_bytes), by:{event.id} | summarize total=toLong(sum(billed_bytes_deduplicated))",
+        "table": "dt.system.events",
+        "client.source": "dt.lima.lima-usage-stream.retriever.usage.query-executions-traces",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "3",
+        "first": "2026-12-19T21:27:45.908000000Z",
+        "last": "2026-12-19T23:27:47.340000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | summarize billed_invocations = takeAny(billed_invocations), by:{event.id} | summarize total=toLong(sum(billed_invocations))",
+        "table": "dt.system.events",
+        "client.source": "dt.lima.lima-usage-stream.retriever.usage.ai-function-standard-call",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "3",
+        "first": "2026-12-19T21:39:05.869000000Z",
+        "last": "2026-12-19T23:39:01.988000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "fetch dt.davis.problems, from: now()-1m, to: now()\n  | filter isNull(dt.davis.is_duplicate) OR not(dt.davis.is_duplicate)\n  | filter event.status == \"*\"\n\n  | summarize count = count()",
+        "table": "",
+        "client.source": null,
+        "client.application_context": "dynatrace.davis.problems",
+        "tvt_context": null,
+        "runs": "24",
+        "first": "2026-12-19T21:59:30.999000000Z",
+        "last": "2026-12-19T22:15:28.197000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "fetch dt.system.events, from: now()-7d, scanLimitGBytes:1 | filter event.kind == \"*\" | summarize runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"*\"), scanned_bytes = sum(scanned_bytes), by: {query_string, table, client.source, client.application_context, client.client_context} | sort runs desc | limit 5000",
+        "table": "dt.system.events",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": "tvt-capture",
+        "runs": "2",
+        "first": "2026-12-19T23:57:23.553000000Z",
+        "last": "2026-12-19T23:57:30.719000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "fetch dt.system.events, scanLimitGBytes:1 | filter event.kind == \"*\" | sort timestamp desc | limit 1000",
+        "table": "dt.system.events",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": "tvt-capture",
+        "runs": "4",
+        "first": "2026-12-19T22:28:59.162000000Z",
+        "last": "2026-12-19T23:09:01.029000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "metrics from: now()-7d | limit 1",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": "tvt-capture",
+        "runs": "2",
+        "first": "2026-12-19T23:34:10.940000000Z",
+        "last": "2026-12-19T23:34:10.940000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "metrics | filter startsWith(metric.key, \"*\") | summarize series=count(), by:{metric.key} | sort metric.key asc",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "4",
+        "first": "2026-12-19T22:27:58.308000000Z",
+        "last": "2026-12-19T22:28:27.407000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit 1000",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": "tvt-capture",
+        "runs": "2",
+        "first": "2026-12-19T23:09:00.861000000Z",
+        "last": "2026-12-19T23:09:00.861000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries avg(tvt.seed.checkout.cart_value), by: {region}",
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T22:27:48.706000000Z",
+        "last": "2026-12-19T22:27:48.706000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries avg(tvt.seed.checkout.cart_value), by: {region}",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T23:08:18.263000000Z",
+        "last": "2026-12-19T23:08:18.263000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries ingest_size=sum(dt.sfm.spans.ingest.size), interval:1m, filter:in(licensing_type, \"*\", \"*\")| fields res= arrayAvg(ingest_size)",
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "10",
+        "first": "2026-12-19T21:33:20.552000000Z",
+        "last": "2026-12-19T23:48:20.533000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.checkout.errors), by: {region}",
+        "table": "metrics",
+        "client.source": "dt.statistics.anomaly_detection.StaticThresholdAnomalyDetectionAnalyzer",
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "87",
+        "first": "2026-12-19T22:28:45.892000000Z",
+        "last": "2026-12-19T23:56:51.646000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.checkout.requests), by: {region}",
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T22:27:48.552000000Z",
+        "last": "2026-12-19T22:27:48.552000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.checkout.requests), by: {region}",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T23:08:17.976000000Z",
+        "last": "2026-12-19T23:08:17.976000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.probe)",
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T22:27:16.649000000Z",
+        "last": "2026-12-19T22:27:16.649000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.queried_only.cache_hits), by: {region}",
+        "table": "",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T22:27:48.268000000Z",
+        "last": "2026-12-19T22:27:48.268000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.queried_only.cache_hits), by: {region}",
+        "table": "metrics",
+        "client.source": null,
+        "client.application_context": null,
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-19T23:08:17.788000000Z",
+        "last": "2026-12-19T23:08:17.788000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      }
+    ],
+    "types": [
+      {
+        "indexRange": [
+          0,
+          0
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "string"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "undefined"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          1,
+          2
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "undefined"
+          },
+          "client.application_context": {
+            "type": "string"
+          },
+          "tvt_context": {
+            "type": "undefined"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          3,
+          4
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "undefined"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          5,
+          35
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "string"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "undefined"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          36,
+          39
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "undefined"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          40,
+          276
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "string"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "undefined"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      },
+      {
+        "indexRange": [
+          277,
+          277
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "undefined"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "undefined"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      }
+    ],
+    "metadata": {
+      "grail": {
+        "analysisTimeframe": {
+          "end": "2026-12-19T23:57:44.932335285Z",
+          "start": "2026-12-12T23:57:44.932335285Z"
+        },
+        "canonicalQuery": "fetch dt.system.events, from:now() - 7d, scanLimitGBytes:1\n| filter event.kind == \"QUERY_EXECUTION_EVENT\"\n| fieldsAdd tvt_context = if(client.client_context == \"tvt\" OR client.client_context == \"tvt-capture\", client.client_context)\n| summarize by:{query_string, table, client.source, client.application_context, tvt_context}, {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}\n| sort runs desc\n| limit 5000",
+        "dqlVersion": "V1_0",
+        "executionTimeMilliseconds": 40,
+        "locale": "und",
+        "notifications": [],
+        "query": "fetch dt.system.events, from: now()-7d, scanLimitGBytes: 1 | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fieldsAdd tvt_context = if(client.client_context == \"tvt\" or client.client_context == \"tvt-capture\", client.client_context) | summarize {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}, by: {query_string, table, client.source, client.application_context, tvt_context} | sort runs desc | limit 5000",
+        "queryId": "00000000-0000-4000-8000-000000000001",
+        "sampled": false,
+        "scannedBytes": 0,
+        "scannedDataPoints": 0,
+        "scannedRecords": 0,
+        "timezone": "Z"
+      }
+    }
+  }
+}

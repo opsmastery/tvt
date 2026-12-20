@@ -76,3 +76,35 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestDynatraceCard(t *testing.T) {
+	p, err := Load("dynatrace-dps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Preset || p.Source == "" || p.AsOf == "" || p.DataPointPrice() != 0.0000015 {
+		t.Errorf("preset = %+v", p)
+	}
+	// One series writing a point a minute for a 30-day month: 43,200
+	// data points at $0.15 per 100k.
+	if got, want := p.MetricMonthly(1, time.Minute), 43200*0.0000015; got < want*0.9999 || got > want*1.0001 {
+		t.Errorf("monthly = %g, want %g", got, want)
+	}
+	if p.MetricMonthly(5, 0) != 0 {
+		t.Error("no interval must cost nothing")
+	}
+	for name, doc := range map[string]string{
+		"an unknown key":     "version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capability:\n    METRICS_INGEST: 1\n",
+		"a lower-case key":   "version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capabilities:\n    metrics_ingest: 1\n",
+		"a negative price":   "version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capabilities:\n    METRICS_INGEST: -1\n",
+		"an empty block":     "version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capabilities: {}\n",
+		"prices all at zero": "version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capabilities:\n    METRICS_INGEST: 0\n",
+	} {
+		if _, err := Parse([]byte(doc)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if _, err := Parse([]byte("version: 1\nname: x\ncurrency: USD\ndynatrace:\n  capabilities:\n    METRICS_INGEST: 0.000001\n")); err != nil {
+		t.Errorf("a Dynatrace-only card: %v", err)
+	}
+}

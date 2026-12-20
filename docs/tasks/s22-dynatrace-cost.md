@@ -1,0 +1,17 @@
+# S22: Dynatrace cost
+
+**Status:** In progress: item 1 (the `dynatrace:` block, strict, `docs/pricecard.md`) and item 2 (preset `dynatrace-dps`, read from the public rate card on Dec 20, 2026) are written. Every metric key is priced by data points ingested (`sum(key, rollup: count)`, checked on the tenant for custom keys; ten keys to a query, Grail's limit). Built-in `dt.*` keys are priced like custom ones since Dec 20 and say so: too high where a contract includes them. Open: the import (item 3), billing usage events (item 4), reconciliation (item 5), included allotments.
+
+**Done when:** every fixture signal has a cost on both the preset and an imported card, and the reconciliation test fails when attribution is deliberately skewed.
+
+## Before you start
+
+Read `docs/tasks/README.md` and `docs/architecture.md` first. The Dynatrace source is read-only and report only in these sprints: no `propose`, `check` or `confirm` work. The invariants in S18's "Rules for every Dynatrace sprint" apply to each item.
+
+## Must have (in this order)
+
+1. **Price card:** a `dynatrace:` block keyed by capability, strict decoding, documented in `docs/pricecard.md`.
+2. **Preset** `dynatrace-dps` in `pkg/cost/presets` with `source` and `as_of`, each number re-read from Dynatrace's public pages on the day it is added. The report labels it an estimate.
+3. **`tvt pricecard import --source dynatrace`:** the customer's rate card from the Account Management API. The OAuth token is held in memory only.
+4. **Billing usage events** per capability, bucket and host, with the attribution method stored next to each cost.
+5. **Reconciliation** per capability against the billing total, tolerance from `tvt.yaml` (default 5 percent). Outside it, the remainder is reported as unattributed.
