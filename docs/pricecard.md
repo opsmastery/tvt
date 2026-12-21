@@ -77,7 +77,7 @@ Then set `pricecard: ./dynatrace-rates.yaml` in `tvt.yaml`. Without an OAuth cli
 What `tvt scan --source dynatrace` prices with it, so far:
 
 - **Every metric key**, by `METRICS_INGEST`. tvt counts the data points each key ingested in the last 9 days (Grail answers no further back), ten keys to a query, and scales that to a 30-day month. This is an estimate: Dynatrace bills metric ingest as one total and records nothing per key.
-- **Built-in keys (`dt.*`) are priced like custom ones**, and each says so in how its cost was worked out. The rate card has one price per metric data point and tvt cannot see which keys a contract includes. If host or application monitoring includes a key, or Dynatrace does not bill it (its self-monitoring and billing keys, say), that key's figure is too high. The scan line counts custom and built-in keys apart.
+- **Built-in keys (`dt.*`) are priced like custom ones unless the bill shows otherwise.** The rate card has one price per metric data point and no billing event names a key. So the scan compares its counts with the billed data points for the same days ([scan.md](scan.md), Reconciliation). When the custom keys alone match the bill, built-in keys cost nothing in that scan. When they don't, a built-in key keeps the custom price and says so: that figure is too high for a key host or application monitoring includes, or one Dynatrace does not bill.
 - An included allotment of data points is not modeled, and nothing is reconciled against the bill yet. The other capabilities are accepted and not used yet: logs, spans and retention are not read.
 
 A card without a `dynatrace:` block prices nothing on a Dynatrace scan.

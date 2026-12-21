@@ -393,3 +393,24 @@ CREATE TABLE IF NOT EXISTS billed_usage (
     method        TEXT NOT NULL,
     PRIMARY KEY (scan_id, capability, bucket, metric_source, host)
 );
+
+-- tvt's attribution per capability against the vendor's billed total for
+-- the same days (graph.Reconciliation, S22 item 5). unattributed is
+-- billed less attributed: negative when tvt's signals add up to more than
+-- was billed. within is 1 when they differ by at most tolerance, a share
+-- of billed.
+CREATE TABLE IF NOT EXISTS reconciliations (
+    scan_id           INTEGER NOT NULL REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
+    capability        TEXT NOT NULL,
+    key               TEXT NOT NULL DEFAULT '',
+    unit              TEXT NOT NULL DEFAULT '',
+    days              INTEGER NOT NULL CHECK (days > 0),
+    billed            REAL NOT NULL CHECK (billed >= 0),
+    attributed        REAL NOT NULL CHECK (attributed >= 0),
+    unattributed      REAL NOT NULL,
+    tolerance         REAL NOT NULL CHECK (tolerance > 0 AND tolerance <= 1),
+    within            INTEGER NOT NULL CHECK (within IN (0, 1)),
+    unattributed_cost REAL NOT NULL DEFAULT 0,
+    note              TEXT NOT NULL,
+    PRIMARY KEY (scan_id, capability)
+);

@@ -85,6 +85,10 @@ type Config struct {
 	// could show a signal read must cover before the signal is
 	// recommended. 0 means the default, 0.9.
 	MinCoverage float64 `yaml:"min_coverage"`
+	// ReconcileTolerance is the share of a capability's billed total
+	// that tvt's attribution may differ from it by and still reconcile
+	// (Dynatrace, S22 item 5). 0 means the default, 0.05.
+	ReconcileTolerance float64 `yaml:"reconcile_tolerance"`
 
 	// Read by later sprints; accepted so one tvt.yaml serves every command.
 	Grafana yaml.Node `yaml:"grafana"`
@@ -630,6 +634,9 @@ func (c *Config) validate() error {
 	}
 	if c.MinCoverage < 0 || c.MinCoverage > 1 || c.MinCoverage != c.MinCoverage {
 		return fmt.Errorf("min_coverage %v: want a share between 0 and 1", c.MinCoverage)
+	}
+	if c.ReconcileTolerance < 0 || c.ReconcileTolerance > 1 || c.ReconcileTolerance != c.ReconcileTolerance {
+		return fmt.Errorf("reconcile_tolerance %v: want a share between 0 and 1", c.ReconcileTolerance)
 	}
 	if c.SweepShare < 0 || c.SweepShare > 1 || c.SweepShare != c.SweepShare {
 		return fmt.Errorf("sweep_share %v: want a share between 0 and 1", c.SweepShare)
