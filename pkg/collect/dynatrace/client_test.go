@@ -356,3 +356,71 @@ func TestPagesBounded(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A tool that imports the client names itself, so Dynatrace's query
+// events and the backend's own logs show which tool read, and tvt does
+// not drop that tool's queries as its own.
+func TestClientContext(t *testing.T) {
+	type seen struct{ method, ctx, tags, agent string }
+	var got []seen
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, seen{r.Method, r.Header.Get(ClientContextHeader), r.Header.Get(QueryTagsHeader), r.Header.Get("User-Agent")})
+		io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	send := func(c *Client) (get, post seen) {
+		t.Helper()
+		got = nil
+		if err := c.Get(context.Background(), Platform, "/platform/x", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.PostQuery(context.Background(), []byte(`{}`), nil); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].method != http.MethodGet || got[1].method != http.MethodPost {
+			t.Fatalf("requests = %+v", got)
+		}
+		return got[0], got[1]
+	}
+
+	// The default is tvt, unchanged.
+	get, post := send(testClient(t, srv))
+	if post.ctx != "tvt" || get.ctx != "" {
+		t.Errorf("default context: GET %q, POST %q, want none and tvt", get.ctx, post.ctx)
+	}
+	for _, s := range []seen{get, post} {
+		if s.tags != "Source=tvt" || !strings.HasPrefix(s.agent, "tvt/") {
+			t.Errorf("default %s: tags %q, agent %q", s.method, s.tags, s.agent)
+		}
+	}
+
+	// Another tool's name replaces tvt in all three places.
+	c := testClient(t, srv)
+	c.ClientContext = "other-tool"
+	get, post = send(c)
+	if post.ctx != "other-tool" || get.ctx != "" {
+		t.Errorf("other context: GET %q, POST %q, want none and other-tool", get.ctx, post.ctx)
+	}
+	for _, s := range []seen{get, post} {
+		if s.tags != "Source=other-tool" || !strings.HasPrefix(s.agent, "other-tool/") {
+			t.Errorf("other %s: tags %q, agent %q", s.method, s.tags, s.agent)
+		}
+	}
+
+	// A value that could not come through New falls back to tvt: it never
+	// reaches a header.
+	for _, bad := range []string{"OTHER", "o t h", "other\r\nX-Evil: 1", "1other", strings.Repeat("a", 33), "other/1"} {
+		c.ClientContext = bad
+		get, post = send(c)
+		if post.ctx != "tvt" || get.tags != "Source=tvt" || !strings.HasPrefix(post.agent, "tvt/") {
+			t.Errorf("%q: context %q, tags %q, agent %q, want tvt's", bad, post.ctx, get.tags, post.agent)
+		}
+		if _, err := New(Options{Environment: "abc12345", PlatformToken: "p", ClientContext: bad}); err == nil {
+			t.Errorf("New accepted client context %q", bad)
+		}
+	}
+	nc, err := New(Options{Environment: "abc12345", PlatformToken: "p", ClientContext: "other-tool2"})
+	if err != nil || nc.ClientContext != "other-tool2" {
+		t.Errorf("New with a valid client context: %v, %+v", err, nc)
+	}
+}

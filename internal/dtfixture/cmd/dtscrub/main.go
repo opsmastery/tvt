@@ -17,7 +17,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/opsmastery/tvt/internal/dtfixture"
+	"github.com/opsmastery/tvt/pkg/dtfixture"
 )
 
 func main() {

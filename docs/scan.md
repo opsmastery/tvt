@@ -58,7 +58,7 @@ What a signal costs comes from the backends: series counts and per-label cardina
 
 ## Dynatrace
 
-`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans, classic dashboards and cost are not read yet.
+`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans and classic dashboards are not read yet. Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
 
 ```sh
 export DT_ENVIRONMENT=abc12345     # the abc12345 in abc12345.apps.dynatrace.com
