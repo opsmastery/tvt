@@ -84,7 +84,7 @@ Three two-day sprints right after v0.1.0, each with a done-when on the lab (`doc
 Backends are added where a cut saves users the most: high list price per unit, billed on volume, with usage evidence `tvt` can read.
 
 1. Datadog (custom metrics, indexed logs, indexed spans)
-2. Dynatrace (Grail logs, spans and metrics, host monitoring modes). Read-only and report only at first: usage evidence comes from metric events, SLOs, dashboards, notebooks and the DQL query log, and cost from the customer's own rate card. Reads Dynatrace doesn't record are listed as gaps.
+2. Dynatrace (Grail logs, spans and metrics, host monitoring modes). Early support is on `main`: metric keys, billed usage, buckets, hosts and query spend ([dynatrace.md](dynatrace.md)). Read-only and report only at first: usage evidence comes from metric events, SLOs, dashboards, notebooks and the DQL query log, and cost from the customer's own rate card. Reads Dynatrace doesn't record are listed as gaps.
 3. AWS CloudWatch (custom metrics, logs)
 4. Azure Monitor Logs
 5. Splunk Cloud Platform logs
