@@ -36,6 +36,7 @@ var page = template.Must(template.New("report.html.tmpl").Funcs(template.FuncMap
 		}
 		return s
 	},
+	"dur": dur,
 	"bytes": func(n any) string {
 		var v float64
 		switch x := n.(type) {

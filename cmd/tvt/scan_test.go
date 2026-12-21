@@ -1453,6 +1453,7 @@ func TestCheckTokenTransport(t *testing.T) {
 		{"http remote without token", scanOptions{Loki: "http://loki.example.com"}, tokens, ""},
 		{"http remote with token", scanOptions{Grafana: "http://grafana.example.com"}, tokens, "--grafana: TVT_GRAFANA_TOKEN"},
 		{"http remote mimir uses the prom token", scanOptions{Mimir: "http://mimir.example.com"}, tokens, "--mimir: TVT_PROM_TOKEN"},
+		{"http remote thanos uses the prom token", scanOptions{Prom: "https://prom.example.com", Thanos: "http://thanos.example.com"}, tokens, "--thanos: TVT_PROM_TOKEN"},
 		{"override", scanOptions{Grafana: "http://grafana.example.com", AllowInsecureToken: true}, tokens, ""},
 	}
 	for _, tc := range tests {
