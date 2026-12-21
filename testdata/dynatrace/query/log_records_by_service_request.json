@@ -1,0 +1,7 @@
+{
+  "query": "timeseries records = sum(dt.log.status_per_entity_count), by: {service.name, status, orig.dt.system.bucket, dt.openpipeline.source}, from: now()-9d, interval: 24h | fields service.name, status, orig.dt.system.bucket, dt.openpipeline.source, records = arraySum(records) | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

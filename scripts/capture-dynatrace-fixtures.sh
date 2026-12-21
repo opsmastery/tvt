@@ -10,15 +10,23 @@
 # starts a DQL read, and, when an OAuth client is set, the SSO token
 # request. No settings, document or bucket is written.
 #
-# Cost: three DQL queries read dt.system.events and one lists metric series,
-# with a 1 GiB scan limit and a 1,000 record limit each. Whether Dynatrace bills them is one of the
-# things this capture measures (see the scannedBytes it prints).
+# Cost: the default sections send DQL only to dt.system.events and to
+# metrics, each query with a 1 GiB scan limit and a record limit. Neither
+# scanned a byte on the tenant ADR 0015 was written from (see the
+# scannedBytes it prints).
+#
+# The section "logs-billed" is not a default. It sends one fetch logs
+# query, which Dynatrace bills per GiB scanned, over the window you give:
+#
+#   SECTIONS=logs-billed LOG_FROM=2026-12-20T15:15:00Z LOG_TO=2026-12-20T15:30:00Z \
+#     scripts/capture-dynatrace-fixtures.sh
 #
 #   DT_ENVIRONMENT           environment ID, the abc12345 in abc12345.apps.dynatrace.com
 #   DT_PLATFORM_TOKEN        platform token (read scopes from the spec's tier A)
 #   DT_API_TOKEN             classic access token (tier B)
 #   DT_ACCOUNT_UUID, DT_OAUTH_CLIENT_ID, DT_OAUTH_CLIENT_SECRET   optional (tier C)
-#   SECTIONS                 default "classic platform query account"
+#   SECTIONS                 default "classic platform query cost account"
+#   LOG_FROM, LOG_TO         the window of the billed log query (logs-billed only)
 #   OUT                      default testdata/dynatrace/raw
 #
 #   scripts/capture-dynatrace-fixtures.sh check     print the plan, send nothing
@@ -26,7 +34,7 @@
 set -euo pipefail
 
 MODE="${1:-capture}"
-SECTIONS="${SECTIONS:-classic platform query account}"
+SECTIONS="${SECTIONS:-classic platform query cost account}"
 OUT="${OUT:-testdata/dynatrace/raw}"
 : "${DT_ENVIRONMENT:?set DT_ENVIRONMENT to the environment ID}"
 case "$DT_ENVIRONMENT" in
@@ -38,6 +46,9 @@ ACCOUNT_API="https://api.dynatrace.com"
 SSO="https://sso.dynatrace.com/sso/oauth2/token"
 SCAN_LIMIT_GIB=1
 RECORD_LIMIT=1000
+SUMMARY_LIMIT=100000
+BILLING_DAYS=35   # billing events: a full month and a margin
+METRIC_DAYS=9     # Grail answers metric commands for the last 10 days only
 
 command -v curl >/dev/null || { echo "missing curl" >&2; exit 1; }
 command -v jq   >/dev/null || { echo "missing jq" >&2; exit 1; }
@@ -51,7 +62,8 @@ if [ "$MODE" = check ]; then
   for v in DT_PLATFORM_TOKEN DT_API_TOKEN DT_ACCOUNT_UUID DT_OAUTH_CLIENT_ID DT_OAUTH_CLIENT_SECRET; do
     if have "$v"; then echo "$v: set"; else echo "$v: not set"; fi
   done
-  echo "DQL queries:  4, each limited to ${SCAN_LIMIT_GIB} GiB scanned and ${RECORD_LIMIT} records"
+  echo "DQL queries:  on dt.system.events and metrics only, each limited to ${SCAN_LIMIT_GIB} GiB scanned"
+  if want logs-billed; then echo "BILLED:       one fetch logs query from ${LOG_FROM:-?} to ${LOG_TO:-?}, limited to ${SCAN_LIMIT_GIB} GiB scanned"; fi
   echo "nothing was sent"
   exit 0
 fi
@@ -84,7 +96,13 @@ SETTINGS_SCHEMAS="builtin:anomaly-detection.metric-events builtin:davis.anomaly-
 builtin:logmonitoring.schemaless-log-metric builtin:logmonitoring.log-events \
 builtin:logmonitoring.log-storage-settings builtin:logmonitoring.log-custom-attributes \
 builtin:openpipeline.logs.pipelines builtin:openpipeline.spans.pipelines \
-builtin:host.monitoring.mode builtin:host.monitoring"
+builtin:host.monitoring.mode builtin:host.monitoring \
+builtin:openpipeline.logs.routing builtin:openpipeline.logs.ingest-sources \
+builtin:openpipeline.metrics.pipelines builtin:openpipeline.metrics.routing \
+builtin:logmonitoring.custom-log-source-settings"
+# The schemas a recommendation snippet is checked against (S24).
+LEVER_SCHEMAS="builtin:host.monitoring.mode builtin:logmonitoring.log-storage-settings \
+builtin:openpipeline.logs.pipelines builtin:openpipeline.logs.routing builtin:openpipeline.metrics.pipelines"
 
 if want classic; then
   if have DT_API_TOKEN; then
@@ -143,6 +161,13 @@ if want platform; then
         --data-urlencode "schemaIds=$s" --data-urlencode 'pageSize=500' \
         --data-urlencode 'fields=objectId,value,scope,schemaId,schemaVersion'
     done
+    for s in $LEVER_SCHEMAS; do
+      get platform "platform/schema_$(printf '%s' "$s" | tr ':.' '__').json" "$APPS/platform/classic/environment-api/v2/settings/schemas/$s"
+    done
+    for c in logs metrics; do
+      get platform "platform/openpipeline_configuration_${c}.json" "$APPS/platform/openpipeline/v1/configurations/$c"
+    done
+    get platform platform/workflows.json "$APPS/platform/automation/v1/workflows"
   else
     echo "platform API: skipped, DT_PLATFORM_TOKEN is not set"
   fi
@@ -150,8 +175,8 @@ fi
 
 # dql <name> <query>: execute, poll until done, save every answer.
 dql() {
-  local name="$1" query="$2" status token state i
-  jq -n --arg q "$query" --argjson gib "$SCAN_LIMIT_GIB" --argjson n "$RECORD_LIMIT" \
+  local name="$1" query="$2" records="${3:-$RECORD_LIMIT}" status token state i
+  jq -n --arg q "$query" --argjson gib "$SCAN_LIMIT_GIB" --argjson n "$records" \
     '{query: $q, maxResultRecords: $n, defaultScanLimitGbytes: $gib, requestTimeoutMilliseconds: 30000, fetchTimeoutSeconds: 120}' \
     > "$OUT/query/${name}_request.json"
   status="$(curl -sS --max-redirs 0 -o "$OUT/query/${name}_execute.json" -w '%{http_code}' -X POST \
@@ -186,9 +211,40 @@ if want query; then
     dql metric_series "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit ${RECORD_LIMIT}"
     # The read tvt's query log reader sends: grouped by text and sender, no user named.
     dql query_log_summary "fetch dt.system.events, from: now()-7d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fieldsAdd tvt_context = if(client.client_context == \"tvt\" or client.client_context == \"tvt-capture\", client.client_context) | summarize {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}, by: {query_string, table, client.source, client.application_context, tvt_context} | sort runs desc | limit ${RECORD_LIMIT}"
-    dql billing_usage_events "fetch dt.system.events, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
+    dql billing_usage_events "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes:${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | sort timestamp desc | limit ${RECORD_LIMIT}"
   else
     echo "DQL: skipped, DT_PLATFORM_TOKEN is not set"
+  fi
+fi
+
+# The reads the cost, bucket, log and host findings send (S22, S24). All
+# are on dt.system.events or metrics.
+if want cost; then
+  if have DT_PLATFORM_TOKEN; then
+    echo "DQL for cost ($APPS), ${SCAN_LIMIT_GIB} GiB scan limit each"
+    # Billed usage per capability, bucket, metric source and host.
+    dql billing_usage_summary "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}, by: {event.type, usage.bucket, monitoring_source, dt.smartscape.host} | sort event.type asc, usage.bucket asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # Billed queries joined to what ran them.
+    dql query_spend_summary "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and isNotNull(query_id) | dedup event.id | fields query_id, capability = event.type, billed_bytes = toLong(billed_bytes) | join [fetch dt.system.events, from: now()-${BILLING_DAYS}d | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fields query_id, query_string, table, bucket, source = client.source, app = client.application_context, context = client.client_context], on: {query_id}, kind: leftOuter, prefix: \"q.\" | summarize {queries = count(), billed_bytes = sum(billed_bytes)}, by: {capability, q.query_string, q.table, q.bucket, q.source, q.app, q.context} | sort billed_bytes desc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # Log records per service and status: the only free view inside a bucket.
+    dql log_records_by_service "timeseries records = sum(dt.log.status_per_entity_count), by: {service.name, status, orig.dt.system.bucket, dt.openpipeline.source}, from: now()-${METRIC_DAYS}d, interval: 24h | fields service.name, status, orig.dt.system.bucket, dt.openpipeline.source, records = arraySum(records) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    dql log_pipeline_records "timeseries records = sum(dt.sfm.openpipeline.pipelines_out.records), by: {configuration, bucket_name, pipeline_id, dt.openpipeline.source}, from: now()-${METRIC_DAYS}d, interval: 24h | filter configuration == \"logs\" | fields configuration, bucket_name, pipeline_id, dt.openpipeline.source, records = arraySum(records) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # Billed host monitoring per host.
+    dql host_billing "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-${METRIC_DAYS}d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+  else
+    echo "DQL for cost: skipped, DT_PLATFORM_TOKEN is not set"
+  fi
+fi
+
+# One billed query: log volume per source inside each bucket.
+if want logs-billed; then
+  : "${LOG_FROM:?logs-billed needs LOG_FROM, the start of the window (RFC 3339)}"
+  : "${LOG_TO:?logs-billed needs LOG_TO, the end of the window (RFC 3339)}"
+  if have DT_PLATFORM_TOKEN; then
+    echo "BILLED DQL ($APPS): fetch logs from $LOG_FROM to $LOG_TO, ${SCAN_LIMIT_GIB} GiB scan limit"
+    dql log_volume_by_source "fetch logs, from: \"${LOG_FROM}\", to: \"${LOG_TO}\", scanLimitGBytes: ${SCAN_LIMIT_GIB} | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {dt.system.bucket, log.source, service.name, loglevel, status} | sort records desc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+  else
+    echo "BILLED DQL: skipped, DT_PLATFORM_TOKEN is not set"
   fi
 fi
 
@@ -207,6 +263,13 @@ if want account; then
       get account account/rate_cards.json "$ACCOUNT_API/sub/v1/accounts/${DT_ACCOUNT_UUID}/rate-cards"
       sub="$(jq -r '.data[0].uuid // empty' "$OUT/account/subscriptions.json" 2>/dev/null || true)"
       if [ -n "$sub" ]; then
+        get account account/subscription.json "$ACCOUNT_API/sub/v2/accounts/${DT_ACCOUNT_UUID}/subscriptions/${sub}"
+        from="$(date -u -v-30d +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%dT00:00:00Z)"
+        to="$(date -u +%Y-%m-%dT%H:00:00Z)"
+        get account account/environments_cost.json "$ACCOUNT_API/sub/v3/accounts/${DT_ACCOUNT_UUID}/subscriptions/${sub}/environments/cost" -G \
+          --data-urlencode "startTime=$from" --data-urlencode "endTime=$to"
+        get account account/environments_usage.json "$ACCOUNT_API/sub/v3/accounts/${DT_ACCOUNT_UUID}/subscriptions/${sub}/environments/usage" -G \
+          --data-urlencode "startTime=$from" --data-urlencode "endTime=$to"
         get account account/cost.json "$ACCOUNT_API/sub/v2/accounts/${DT_ACCOUNT_UUID}/subscriptions/${sub}/cost"
         get account account/usage.json "$ACCOUNT_API/sub/v2/accounts/${DT_ACCOUNT_UUID}/subscriptions/${sub}/usage"
       fi
