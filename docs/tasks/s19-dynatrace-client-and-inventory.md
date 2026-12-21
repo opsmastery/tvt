@@ -14,3 +14,4 @@ Read `docs/tasks/README.md` and `docs/architecture.md` first. The Dynatrace sour
 2. **Preflight.** Detect the environment kind, report which sources each credential can read, and list each missing scope with what it would unlock. `tvt init` gains the Dynatrace questions and prints the IAM policy text.
 3. **Metric inventory** from the Metrics API descriptor fields S18 confirmed, mapped onto the existing signal model (metric key as the metric, dimensions as labels). `tvt scan --source dynatrace` writes them to `tvt.db`, with the schema migration.
 4. **Mock server** for the endpoints used so far, serving the fixtures, for end-to-end tests.
+5. **Caller-set client context.** `Options.ClientContext` lets another Go tool that imports the client name itself in the `dt-client-context`, `X-Query-Tags` and `User-Agent` headers. The default stays `tvt`, so tvt still finds and drops its own queries and nobody else's. Done: `TestClientContext`.

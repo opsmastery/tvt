@@ -8,6 +8,7 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 - `scan --thanos-query-log` reads Thanos Query Frontend's log, so reads that go through Thanos count. `--thanos` is where tvt sends its probe. Behind Thanos, a Prometheus signal is only as covered as the weaker of the two logs (#250).
 - Dynatrace, early. `tvt init --source dynatrace` checks that a platform token can read each source. `tvt scan --source dynatrace` reads metric keys, their readers and the query log, and prices keys by data points ingested with a `dynatrace:` price card or the `dynatrace-dps` preset. `tvt usage --source dynatrace` writes when each dashboard was last opened. It reads no logs or spans and proposes no change yet (#254 to #268).
+- `pkg/collect/dynatrace`: `Options.ClientContext` lets another Go tool that imports the read-only client send its own name in the `dt-client-context`, `X-Query-Tags` and `User-Agent` headers. The default is still `tvt`.
 
 ### Changed
 

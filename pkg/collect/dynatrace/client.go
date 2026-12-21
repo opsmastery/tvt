@@ -25,6 +25,7 @@ import (
 
 	"github.com/opsmastery/tvt/internal/httpx"
 	"github.com/opsmastery/tvt/internal/telemetry"
+	"github.com/opsmastery/tvt/internal/version"
 )
 
 // QueryExecutePath is the only path the client may POST to: it starts a
@@ -34,10 +35,17 @@ const QueryExecutePath = "/platform/storage/query/v1/query:execute"
 // ClientContextHeader marks a DQL query with who sent it. Dynatrace
 // records the value in the query event's client.client_context field
 // (ADR 0015), which is how tvt finds its own queries and drops them.
+// ClientContext is tvt's own value, and the default. Another tool that
+// imports this client names itself in Options.ClientContext, so its
+// queries are not taken for tvt's.
 const (
 	ClientContextHeader = "dt-client-context"
 	ClientContext       = "tvt"
 )
+
+// QueryTagsHeader carries the same name on every request, as
+// "Source=<name>", next to the User-Agent "<name>/<version>".
+const QueryTagsHeader = "X-Query-Tags"
 
 // MaxPages bounds a paged read, so a backend that keeps returning a next
 // page key cannot hold a scan forever.
@@ -73,6 +81,11 @@ type Client struct {
 	// ExtraHosts are hosts outside the Dynatrace domains the user named
 	// in tvt.yaml: a Managed cluster or an ActiveGate.
 	ExtraHosts []string
+	// ClientContext names the tool sending the requests, for a tool other
+	// than tvt that imports this client. It replaces tvt in the
+	// dt-client-context header, the X-Query-Tags header and the
+	// User-Agent. Empty means tvt.
+	ClientContext string
 	// Transport sends the requests the guard lets through. Defaults to
 	// tvt's retrying transport. Tests set it.
 	Transport http.RoundTripper
@@ -89,6 +102,10 @@ type Options struct {
 	// or an ActiveGate, as "host" or "host/e/<env>". It becomes an allowed
 	// host.
 	ClassicHost string
+	// ClientContext names the tool sending the requests when it is not
+	// tvt: lower-case letters, digits and hyphens, at most 32, starting
+	// with a letter. Empty means tvt.
+	ClientContext string
 }
 
 // New returns a client for one environment.
@@ -100,7 +117,10 @@ func New(o Options) (*Client, error) {
 	if o.PlatformToken == "" && o.APIToken == "" {
 		return nil, errors.New("dynatrace: a platform token or an API token is required")
 	}
-	c := &Client{PlatformToken: o.PlatformToken, APIToken: o.APIToken}
+	if o.ClientContext != "" && !validClientContext(o.ClientContext) {
+		return nil, fmt.Errorf("dynatrace: invalid client context %q (lower-case letters, digits and hyphens, at most 32, starting with a letter)", o.ClientContext)
+	}
+	c := &Client{PlatformToken: o.PlatformToken, APIToken: o.APIToken, ClientContext: o.ClientContext}
 	if o.PlatformToken != "" {
 		c.PlatformURL = "https://" + env + ".apps.dynatrace.com"
 	}
@@ -116,6 +136,30 @@ func New(o Options) (*Client, error) {
 		c.ExtraHosts = []string{u.Host}
 	}
 	return c, nil
+}
+
+// validClientContext reports whether s can name a tool in a header: a
+// short lower-case word, so it cannot carry a second header or a space.
+func validClientContext(s string) bool {
+	if len(s) == 0 || len(s) > 32 || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// clientContext is the name requests carry: the caller's when it set a
+// valid one, tvt's otherwise. A Client built without New is checked here.
+func (c *Client) clientContext() string {
+	if validClientContext(c.ClientContext) {
+		return c.ClientContext
+	}
+	return ClientContext
 }
 
 // checkEnvironment refuses anything that is not a bare environment ID: a
@@ -262,8 +306,12 @@ func (c *Client) do(ctx context.Context, api API, method, path string, q url.Val
 		}
 		post.Header = req.Header
 		post.Header.Set("Content-Type", "application/json")
-		post.Header.Set(ClientContextHeader, ClientContext)
+		post.Header.Set(ClientContextHeader, c.clientContext())
 		req = post
+	}
+	if name := c.clientContext(); name != ClientContext {
+		req.Header.Set("User-Agent", name+"/"+version.Version)
+		req.Header.Set(QueryTagsHeader, "Source="+name)
 	}
 	req.Header.Set("Authorization", auth)
 	resp, err := c.httpClient().Do(req)
