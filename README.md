@@ -28,6 +28,7 @@ On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest
 | `tvt check` | The CI gate: refuses a change that breaks an alert, SLO, viewed dashboard or record | [check.md](docs/check.md) |
 | `tvt confirm` | Records an owner's confirm, dismiss or keep on the PR | [confirm.md](docs/confirm.md) |
 | `tvt usage` | Writes when each Datadog monitor, dashboard and SLO was last used, or each Dynatrace dashboard was last opened, for `opsmk prune` | [usage.md](docs/usage.md) |
+| `tvt pricecard import` | Reads your negotiated Dynatrace rate card from the Account Management API and writes it as a price card | [pricecard.md](docs/pricecard.md#dynatrace) |
 | `tvt version` | The version, commit and build date | [version.md](docs/version.md) |
 
 ```sh
