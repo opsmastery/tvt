@@ -57,7 +57,22 @@ dynatrace:
     LOG_MANAGEMENT_INGEST: 0.20      # one GiB
 ```
 
-Your own rates are in Account Management, under Subscription. The preset `dynatrace-dps` holds the public list prices, before any discount: approximate, like every preset.
+The preset `dynatrace-dps` holds the public list prices, before any discount: approximate, like every preset. Your own rates are in Account Management, under Subscription, and tvt can read them:
+
+```sh
+export DT_ACCOUNT_UUID=...            # the account, from the Account Management URL
+export DT_OAUTH_CLIENT_ID=...         # an OAuth client an account admin creates
+export DT_OAUTH_CLIENT_SECRET=...
+tvt pricecard import --source dynatrace --out dynatrace-rates.yaml
+```
+
+- The OAuth client needs the scopes `account-uac-read` and `account-env-read`. Both read. An account admin creates it in Account Management, under Identity and access management, OAuth clients.
+- The import sends two requests: one for a token to `sso.dynatrace.com`, and one GET for the rate cards to `api.dynatrace.com`. The token is held in memory only.
+- It writes the rate card in force today: the price of one unit of every capability, with the contract's own quote as a comment. With no card in force it writes nothing and names the periods the account has.
+- The file holds prices and the rate card's dates. It never holds the account, the client or a token. It is still your negotiated pricing: keep it out of public repos.
+- It does not replace an existing file without `--force`.
+
+Then set `pricecard: ./dynatrace-rates.yaml` in `tvt.yaml`. Without an OAuth client, copy the rates by hand into a card like the one above, or use the preset.
 
 What `tvt scan --source dynatrace` prices with it, so far:
 
