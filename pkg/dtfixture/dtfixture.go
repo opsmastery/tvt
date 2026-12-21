@@ -5,6 +5,9 @@
 // A capture names the tenant, its users and its hosts. Scrub replaces
 // each with a stable fake value: the same input always maps to the same
 // output, across files, so references between fixtures still line up.
+//
+// The package is importable, so a tool that keeps its own Dynatrace
+// fixtures can run the same Scrub and Check in its tests.
 package dtfixture
 
 import (
@@ -140,7 +143,7 @@ func (s *Scrubber) keyed(t string, re *regexp.Regexp, kind string, mk func(int) 
 	return re.ReplaceAllStringFunc(t, func(m string) string {
 		p := re.FindStringSubmatch(m)
 		v := p[3]
-		if v == "" || isFake(v) {
+		if v == "" || isFake(v) || notAName[strings.ToLower(v)] {
 			return m
 		}
 		f := s.fake(kind, v, mk)
@@ -150,6 +153,12 @@ func (s *Scrubber) keyed(t string, re *regexp.Regexp, kind string, mk func(int) 
 		return `"` + p[1] + `"` + p[2] + `"` + f + `"`
 	})
 }
+
+// notAName holds values Dynatrace puts in a user field that name no
+// person. A settings change made by one of its own jobs carries the user
+// "system". Treated as a name, the word would then be hidden everywhere,
+// and dt.system.events would become dt.user-1.events in every later file.
+var notAName = map[string]bool{"system": true}
 
 var fakeNameRE = regexp.MustCompile(`^(?:host|user)-[0-9]+$|^user-[0-9]+@example\.com$|^SCRUBBED$|^00000000-0000-4000-8000-[0-9]{12}$`)
 

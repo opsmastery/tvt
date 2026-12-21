@@ -12,10 +12,12 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ### Changed
 
+- The Dynatrace fixture scrubber is importable as `pkg/dtfixture` (it was `internal/dtfixture`), so another tool that keeps Dynatrace fixtures can run the same check. The `dtscrub` command has not moved.
 - An unread authorization-outcome counter (login, auth, permission denied and the like) or queue-age gauge is dormant, a question for its owner, not a drop candidate (#247).
 
 ### Fixed
 
+- The fixture scrubber no longer treats the Dynatrace user `system` as a person. It used to replace the word everywhere after seeing it, which turned `dt.system.events` into `dt.user-1.events` in later fixtures.
 - Query text over 1 MiB is treated as a query that doesn't parse, which keeps the conservative reading. This clears code scanning alert 4 (#248).
 
 ## [0.1.2] - 2026-12-15
