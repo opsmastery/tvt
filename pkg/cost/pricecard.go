@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -31,6 +32,9 @@ type PriceCard struct {
 	// SelfHosted prices metrics on infrastructure you run (kind
 	// self_hosted).
 	SelfHosted *SelfHostedPricing `json:"self_hosted,omitempty" yaml:"self_hosted,omitempty"`
+	// Dynatrace holds Dynatrace Platform Subscription prices by rate
+	// card capability.
+	Dynatrace *DynatracePricing `json:"dynatrace,omitempty" yaml:"dynatrace,omitempty"`
 	// Preset marks a vendor preset: approximate, never billing-accurate.
 	// A preset says where its numbers came from and when.
 	Preset bool   `json:"preset,omitempty" yaml:"preset,omitempty"`
@@ -45,6 +49,29 @@ type MetricPricing struct {
 	// IncludedActiveSeries is a free or committed allotment, applied to the
 	// total (MetricsBillable), never per signal.
 	IncludedActiveSeries int64 `json:"included_active_series" yaml:"included_active_series"`
+}
+
+// DynatracePricing is a Dynatrace Platform Subscription rate card: the
+// price of one unit of each capability, keyed as the Account Management
+// API keys it (METRICS_INGEST, LOG_MANAGEMENT_INGEST and so on), in the
+// capability's own unit. tvt prices with METRICS_INGEST so far, the price
+// of one metric data point. The others are kept for the capabilities a
+// later scan reads.
+type DynatracePricing struct {
+	Capabilities map[string]float64 `json:"capabilities" yaml:"capabilities"`
+}
+
+// DynatraceMetricsIngest is the capability a metric data point is billed
+// under.
+const DynatraceMetricsIngest = "METRICS_INGEST"
+
+// DataPointPrice is the price of one Dynatrace metric data point, 0 when
+// the card has none.
+func (p PriceCard) DataPointPrice() float64 {
+	if p.Dynatrace == nil {
+		return 0
+	}
+	return p.Dynatrace.Capabilities[DynatraceMetricsIngest]
 }
 
 // LogPricing charges for ingest, retained storage and indexed events.
@@ -140,6 +167,17 @@ func (p PriceCard) Validate() error {
 		"traces.per_gb_ingested":          p.Traces.PerGBIngested,
 		"logs.per_million_events_indexed": p.Logs.PerMillionEventsIndexed,
 	}
+	if p.Dynatrace != nil {
+		if len(p.Dynatrace.Capabilities) == 0 {
+			return errors.New("price card: dynatrace.capabilities is empty")
+		}
+		for k, v := range p.Dynatrace.Capabilities {
+			if k == "" || strings.ToUpper(k) != k {
+				return fmt.Errorf("price card: dynatrace capability %q is not a rate card key (upper case, such as METRICS_INGEST)", k)
+			}
+			prices["dynatrace.capabilities."+k] = v
+		}
+	}
 	set := false
 	for name, v := range prices {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
@@ -174,6 +212,9 @@ func (p PriceCard) MetricMonthly(activeSeries int64, interval time.Duration) flo
 	if interval > 0 && p.Metrics.PerMillionSamples > 0 {
 		samples := float64(activeSeries) * secondsPerMonth / interval.Seconds()
 		c += samples / 1e6 * p.Metrics.PerMillionSamples
+	}
+	if dp := p.DataPointPrice(); interval > 0 && dp > 0 {
+		c += float64(activeSeries) * secondsPerMonth / interval.Seconds() * dp
 	}
 	return c
 }

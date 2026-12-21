@@ -106,6 +106,9 @@ type Inputs struct {
 	// CollectorSent are the otelcol pipelines' exporter counters (S11
 	// item 4), passed through.
 	CollectorSent []graph.CollectorSent
+	// BilledUsage is the vendor's own billed usage per capability (S22
+	// item 4), stored as given.
+	BilledUsage []graph.BilledUsage
 	// SelectorMetrics maps a label-only selector (SelectorKey) to the
 	// metric names the backend says carry those labels. A selector that
 	// names no metric resolves to these instead of every collected metric.
@@ -136,6 +139,10 @@ type Inputs struct {
 	// Scrape gives per-metric scrape intervals and types (Prometheus); nil
 	// when the backend has no targets API (Mimir).
 	Scrape *collect.Scrape
+	// MetricIntervals gives a metric an interval measured some other way
+	// than scrape metadata, with how it was measured (Dynatrace: the data
+	// points ingested, as an effective interval). It wins over the rest.
+	MetricIntervals map[string]MetricInterval
 	// DefaultInterval is used for a metric no API gives an interval for,
 	// recorded as assumed with DefaultIntervalReason.
 	DefaultInterval       time.Duration
@@ -175,6 +182,9 @@ type Inputs struct {
 	// MinWindowDays is tvt.yaml window_days: no candidate gets confidence
 	// from a shorter window. Zero means score.DefaultMinWindowDays.
 	MinWindowDays int
+	// Direct are readers whose references the collector resolved itself
+	// (a Dynatrace scan's detectors, SLOs, documents and logged queries).
+	Direct []DirectReader
 	// MinCoverage is tvt.yaml min_coverage: a candidate is held while a
 	// log that could show it read covers less of the window. Zero means
 	// score.DefaultMinCoverage.
@@ -201,8 +211,10 @@ type Output struct {
 	// Collector exporters' counters (item 4), as in Inputs.
 	Merged        []graph.Merge
 	CollectorSent []graph.CollectorSent
-	Signals       []graph.Signal
-	Consumers     []graph.Consumer
+	// BilledUsage is the vendor's own billed usage, as in Inputs.
+	BilledUsage []graph.BilledUsage
+	Signals     []graph.Signal
+	Consumers   []graph.Consumer
 	// References link signals to the consumers whose queries read them,
 	// ordered by signal, consumer and via; each key appears once.
 	References []graph.Reference
@@ -256,12 +268,13 @@ func Build(in Inputs) (Output, error) {
 	if in.Start.IsZero() || in.Window <= 0 {
 		return Output{}, errors.New("scan: Start and Window are required")
 	}
-	if in.MetricsSource != "prom" && in.MetricsSource != "mimir" {
-		return Output{}, fmt.Errorf("scan: metrics source %q, want prom or mimir", in.MetricsSource)
+	if in.MetricsSource != "prom" && in.MetricsSource != "mimir" && in.MetricsSource != MetricsSourceDynatrace {
+		return Output{}, fmt.Errorf("scan: metrics source %q, want prom, mimir or %s", in.MetricsSource, MetricsSourceDynatrace)
 	}
 	var out Output
 	out.Merged = in.Merged
 	out.CollectorSent = in.CollectorSent
+	out.BilledUsage = in.BilledUsage
 	since := in.Start.Add(-in.Window)
 
 	// Signals and their costs.
@@ -483,6 +496,7 @@ func Build(in Inputs) (Output, error) {
 	for _, q := range queries {
 		res.resolve(q)
 	}
+	out.Consumers = append(out.Consumers, res.addDirect(in.Direct)...)
 	res.chains()
 	res.labelRefs()
 	out.Signals = append(out.Signals, res.newSignals...)
@@ -564,7 +578,7 @@ func Build(in Inputs) (Output, error) {
 			s.WindowStart = since
 		}
 		out.Sources = append(out.Sources, s)
-		if s.Source == SourceSLOs || s.Source == SourceRunbooks || s.Source == SourceDatasources || s.Source == SourceStorage || s.Source == SourceMonitors || s.Source == SourcePipelines || s.Source == SourceOverflow || s.Source == SourceCloudDirectQueries || s.Source == SourceAgentTelemetry || strings.HasPrefix(s.Source, SourceSeasonPrefix) {
+		if s.Source == SourceSLOs || s.Source == SourceRunbooks || s.Source == SourceDatasources || s.Source == SourceStorage || s.Source == SourceMonitors || s.Source == SourcePipelines || s.Source == SourceOverflow || s.Source == SourceCloudDirectQueries || s.Source == SourceAgentTelemetry || s.Source == SourceDynatraceReaders || strings.HasPrefix(s.Source, SourceSeasonPrefix) {
 			continue
 		}
 		sum += s.Coverage

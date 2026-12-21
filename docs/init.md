@@ -25,10 +25,20 @@ wrote tvt.yaml. Next: tvt scan --config tvt.yaml --grafana https://grafana.examp
 
 A URL left out is asked for when stdin is a terminal.
 
+## Dynatrace
+
+```sh
+export DT_ENVIRONMENT=abc12345 DT_PLATFORM_TOKEN=...
+tvt init --source dynatrace
+```
+
+It runs the check `tvt scan --source dynatrace` starts with: one line per source the scan reads (the metric inventory, the query log, anomaly detectors, SLOs, dashboards and notebooks). A source the token can't read fails with Dynatrace's own message, which names the missing scope, and `tvt.yaml` is not written: a scan refuses such a token too. No backend URL applies, nothing is asked, and `GITHUB_TOKEN` is not checked. The file records the environment ID under `dynatrace:`. See [scan.md](scan.md#dynatrace).
+
 ## Flags
 
 | Flag | Default | What |
 | --- | --- | --- |
+| `--source` | `grafana` | `dynatrace` to set up a Dynatrace environment instead (below) |
 | `--grafana` | (asked) | Grafana base URL |
 | `--prom` / `--mimir` | (asked) | The metrics backend |
 | `--loki` | | Loki base URL |

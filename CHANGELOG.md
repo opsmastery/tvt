@@ -1,0 +1,71 @@
+# Changelog
+
+Notable changes to tvt. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and tvt uses [semantic versioning](https://semver.org/). Each release's notes on the [releases page](https://github.com/opsmastery/tvt/releases) say more, including what to do after upgrading.
+
+## [Unreleased]
+
+### Added
+
+- `scan --thanos-query-log` reads Thanos Query Frontend's log, so reads that go through Thanos count. `--thanos` is where tvt sends its probe. Behind Thanos, a Prometheus signal is only as covered as the weaker of the two logs (#250).
+- Dynatrace, early. `tvt init --source dynatrace` checks that a platform token can read each source. `tvt scan --source dynatrace` reads metric keys, their readers and the query log, and prices keys by data points ingested with a `dynatrace:` price card or the `dynatrace-dps` preset. `tvt usage --source dynatrace` writes when each dashboard was last opened. It reads no logs or spans and proposes no change yet (#254 to #268).
+- The report's rules table shows each alert's worst-case time to page and the parts that add up to it. A part tvt couldn't measure is named as unknown and the delay reads "at least", where the JSON used to count it as zero.
+
+### Changed
+
+- An unread authorization-outcome counter (login, auth, permission denied and the like) or queue-age gauge is dormant, a question for its owner, not a drop candidate (#247).
+
+### Fixed
+
+- Query text over 1 MiB is treated as a query that doesn't parse, which keeps the conservative reading. This clears code scanning alert 4 (#248).
+
+## [0.1.2] - 2026-12-15
+
+Rescan after upgrading: v0.1.1 could recommend drops it had too little evidence for (#245).
+
+### Changed
+
+- A drop, label removal or stream reroute is held until each log that could show a read covers 90% of the window. Set `min_coverage` in `tvt.yaml` to change it (#242).
+- Recording-rule outputs are never proposed as drops. A rule whose output nothing reads is listed under `rules` with the fix "remove the rule" (#243).
+- Rows that tie on savings rank by active series, not by name (#244).
+
+### Fixed
+
+- A panel selecting only by a template variable, on a dashboard nobody viewed, no longer clears dormant protection from error and latency metrics (#241).
+- Label-only selectors in dashboard variables and annotations are resolved through the backend. The scan counts the selectors it can't resolve (#244).
+- A claim says when a reader is only a guess, and gives active series, not a saving of 0.00, when there is no price card (#244).
+
+## [0.1.1] - 2026-12-15
+
+Rescan after upgrading: several fixes change which signals are marked unread (#228). The store moves from schema 31 to 33 on first open.
+
+### Added
+
+- `scan --skip-probe` reads query logs rebuilt from an archive such as Loki. Their coverage ends at the file's last entry (#236).
+- `scan --agent-telemetry` counts the queries AI agents' tool calls ran as agent reads (#230).
+- `tvt usage` writes when each Datadog monitor, dashboard and SLO was last used, for `opsmk prune` (ADR 0014, #225, #226).
+- Each scan records the tvt version that wrote it. `report`, `why` and `propose` note a scan from an older version (#237).
+
+### Changed
+
+- Readers on datasource types tvt doesn't parse get one header gap per type, which can be acknowledged by type (#238).
+- A large query log is parsed once, and rules are priced from an index (#235).
+
+### Fixed
+
+- Grafana 12 dashboard views are counted from the router log. v0.1.0 read them as 0 (#229).
+- If dashboards exist but no browser view was read, candidates a dashboard reads are held as `views` (#233).
+- `ALERTS`, `ALERTS_FOR_STATE`, and rule outputs tvt didn't scan are never proposed as drops (#232).
+- Templated runbook links such as `/d/sre-svc-{{ $labels.service }}` protect every dashboard whose uid matches (#239).
+
+### Security
+
+- Go 1.27.5 and golang.org/x/net v0.64.0 clear a govulncheck finding (#234).
+
+## [0.1.0] - 2026-12-07
+
+The first release: `init`, `scan`, `report`, `why`, `propose`, `check` and `confirm`. It reads Prometheus, Mimir, Loki and Grafana (OSS and Grafana Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. Schema version 31.
+
+[Unreleased]: https://github.com/opsmastery/tvt/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/opsmastery/tvt/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/opsmastery/tvt/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/opsmastery/tvt/releases/tag/v0.1.0

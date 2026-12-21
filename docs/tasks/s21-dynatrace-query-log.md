@@ -1,6 +1,6 @@
 # S21: Dynatrace query log and the DQL extractor
 
-**Status:** In progress: item 1 written. Items 2 and 3 wait for S18's fixtures.
+**Status:** In progress: item 1 written. Items 2 and 3 are written as a read (`QueryLog`, `ObservedReads`): queries are grouped by text and sender class (own, system, app, API), tvt's own are dropped, and the fixture ground truth resolves in the package tests. Open: normalizing query text, naming the app class (dashboard, notebook, workflow) once a fixture shows those app IDs, sweep detection, window coverage for `min_coverage`, and writing reads to `tvt.db`. App queries are now classed before system ones, and the Dashboards app's `client.source` gives the dashboard a query came from (`DashboardView`), so a dashboard's last view is known (fixture of Dec 20).
 
 **Done when:** the fixture query log produces the expected reads, tvt's own queries are absent, and a deliberately unparseable query protects its tables.
 

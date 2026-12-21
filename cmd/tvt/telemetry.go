@@ -16,13 +16,15 @@ import (
 // tracedScan runs one scan inside the tvt.scan span and records the run's
 // metrics (docs/telemetry.md): outcome and duration, nothing per signal.
 func tracedScan(ctx context.Context, o scanOptions, run func(context.Context) error) error {
-	telemetry.RegisterBackend(o.Grafana, "grafana")
-	if o.Mimir != "" {
-		telemetry.RegisterBackend(mimirAPI(o.Mimir), "mimir")
-	} else {
-		telemetry.RegisterBackend(o.Prom, "prometheus")
+	if !o.dynatrace() {
+		telemetry.RegisterBackend(o.Grafana, "grafana")
+		if o.Mimir != "" {
+			telemetry.RegisterBackend(mimirAPI(o.Mimir), "mimir")
+		} else {
+			telemetry.RegisterBackend(o.Prom, "prometheus")
+		}
+		telemetry.RegisterBackend(o.Loki, "loki")
 	}
-	telemetry.RegisterBackend(o.Loki, "loki")
 	ctx, span := telemetry.Tracer().Start(ctx, "tvt.scan", trace.WithAttributes(
 		attribute.Int("tvt.window_days", o.Window),
 		attribute.String("tvt.grafana_edition", o.GrafanaEdition),

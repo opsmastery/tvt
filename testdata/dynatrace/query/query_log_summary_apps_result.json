@@ -1,0 +1,110 @@
+{
+  "state": "SUCCEEDED",
+  "progress": 100,
+  "result": {
+    "records": [
+      {
+        "query_string": "fetch dt.davis.problems, from: now()-1m, to: now()\n  | filter isNull(dt.davis.is_duplicate) OR not(dt.davis.is_duplicate)\n  | filter event.status == \"*\"\n\n  | summarize count = count()",
+        "table": "",
+        "client.source": null,
+        "client.application_context": "dynatrace.davis.problems",
+        "tvt_context": null,
+        "runs": "27",
+        "first": "2026-12-19T21:59:30.999000000Z",
+        "last": "2026-12-20T03:46:19.733000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries avg(tvt.seed.checkout.cart_value), by: {region}",
+        "table": "",
+        "client.source": "https://dashboardsapp--abc12345.prod18.apps.dynatrace.com/ui/dashboard/00000000-0000-4000-8000-000000000002",
+        "client.application_context": "dynatrace.dashboards",
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-20T03:46:09.722000000Z",
+        "last": "2026-12-20T03:46:09.722000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      },
+      {
+        "query_string": "timeseries sum(tvt.seed.checkout.requests), by: {region}",
+        "table": "",
+        "client.source": "https://dashboardsapp--abc12345.prod18.apps.dynatrace.com/ui/dashboard/00000000-0000-4000-8000-000000000002",
+        "client.application_context": "dynatrace.dashboards",
+        "tvt_context": null,
+        "runs": "1",
+        "first": "2026-12-20T03:46:09.743000000Z",
+        "last": "2026-12-20T03:46:09.743000000Z",
+        "users": "1",
+        "failed": "0",
+        "scanned_bytes": 0.0
+      }
+    ],
+    "types": [
+      {
+        "indexRange": [
+          0,
+          1
+        ],
+        "mappings": {
+          "query_string": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "client.source": {
+            "type": "string"
+          },
+          "client.application_context": {
+            "type": "undefined"
+          },
+          "tvt_context": {
+            "type": "undefined"
+          },
+          "runs": {
+            "type": "long"
+          },
+          "first": {
+            "type": "timestamp"
+          },
+          "last": {
+            "type": "timestamp"
+          },
+          "users": {
+            "type": "long"
+          },
+          "failed": {
+            "type": "long"
+          },
+          "scanned_bytes": {
+            "type": "double"
+          }
+        }
+      }
+    ],
+    "metadata": {
+      "grail": {
+        "analysisTimeframe": {
+          "end": "2026-12-20T03:47:54.526903008Z",
+          "start": "2026-12-13T03:47:54.526903008Z"
+        },
+        "canonicalQuery": "fetch dt.system.events, from:now() - 7d, scanLimitGBytes:1\n| filter event.kind == \"QUERY_EXECUTION_EVENT\"\n| fieldsAdd tvt_context = if(client.client_context == \"tvt\" OR client.client_context == \"tvt-capture\", client.client_context)\n| summarize by:{query_string, table, client.source, client.application_context, tvt_context}, {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}\n| sort runs desc\n| limit 100000",
+        "dqlVersion": "V1_0",
+        "executionTimeMilliseconds": 40,
+        "locale": "und",
+        "notifications": [],
+        "query": "fetch dt.system.events, from: now()-7d, scanLimitGBytes: 1 | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fieldsAdd tvt_context = if(client.client_context == \"tvt\" or client.client_context == \"tvt-capture\", client.client_context) | summarize {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}, by: {query_string, table, client.source, client.application_context, tvt_context} | sort runs desc | limit 100000",
+        "queryId": "00000000-0000-4000-8000-000000000002",
+        "sampled": false,
+        "scannedBytes": 0,
+        "scannedDataPoints": 0,
+        "scannedRecords": 0,
+        "timezone": "Z"
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # S22: Dynatrace cost
 
-**Status:** Planned.
+**Status:** In progress: item 1 (the `dynatrace:` block, strict, `docs/pricecard.md`) and item 2 (preset `dynatrace-dps`, read from the public rate card on Dec 20, 2026) are written. Every metric key is priced by data points ingested (`sum(key, rollup: count)`, checked on the tenant for custom keys; ten keys to a query, Grail's limit). Built-in `dt.*` keys are priced like custom ones since Dec 20 and say so: too high where a contract includes them. Item 3 is written: `tvt pricecard import --source dynatrace` reads the rate card in force from the Account Management API, checked on the trial tenant on Dec 20. Item 4 is written: the scan reads billing usage events per capability, bucket, metric source and host (schema 34, `billed_usage`), each row with how its figure was arrived at. On the trial tenant the rows equal the account's booked usage and cost for the same days. Host monitoring and trace events were never seen, so they are stored unpriced. Open: reconciliation (item 5), included allotments. Fixtures for items 3 to 5 were captured on Dec 20 (`testdata/dynatrace/README.md`): the tenant now returns metric ingest billing events and account usage per capability.
 
 **Done when:** every fixture signal has a cost on both the preset and an imported card, and the reconciliation test fails when attribution is deliberately skewed.
 

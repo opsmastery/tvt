@@ -27,7 +27,8 @@ func cmdUsage(args []string, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, `usage: tvt usage [flags]
 
-Reads when each Datadog monitor, dashboard and SLO was last used, and writes
+Reads when each Datadog monitor, dashboard and SLO was last used, or with
+--source dynatrace when each Dynatrace dashboard was last opened, and writes
 it as a CSV (kind,id,last_used,source) for opsmk prune (ADR 0014). Read-only.
 
 last_used is the latest time the asset could have been used: a use tvt saw,
@@ -36,12 +37,13 @@ are listed as gaps.
 
 Credentials come from the environment: DD_API_KEY, DD_APP_KEY (monitors_read,
 dashboards_read, slos_read, and audit_logs_read for dashboard and SLO views)
-and DD_SITE for a site other than datadoghq.com.
+and DD_SITE for a site other than datadoghq.com. For Dynatrace:
+DT_ENVIRONMENT and DT_PLATFORM_TOKEN, as for tvt scan --source dynatrace.
 
 Flags:`)
 		fs.PrintDefaults()
 	}
-	fs.StringVar(&o.Source, "source", "datadog", "vendor to read (datadog)")
+	fs.StringVar(&o.Source, "source", "datadog", "vendor to read: datadog or dynatrace")
 	fs.StringVar(&o.Out, "out", "vendor-usage.csv", "CSV to write; - for standard output")
 	fs.BoolVar(&o.Gaps, "gaps", false, "list every asset without evidence")
 	if err := fs.Parse(args); err != nil {
@@ -54,11 +56,16 @@ Flags:`)
 		fs.Usage()
 		return exitUsage
 	}
-	if o.Source != "datadog" {
-		fmt.Fprintf(stderr, "tvt usage: unsupported source %q (supported: datadog)\n", o.Source)
+	run := runUsage
+	switch o.Source {
+	case "datadog":
+	case "dynatrace":
+		run = runDynatraceUsage
+	default:
+		fmt.Fprintf(stderr, "tvt usage: unsupported source %q (supported: datadog, dynatrace)\n", o.Source)
 		return exitUsage
 	}
-	if err := runUsage(context.Background(), o, os.Getenv, stdout, stderr); err != nil {
+	if err := run(context.Background(), o, os.Getenv, stdout, stderr); err != nil {
 		fmt.Fprintf(stderr, "tvt usage: %v\n", err)
 		return exitError
 	}
@@ -83,10 +90,10 @@ func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, s
 	summary := stdout
 	if o.Out == "-" {
 		summary = stderr // keep standard output for the CSV
-		if err := writeUsageCSV(stdout, r.Usage); err != nil {
+		if err := writeUsageCSV(stdout, "datadog", r.Usage); err != nil {
 			return err
 		}
-	} else if err := writeUsageFile(o.Out, r.Usage); err != nil {
+	} else if err := writeUsageFile(o.Out, "datadog", r.Usage); err != nil {
 		return err
 	}
 
@@ -121,11 +128,12 @@ func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, s
 	return nil
 }
 
-func writeUsageCSV(w io.Writer, rows []datadog.Usage) error {
+// writeUsageCSV writes the rows, each source prefixed with its vendor.
+func writeUsageCSV(w io.Writer, vendor string, rows []datadog.Usage) error {
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"kind", "id", "last_used", "source"})
 	for _, u := range rows {
-		_ = cw.Write([]string{u.Kind, u.ID, u.LastUsed.UTC().Format(time.RFC3339), "datadog:" + u.Source})
+		_ = cw.Write([]string{u.Kind, u.ID, u.LastUsed.UTC().Format(time.RFC3339), vendor + ":" + u.Source})
 	}
 	cw.Flush()
 	return cw.Error()
@@ -133,14 +141,14 @@ func writeUsageCSV(w io.Writer, rows []datadog.Usage) error {
 
 // writeUsageFile writes through a temporary file in the same folder,
 // renamed into place, so a failed run leaves no partial CSV.
-func writeUsageFile(path string, rows []datadog.Usage) error {
+func writeUsageFile(path, vendor string, rows []datadog.Usage) error {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
 	defer func() { _ = os.Remove(tmp) }() // a no-op once renamed
-	if err := writeUsageCSV(f, rows); err != nil {
+	if err := writeUsageCSV(f, vendor, rows); err != nil {
 		_ = f.Close()
 		return err
 	}

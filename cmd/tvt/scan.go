@@ -37,6 +37,7 @@ import (
 	"github.com/opsmastery/tvt/pkg/collect/prometheus"
 	"github.com/opsmastery/tvt/pkg/collect/runbook"
 	"github.com/opsmastery/tvt/pkg/collect/slo"
+	"github.com/opsmastery/tvt/pkg/collect/thanos"
 	"github.com/opsmastery/tvt/pkg/config"
 	"github.com/opsmastery/tvt/pkg/cost"
 	"github.com/opsmastery/tvt/pkg/graph"
@@ -52,6 +53,7 @@ import (
 const (
 	sourcePromQueryLog  = scan.SourcePromQueryLog
 	sourceMimirQueryLog = scan.SourceMimirQueryLog
+	sourceThanosQuery   = scan.SourceThanosQueryLog
 	sourceLokiQueryLog  = scan.SourceLokiQueryLog
 	sourceGrafanaLog    = scan.SourceGrafanaLog
 )
@@ -70,19 +72,23 @@ var (
 // environment (TVT_GRAFANA_TOKEN, TVT_PROM_TOKEN, TVT_LOKI_TOKEN), never flags,
 // so they don't end up in shell history or CI logs.
 type scanOptions struct {
+	// Source is what to scan: "grafana" (the default) or "dynatrace".
+	Source  string
 	Grafana string
 	Prom    string
 	Mimir   string
+	Thanos  string // Thanos Query Frontend in front of Prom
 	Loki    string
 	DB      string
 	Window  int // observation window in days
 	// PromQueryLogs and GrafanaLogs are log files or globs on this machine;
-	// MimirQueryLogs and LokiQueryLogs hold those backends' own logs (plain
-	// or in the CRI container log format).
-	PromQueryLogs  stringList
-	MimirQueryLogs stringList
-	LokiQueryLogs  stringList
-	GrafanaLogs    stringList
+	// MimirQueryLogs, ThanosQueryLogs and LokiQueryLogs hold those
+	// backends' own logs (plain or in the CRI container log format).
+	PromQueryLogs   stringList
+	MimirQueryLogs  stringList
+	ThanosQueryLogs stringList
+	LokiQueryLogs   stringList
+	GrafanaLogs     stringList
 	// AgentTelemetry are OTLP JSON files (the Collector's file exporter)
 	// holding agents' tool-call spans and log events (S15 item 7).
 	AgentTelemetry stringList
@@ -118,13 +124,16 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	var o scanOptions
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&o.Grafana, "grafana", "", "Grafana base URL (required)")
+	fs.StringVar(&o.Source, "source", "grafana", "what to scan: grafana (Grafana with Prometheus or Mimir, and Loki), or dynatrace (metrics only so far; DT_ENVIRONMENT and DT_PLATFORM_TOKEN)")
+	fs.StringVar(&o.Grafana, "grafana", "", "Grafana base URL (required unless --source dynatrace)")
 	fs.StringVar(&o.Prom, "prom", "", "Prometheus base URL")
 	fs.StringVar(&o.Mimir, "mimir", "", "Mimir base URL (alternative to --prom); /prometheus is appended if missing")
 	fs.StringVar(&o.Loki, "loki", "", "Loki base URL: rules and stream volume are collected")
 	fs.StringVar(&o.DB, "db", "tvt.db", "path to the usage graph database")
 	fs.IntVar(&o.Window, "window", 30, "observation window in days")
 	fs.Var(&o.PromQueryLogs, "prom-query-log", "Prometheus query log file or glob (repeatable; .gz is read)")
+	fs.StringVar(&o.Thanos, "thanos", "", "Thanos Query Frontend base URL in front of --prom: tvt sends its probe there, and every Prometheus signal also needs --thanos-query-log's coverage")
+	fs.Var(&o.ThanosQueryLogs, "thanos-query-log", "Thanos Query Frontend log file or glob with slow query lines (--query-frontend.log-queries-longer-than=-1s; repeatable; .gz is read)")
 	fs.Var(&o.MimirQueryLogs, "mimir-query-log", "Mimir log file or glob with query-frontend query stats lines (repeatable; .gz is read)")
 	fs.Var(&o.LokiQueryLogs, "loki-query-log", "Loki log file or glob with metrics.go query lines (repeatable; .gz is read)")
 	fs.Var(&o.AgentTelemetry, "agent-telemetry", "OTLP JSON file or glob of AI agent traces or logs (the Collector's file exporter): the queries their tool calls ran count as agent reads (repeatable; .gz is read)")
@@ -290,6 +299,10 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 	}
 	if !in.SLOsConfigured {
 		fmt.Fprintf(out, "%-12s not configured (slos.paths in tvt.yaml)\n", "slos")
+	}
+
+	if o.dynatrace() {
+		return runDynatraceScan(ctx, o, in, start, getenv, out)
 	}
 
 	// Query logs: each one tvt can probe gets the marker now, before
@@ -611,6 +624,13 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		fmt.Fprintf(out, "%-12s %s in rules and dashboards can't be resolved (only template variables to select by): read as every metric, assumed\n", "selectors", plural(unresolvable, "selector", "selectors"))
 	}
 
+	return finishScan(ctx, o, in, start, out)
+}
+
+// finishScan builds the graph from what a scan collected, prints its
+// summary and writes it, unless a backend failed on the way.
+func finishScan(ctx context.Context, o scanOptions, in scan.Inputs, start time.Time, out io.Writer) error {
+	var err error
 	var older int
 	if in.History, older, err = history(ctx, o.DB); err != nil {
 		return err
@@ -650,7 +670,9 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 	if len(in.Pipelines) > 0 {
 		fmt.Fprintf(out, "%-12s %s\n", "pipelines", pipelineSummary(in.Pipelines, g.PipelineTargets))
 	}
-	fmt.Fprintf(out, "%-12s %s\n", "overflow", overflowSummary(in, g.OverflowFindings))
+	if !o.dynatrace() {
+		fmt.Fprintf(out, "%-12s %s\n", "overflow", overflowSummary(in, g.OverflowFindings))
+	}
 	if in.SLOsConfigured {
 		fmt.Fprintf(out, "%-12s %s\n", "slo coverage", sloSummary(g.SLOFindings, len(in.Owners) > 0))
 	}
@@ -1098,6 +1120,11 @@ func write(ctx context.Context, sc *store.Scan, g scan.Output) error {
 			return err
 		}
 	}
+	for _, u := range g.BilledUsage {
+		if err := sc.PutBilledUsage(ctx, u); err != nil {
+			return err
+		}
+	}
 	for _, m := range g.Merged {
 		if err := sc.PutMerge(ctx, m); err != nil {
 			return err
@@ -1194,6 +1221,13 @@ func plural(n int, one, many string) string {
 }
 
 func (o scanOptions) validate() error {
+	switch o.Source {
+	case "", "grafana":
+	case "dynatrace":
+		return o.validateDynatrace()
+	default:
+		return fmt.Errorf("--source must be grafana or dynatrace, not %q", o.Source)
+	}
 	if o.Grafana == "" {
 		return errors.New("--grafana is required")
 	}
@@ -1209,7 +1243,7 @@ func (o scanOptions) validate() error {
 	if o.Retry.Base < 0 || o.Retry.Max < 0 || (o.Retry.Max > 0 && o.Retry.Base > o.Retry.Max) {
 		return errors.New("--retry-backoff and --retry-max must not be negative, and --retry-backoff must not exceed --retry-max")
 	}
-	for name, v := range map[string]string{"grafana": o.Grafana, "prom": o.Prom, "mimir": o.Mimir, "loki": o.Loki} {
+	for name, v := range map[string]string{"grafana": o.Grafana, "prom": o.Prom, "mimir": o.Mimir, "thanos": o.Thanos, "loki": o.Loki} {
 		if v == "" {
 			continue
 		}
@@ -1228,6 +1262,9 @@ func (o scanOptions) validate() error {
 	}
 	if len(o.MimirQueryLogs) > 0 && o.Mimir == "" {
 		return errors.New("--mimir-query-log needs --mimir")
+	}
+	if (o.Thanos != "" || len(o.ThanosQueryLogs) > 0) && o.Prom == "" {
+		return errors.New("--thanos and --thanos-query-log need --prom: Thanos fronts Prometheus")
 	}
 	if len(o.LokiQueryLogs) > 0 && o.Loki == "" {
 		return errors.New("--loki-query-log needs --loki")
@@ -1271,6 +1308,7 @@ func (o scanOptions) checkTokenTransport(getenv func(string) string) error {
 		{"grafana", o.Grafana, "TVT_GRAFANA_TOKEN"},
 		{"prom", o.Prom, "TVT_PROM_TOKEN"},
 		{"mimir", o.Mimir, "TVT_PROM_TOKEN"},
+		{"thanos", o.Thanos, "TVT_PROM_TOKEN"},
 		{"loki", o.Loki, "TVT_LOKI_TOKEN"},
 	}
 	for _, b := range backends {
@@ -1360,6 +1398,23 @@ func (o scanOptions) queryLogs(getenv func(string) string) []*queryLog {
 		}
 	} else {
 		out = append(out, prom)
+	}
+	if o.Thanos != "" || len(o.ThanosQueryLogs) > 0 {
+		t := &queryLog{source: sourceThanosQuery, flag: "thanos-query-log", label: "thanos log"}
+		if len(o.ThanosQueryLogs) > 0 {
+			t.reader = &thanos.QueryLog{Paths: o.ThanosQueryLogs, Now: scanNow, Archived: o.SkipProbe}
+			switch {
+			case o.SkipProbe:
+				t.archived = true
+			case o.Thanos != "":
+				c := prometheus.New(o.Thanos, promToken(getenv))
+				c.HTTP = scanHTTP
+				t.probe = c
+			default:
+				t.unprovable = "not proven: no --thanos URL to send tvt's probe query to"
+			}
+		}
+		out = append(out, t)
 	}
 	if o.Loki != "" {
 		l := &queryLog{source: sourceLokiQueryLog, flag: "loki-query-log", label: "loki log"}

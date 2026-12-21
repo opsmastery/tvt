@@ -1,0 +1,7 @@
+{
+  "query": "fetch dt.system.events, from: now()-35d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" and isNotNull(query_id) | dedup event.id | fields query_id, capability = event.type, billed_bytes = toLong(billed_bytes) | join [fetch dt.system.events, from: now()-35d | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fields query_id, query_string, table, bucket, source = client.source, app = client.application_context, context = client.client_context], on: {query_id}, kind: leftOuter, prefix: \"q.\" | summarize {queries = count(), billed_bytes = sum(billed_bytes)}, by: {capability, q.query_string, q.table, q.bucket, q.source, q.app, q.context} | sort billed_bytes desc | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

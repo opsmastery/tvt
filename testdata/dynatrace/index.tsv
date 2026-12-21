@@ -1,5 +1,5 @@
 file	status	bytes	request
-platform/bucket_definitions.json	200	8550	GET https://abc12345.apps.dynatrace.com/platform/storage/management/v1/bucket-definitions
+platform/bucket_definitions.json	200	8588	GET https://abc12345.apps.dynatrace.com/platform/storage/management/v1/bucket-definitions
 platform/slos.json	200	742	GET https://abc12345.apps.dynatrace.com/platform/slo/v1/slos
 platform/documents.json	200	254918	GET https://abc12345.apps.dynatrace.com/platform/document/v1/documents
 platform/document_1_content.json	200	591	GET https://abc12345.apps.dynatrace.com/platform/document/v1/documents/00000000-0000-4000-8000-000000000002/content
@@ -22,5 +22,28 @@ platform/settings_builtin_host_monitoring_mode.json	200	42	GET https://abc12345.
 platform/settings_builtin_host_monitoring.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
 account/subscriptions.json	200	179	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions
 account/rate_cards.json	200	6985	GET https://api.dynatrace.com/sub/v1/accounts/00000000-0000-4000-8000-000000000000/rate-cards
-account/cost.json	200	35	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/cost
-account/usage.json	200	35	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/usage
+account/cost.json	200	379	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/cost
+account/usage.json	200	1349	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/usage
+platform/settings_builtin_openpipeline_logs_routing.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_openpipeline_logs_ingest-sources.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_openpipeline_metrics_pipelines.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_openpipeline_metrics_routing.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/settings_builtin_logmonitoring_custom-log-source-settings.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/schema_builtin_host_monitoring_mode.json	200	2634	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas/builtin:host.monitoring.mode
+platform/schema_builtin_logmonitoring_log-storage-settings.json	200	6353	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas/builtin:logmonitoring.log-storage-settings
+platform/schema_builtin_openpipeline_logs_pipelines.json	200	69656	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas/builtin:openpipeline.logs.pipelines
+platform/schema_builtin_openpipeline_logs_routing.json	200	3191	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas/builtin:openpipeline.logs.routing
+platform/schema_builtin_openpipeline_metrics_pipelines.json	200	69677	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/schemas/builtin:openpipeline.metrics.pipelines
+platform/openpipeline_configuration_logs.json	404	53	GET https://abc12345.apps.dynatrace.com/platform/openpipeline/v1/configurations/logs
+platform/openpipeline_configuration_metrics.json	404	53	GET https://abc12345.apps.dynatrace.com/platform/openpipeline/v1/configurations/metrics
+platform/workflows.json	403	44	GET https://abc12345.apps.dynatrace.com/platform/automation/v1/workflows
+query/billing_usage_events_result.json	200	27192	POST query:execute
+query/billing_usage_summary_result.json	200	3256	POST query:execute
+query/query_spend_summary_result.json	200	2487	POST query:execute
+query/log_records_by_service_result.json	200	1749	POST query:execute
+query/log_pipeline_records_result.json	200	1552	POST query:execute
+query/host_billing_result.json	200	1900	POST query:execute
+account/subscription.json	200	2650	GET https://api.dynatrace.com/sub/v2/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001
+account/environments_cost.json	200	1559	GET https://api.dynatrace.com/sub/v3/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/environments/cost
+account/environments_usage.json	200	1426	GET https://api.dynatrace.com/sub/v3/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/environments/usage
+query/log_volume_by_source_result.json	200	1588	POST query:execute

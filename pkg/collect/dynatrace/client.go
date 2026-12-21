@@ -170,6 +170,10 @@ var ErrRefused = errors.New("request refused")
 type guard struct {
 	next  http.RoundTripper
 	extra []string
+	// tokenURL, when set, is the OAuth token endpoint the account reader
+	// may POST its client credentials to. Nothing else may be POSTed
+	// there, and the environment client leaves it empty.
+	tokenURL string
 }
 
 func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -182,6 +186,7 @@ func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
 	switch {
 	case req.Method == http.MethodGet:
 	case req.Method == http.MethodPost && req.URL.Path == QueryExecutePath:
+	case req.Method == http.MethodPost && g.tokenURL != "" && req.URL.RawQuery == "" && req.URL.String() == g.tokenURL:
 	default:
 		return nil, fmt.Errorf("dynatrace: %w: %s %s: the client only reads", ErrRefused, req.Method, req.URL.Path)
 	}
@@ -303,9 +308,16 @@ func errorMessage(body string) string {
 	var e struct {
 		Error struct {
 			Message string `json:"message"`
+			Details struct {
+				ErrorMessage string `json:"errorMessage"`
+			} `json:"details"`
 		} `json:"error"`
 	}
 	if json.Unmarshal([]byte(body), &e) == nil && e.Error.Message != "" {
+		// Grail puts a code in message and the sentence in details.
+		if d := e.Error.Details.ErrorMessage; d != "" && d != e.Error.Message {
+			return e.Error.Message + ": " + d
+		}
 		return e.Error.Message
 	}
 	return body

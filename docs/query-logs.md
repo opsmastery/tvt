@@ -9,6 +9,7 @@ Phase 0 spike 2 (Nov 8, 2026, tvt-lab: Prometheus 3.5.0, Loki 3.5.3, Mimir 2.16.
 | Prometheus | `query_log_file` in `prometheus.yml` (off by default) | JSON lines in a file | yes | client IP only | logged, tagged `ruleGroup` | no |
 | Loki | on by default at `log_level: info` | logfmt in Loki's own log | yes | `source=` only if the client sends `X-Query-Tags` | logged, `component=ruler` | no |
 | Mimir query-frontend | `frontend.log_queries_longer_than: -1s` (plus `query_stats_enabled: true`) | logfmt in Mimir's own log | yes | `user_agent`; tenant in `user=` | not logged (ruler queries ingesters directly in the default mode) | **yes**, with `log_query_request_headers` |
+| Thanos Query Frontend | `--query-frontend.log-queries-longer-than=-1s` | logfmt or JSON in its own log | yes | `remote_user` (basic auth, or a header) and `remote_addr` | logged when a Thanos Ruler queries through it, not told apart | **yes**, `grafana_dashboard_uid` and `grafana_panel_id` |
 | Grafana router log | `GF_SERVER_ROUTER_LOGGING=true` | logfmt in Grafana's own log | no | `uname` | n/a | dashboard loads only (`GET /api/dashboards/uid/:uid`, and Grafana 12's `GET /apis/dashboard.grafana.app/<version>/namespaces/<ns>/dashboards/<uid>/dto`) |
 
 **Correction to spike 1.** Grafana 12 *does* forward `X-Dashboard-Uid`, `X-Panel-Id` and `X-Grafana-Org-Id` to the datasource on `/api/ds/query`. Spike 1 saw no attribution because Prometheus doesn't log request headers. Mimir does when asked to, so on Mimir panel usage needs no expression matching. `X-Grafana-User` is not forwarded by default. With `[dataproxy] send_user_header = true` (`GF_DATAPROXY_SEND_USER_HEADER=true`) Grafana 12.1 forwards the login on both `/api/ds/query` and the datasource proxy (`/api/datasources/proxy/uid/...`), and Mimir logs it as `header_x_grafana_user=admin` (verified Nov 9).
@@ -69,17 +70,30 @@ With `GF_SERVER_ROUTER_LOGGING=true`, every request writes a `msg="Request Compl
 - No steady heartbeat: a quiet night logs nothing, so coverage is the share of the window after the first line.
 - One organization per scan for now. The line has `orgId`, and dashboard UIDs are only unique within an org.
 
-## Thanos: not read yet (issue #228)
+## Thanos Query Frontend
 
-tvt doesn't read Thanos logs yet. Behind Thanos, the Prometheus query log shows much less than it looks like it does:
+Behind Thanos, Grafana, Explore, scripts and agents query Thanos, not Prometheus. Thanos fetches series from each Prometheus through the sidecar's StoreAPI, which is not a PromQL query, so those reads never reach Prometheus's `query_log_file`. On an outside tester's stack (issue #228) the Prometheus query log held almost only rule evaluations. tvt reads Thanos Query Frontend's log for them:
 
-- Grafana and people in Explore query Thanos Query (or Thanos Query Frontend), not Prometheus. Thanos fetches series from each Prometheus through the sidecar's StoreAPI, which is not a PromQL query, so it never reaches Prometheus's `query_log_file`. On the tester's stack, the Prometheus query log held almost only rule evaluations.
-- Dashboard panels are still read from the dashboard JSON, as declared readers, so they stay protected. What tvt can't see is everything else sent through Thanos: Explore, scripts, agents and other API clients.
-- The probe still finds its marker in the Prometheus log, so tvt calls that log proven and complete. It is complete for Prometheus, but not for the reads that went through Thanos.
+```sh
+thanos query-frontend ... \
+  --query-frontend.log-queries-longer-than=-1s \
+  --query-frontend.slow-query-logs-user-header=X-Grafana-User   # optional: the Grafana user, not basic auth
+```
 
-Until tvt reads Thanos, list the scripts and agents you know query through it under `external_consumers` in `tvt.yaml`, so what they read stays kept. Treat every drop as a question for its owner: `tvt check` won't pass a drop the owner hasn't confirmed.
+`-1s` logs every request as a `msg="slow query detected"` line (logfmt, or JSON with `--log.format=json`): `path`, `remote_user`, `remote_addr`, `grafana_dashboard_uid`, `grafana_panel_id` (`-` when not from a panel) and one `param_<name>` per request parameter (`param_query`, `param_start`, `param_end`, `param_step`). With `--query-frontend.force-query-stats` it adds `total_samples_loaded`, which tvt reads as the query's cost. Verified against Thanos v0.39.2 in front of a Prometheus, Dec 18 (fixtures in `pkg/collect/thanos/testdata/`).
 
-What a Thanos reader will use, verified in Thanos's source (`internal/cortex/frontend/transport/handler.go`): Thanos Query Frontend with `--query-frontend.log-queries-longer-than=-1s` logs every `/api/v1` request as a logfmt `msg="slow query detected"` line with `path`, `remote_user`, `grafana_dashboard_uid`, `grafana_panel_id`, and one `param_<name>` per request parameter (`param_query`, `param_start`, `param_end`, `param_step`). With `--query-frontend.force-query-stats` it adds `total_samples_loaded`. Turn this on now, and ship the log to Loki, so the history is there when tvt reads it.
+```sh
+tvt scan --prom http://prometheus:9090 --prom-query-log prom-query.log \
+  --thanos http://thanos-query-frontend:9090 --thanos-query-log thanos-qfe.log ...
+```
+
+- Only `/api/v1/query` and `/api/v1/query_range` count. Metadata calls (labels, series) are logged too, and skipped.
+- The `msg="query stats"` lines that `force-query-stats` adds repeat each query without the Grafana fields, so tvt reads only the slow query lines. A log with query stats lines and no slow query lines fails the scan: the frontend runs without `log-queries-longer-than`.
+- The frontend doesn't log the user agent. Rule evaluations a Thanos Ruler sends through it count as ad hoc reads, which only keeps more. `remote_addr` is the client IP, so `clients` in `tvt.yaml` match it as they do on Prometheus.
+- tvt sends its probe to `--thanos` and waits for the marker in the log, as on Prometheus. Without `--thanos` the log is read but not proven: a gap, with no coverage.
+- **Coverage.** A read reaches only one of the two logs: through Thanos, or straight to Prometheus (rules, and clients that skip Thanos). So a Prometheus signal is as covered as the weaker of the two. With `--thanos` but no `--thanos-query-log`, the Thanos log covers nothing and every Prometheus candidate is held (`min_coverage`): its reads could have gone through Thanos unseen.
+- Not read: Thanos Query on its own, without the frontend. Its request logging doesn't record the query text. Put a query frontend in front of it, or list the clients you know under `external_consumers`.
+- Thanos credentials are `TVT_PROM_TOKEN` (and `TVT_PROM_USER`), as for `--prom`.
 
 ## Overhead (measured Nov 9)
 
@@ -141,8 +155,8 @@ X-Query-Tags: Source=tvt-probe                                           both
 - It selects no series (verified in the lab: Mimir logs it with `fetched_series_count=0`), and every reader drops it from usage.
 - Prometheus logs it as an API query (match on the text; Prometheus doesn't log headers). Mimir logs it with `header_x_query_tags="Source=tvt-probe"` when `X-Query-Tags` is in `log_query_request_headers`.
 - Loki (`/loki/api/v1/query`, instant) logs the marker as a `caller=metrics.go component=frontend query_type=metric ... source=tvt-probe` line, plus a querier line and a `query_type=stats` line for the bare selector (checked on the lab's Loki 3.5, Nov 15: in the container log within 3s). Only the frontend line proves the log; the reader drops every marker from usage by its text, so a proxy that strips `X-Query-Tags` doesn't turn it into a read. No stream carries the `tvt_query_log_probe` label, so it touches no chunk.
-- If the marker never appears, the probe request fails, or tvt can't send one (a Prometheus log in a `--mimir` scan), the source's coverage is 0 and the scan records the gap (`scan_sources.gap`). The log's queries still count: unknown means used.
-- So tvt must read the **live** log, not a copy made before the scan. Partners point `--prom-query-log` at the file Prometheus writes (or a mount of it), and `--mimir-query-log`/`--loki-query-log` at the backends' container logs: on Kubernetes the node's `/var/log/pods/...` files, which tvt reads in the CRI format. A log rebuilt from an archive is the exception: see the next section.
+- If the marker never appears, the probe request fails, or tvt can't send one (a Prometheus log in a `--mimir` scan, a Thanos log without `--thanos`), the source's coverage is 0 and the scan records the gap (`scan_sources.gap`). The log's queries still count: unknown means used.
+- So tvt must read the **live** log, not a copy made before the scan. Partners point `--prom-query-log` at the file Prometheus writes (or a mount of it), and `--mimir-query-log`/`--thanos-query-log`/`--loki-query-log` at the backends' container logs: on Kubernetes the node's `/var/log/pods/...` files, which tvt reads in the CRI format. A log rebuilt from an archive is the exception: see the next section.
 
 ## Rebuilding a 30-day log from Loki (issue #228)
 

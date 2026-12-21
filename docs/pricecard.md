@@ -43,6 +43,45 @@ as_of: 2026-11-08                     # when the numbers were copied
 
 Out of scope for v1: per-team or per-environment price overrides (Phase 2), and currency conversion.
 
+## Dynatrace
+
+A Dynatrace Platform Subscription card has a `dynatrace:` block: the price of one unit of each rate card capability, keyed as Dynatrace's Account Management API keys it.
+
+```yaml
+version: 1
+name: my-dynatrace-rates
+currency: USD
+dynatrace:
+  capabilities:
+    METRICS_INGEST: 0.0000015        # one metric data point ($0.15 per 100k)
+    LOG_MANAGEMENT_INGEST: 0.20      # one GiB
+```
+
+The preset `dynatrace-dps` holds the public list prices, before any discount: approximate, like every preset. Your own rates are in Account Management, under Subscription, and tvt can read them:
+
+```sh
+export DT_ACCOUNT_UUID=...            # the account, from the Account Management URL
+export DT_OAUTH_CLIENT_ID=...         # an OAuth client an account admin creates
+export DT_OAUTH_CLIENT_SECRET=...
+tvt pricecard import --source dynatrace --out dynatrace-rates.yaml
+```
+
+- The OAuth client needs the scopes `account-uac-read` and `account-env-read`. Both read. An account admin creates it in Account Management, under Identity and access management, OAuth clients.
+- The import sends two requests: one for a token to `sso.dynatrace.com`, and one GET for the rate cards to `api.dynatrace.com`. The token is held in memory only.
+- It writes the rate card in force today: the price of one unit of every capability, with the contract's own quote as a comment. With no card in force it writes nothing and names the periods the account has.
+- The file holds prices and the rate card's dates. It never holds the account, the client or a token. It is still your negotiated pricing: keep it out of public repos.
+- It does not replace an existing file without `--force`.
+
+Then set `pricecard: ./dynatrace-rates.yaml` in `tvt.yaml`. Without an OAuth client, copy the rates by hand into a card like the one above, or use the preset.
+
+What `tvt scan --source dynatrace` prices with it, so far:
+
+- **Every metric key**, by `METRICS_INGEST`. tvt counts the data points each key ingested in the last 9 days (Grail answers no further back), ten keys to a query, and scales that to a 30-day month. This is an estimate: Dynatrace bills metric ingest as one total and records nothing per key.
+- **Built-in keys (`dt.*`) are priced like custom ones**, and each says so in how its cost was worked out. The rate card has one price per metric data point and tvt cannot see which keys a contract includes. If host or application monitoring includes a key, or Dynatrace does not bill it (its self-monitoring and billing keys, say), that key's figure is too high. The scan line counts custom and built-in keys apart.
+- An included allotment of data points is not modeled, and nothing is reconciled against the bill yet. The other capabilities are accepted and not used yet: logs, spans and retention are not read.
+
+A card without a `dynatrace:` block prices nothing on a Dynatrace scan.
+
 ## Using a card
 
 In `tvt.yaml`, `pricecard:` is a file (relative to `tvt.yaml`) or the name of a shipped preset:

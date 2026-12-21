@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -30,7 +31,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 33
+const SchemaVersion = 34
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -563,6 +564,13 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 			if _, err := tx.ExecContext(ctx, q); err != nil {
 				return err
 			}
+		}
+	}
+	if from < 34 {
+		// billed_usage (S22 item 4) comes from the schema's CREATE TABLE
+		// IF NOT EXISTS, run before these steps.
+		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '34' WHERE key = 'schema_version'`); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()
@@ -1134,6 +1142,7 @@ type Scan struct {
 	overflow    *sql.Stmt
 	merge       *sql.Stmt
 	sent        *sql.Stmt
+	billed      *sql.Stmt
 	attr        *sql.Stmt
 }
 
@@ -1246,6 +1255,8 @@ func (s *Store) BeginScan(ctx context.Context, startedAt time.Time, windowDays i
 		{&sc.attr, `INSERT INTO stream_attrs (scan_id, stream, key, sampled_lines, lines, value_bytes, over_cap, max_bytes, distinct_values,
 			bytes_per_day, cap_bytes_per_day, cap_monthly, read, reader) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.sent, `INSERT INTO collector_sent (scan_id, pipeline, exporter, signal, sent) VALUES (?, ?, ?, ?, ?)`},
+		{&sc.billed, `INSERT INTO billed_usage (scan_id, capability, key, bucket, metric_source, host, events, quantity, unit, first_at, last_at, cost, method)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.merge, `INSERT OR IGNORE INTO merges (repo, proposal_scan, recommendation, signal_id, merged_at, first_scan, expected)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.overflow, `INSERT INTO overflow_findings (scan_id, signal, series, capped, readers) VALUES (?, ?, ?, ?, ?)`},
@@ -1502,6 +1513,49 @@ func (s *Store) StreamAttrs(ctx context.Context, scanID int64) ([]graph.StreamAt
 			return nil, err
 		}
 		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// PutBilledUsage records one capability's billed usage (S22 item 4).
+func (sc *Scan) PutBilledUsage(ctx context.Context, u graph.BilledUsage) error {
+	if err := sc.check(); err != nil {
+		return err
+	}
+	if u.Capability == "" || u.Method == "" {
+		return errors.New("store: billed usage: Capability and Method are required")
+	}
+	if u.Events <= 0 || u.First.IsZero() || u.Last.IsZero() {
+		return errors.New("store: billed usage: Events, First and Last are required")
+	}
+	for name, v := range map[string]float64{"Quantity": u.Quantity, "Cost": u.Cost} {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			return fmt.Errorf("store: billed usage: %s must be a finite number, zero or more", name)
+		}
+	}
+	_, err := sc.billed.ExecContext(ctx, sc.ID, u.Capability, u.Key, u.Bucket, u.MetricSource, u.Host, u.Events, u.Quantity, u.Unit,
+		u.First.UnixMilli(), u.Last.UnixMilli(), u.Cost, u.Method)
+	return wrap("billed usage", u.Capability, err)
+}
+
+// BilledUsage returns one scan's billed usage, by capability, bucket,
+// metric source and host.
+func (s *Store) BilledUsage(ctx context.Context, scanID int64) ([]graph.BilledUsage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT capability, key, bucket, metric_source, host, events, quantity, unit, first_at, last_at, cost, method
+		FROM billed_usage WHERE scan_id = ? ORDER BY capability, bucket, metric_source, host`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []graph.BilledUsage
+	for rows.Next() {
+		var u graph.BilledUsage
+		var first, last int64
+		if err := rows.Scan(&u.Capability, &u.Key, &u.Bucket, &u.MetricSource, &u.Host, &u.Events, &u.Quantity, &u.Unit, &first, &last, &u.Cost, &u.Method); err != nil {
+			return nil, err
+		}
+		u.First, u.Last = time.UnixMilli(first).UTC(), time.UnixMilli(last).UTC()
+		out = append(out, u)
 	}
 	return out, rows.Err()
 }

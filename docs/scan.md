@@ -16,6 +16,7 @@ tvt scan --grafana https://grafana.example.com \
 
 | Flag | Default | What |
 | --- | --- | --- |
+| `--source` | `grafana` | What to scan. `dynatrace` reads a Dynatrace environment instead: see [Dynatrace](#dynatrace) |
 | `--grafana` | (required) | Grafana base URL: dashboards, library panels, datasources, alert rules |
 | `--grafana-edition` | `oss` | `cloud` reads dashboard views from Grafana Cloud's Usage Insights, and sends `TVT_PROM_USER` and `TVT_LOKI_USER` with the tokens as basic auth. See [grafana-cloud.md](grafana-cloud.md) |
 | `--prom` / `--mimir` | (one, for metrics) | The metrics backend. `--mimir` reads Mimir's cardinality API (`limits.cardinality_analysis_enabled: true`); `/prometheus` is appended if missing |
@@ -23,6 +24,8 @@ tvt scan --grafana https://grafana.example.com \
 | `--grafana-log` | | Grafana's log with `GF_SERVER_ROUTER_LOGGING=true`. Without it, no dashboard counts as viewed (OSS) |
 | `--prom-query-log` | | Prometheus query log (`query_log_file`) |
 | `--mimir-query-log` | | Mimir query-frontend log with query stats lines |
+| `--thanos` | | Thanos Query Frontend in front of `--prom`. tvt sends its probe there, and a Prometheus signal is only as covered as the Thanos log. See [query-logs.md](query-logs.md#thanos-query-frontend) |
+| `--thanos-query-log` | | Thanos Query Frontend log with slow query lines (`--query-frontend.log-queries-longer-than=-1s`) |
 | `--loki-query-log` | | Loki's own log, with its `metrics.go` query lines |
 | `--agent-telemetry` | | AI agents' own traces or logs as OTLP JSON (the Collector's `file` exporter). The queries their tool calls ran count as agent reads. See [Agent telemetry](#agent-telemetry) |
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
@@ -53,6 +56,47 @@ A query such as `rate({job="shop"}[5m])` names no metric. For those in rules, da
 
 What a signal costs comes from the backends: series counts and per-label cardinality, stream bytes, and your price card ([pricecard.md](pricecard.md)).
 
+## Dynatrace
+
+`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans, classic dashboards and cost are not read yet.
+
+```sh
+export DT_ENVIRONMENT=abc12345     # the abc12345 in abc12345.apps.dynatrace.com
+export DT_PLATFORM_TOKEN=...       # a platform token, read scopes only
+tvt scan --source dynatrace --window 30
+```
+
+`--grafana`, `--prom`, `--mimir`, `--loki` and the log file flags don't apply. `--db`, `--window`, `--config` and the retry flags do.
+
+What it reads, all read-only:
+
+| What | From | Becomes |
+| --- | --- | --- |
+| Metric keys and their series counts, as written in the last 9 days (Dynatrace answers this query for 10 days at most, whatever `--window` is) | One DQL query over the metrics table | Metric signals (`dt:metric:<key>`) |
+| Anomaly detectors | Settings, schema `builtin:davis.anomaly-detectors` | Alerts: a hard keep on what they read |
+| SLOs | The platform SLO API | A hard keep on what their indicator reads |
+| Dashboards and notebooks you made | The Document API | Stored charts. A dashboard the query log shows opened is a viewed dashboard, and what it charts is `keep_high`. An unopened one is weak evidence. Opening a notebook runs no query, so a notebook counts only when its query was run. Ready-made documents that ship with an app are not readers |
+| Executed queries | One DQL query over `dt.system.events`, grouped by query text and sender | See below |
+
+A logged query counts by who sent it. One sent with a token is an ad hoc read. One sent from a Dynatrace app (a dashboard, a notebook, another app) is a view, so its metric is `keep_high`. The Dashboards app names the dashboard on each query, which is how tvt knows which dashboard was opened and when. One Dynatrace ran itself (a detector's evaluation, for example) is a dependency, so its metric is a hard keep even when tvt didn't list the stored reader behind it. tvt's own queries carry the client context `tvt` and are dropped: they never count as use. tvt asks Dynatrace for counts only, so no user is named in what it reads.
+
+Before anything else, the scan checks that the token can read all five sources. If it can't, the scan stops with Dynatrace's own message, which names the missing scope, and writes nothing. A scan that couldn't list one kind of reader would call that reader's metrics unread.
+
+Every DQL query carries a scan limit and a record limit, and an answer that is partial, sampled or carries a warning fails the scan. The scan prints how many bytes its queries scanned. On the tenant ADR 0015 was written from, that was 0: neither query reads logs, spans or events.
+
+The query log's coverage is the share of the window since its earliest logged query. A new tenant has hours or days of it, so every candidate is held until the log covers `min_coverage` of the window. tvt does not yet see a hole inside the logged span.
+
+Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate, and a built-in `dt.*` key is priced like a custom one, which is too high where your contract includes it. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+
+Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
+
+- These events are Dynatrace's near real-time estimate of the bill, not the invoice. Each stored row says so, and says how its figure was arrived at. On the trial tenant they matched the account's booked usage and cost for the same days.
+- They arrive late. A metric ingest event showed up about four hours after the 15 minutes it bills.
+- No event names a metric key or a log source. What a key costs is still tvt's attribution.
+- tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
+- A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
+
+
 ## Agent telemetry
 
 AI agents now read telemetry too: an agent investigating an incident queries Prometheus, Mimir or Loki through an MCP server, a shell command or a fetch. When the query goes through a proxy, or to Grafana Cloud, which logs direct API queries without their text, the agent's own telemetry is the only record of what it read. Under the GenAI semantic conventions the query is in the `execute_tool` span's `gen_ai.tool.call.arguments`; coding agents also log it in their `tool_result` event's `tool_parameters` and `full_command`.
@@ -79,7 +123,7 @@ Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream 
 
 ## Scans from older versions
 
-Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
+Each scan records the tvt version that wrote it (since schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
 
 ## Coverage and gaps
 
