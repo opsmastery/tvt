@@ -40,7 +40,15 @@ type AlertTiming struct {
 	ScrapeSec float64 `json:"scrape_seconds"`
 	// Logs: a LogQL alert; lines are pushed, with no scrape interval.
 	Logs bool `json:"logs,omitempty"`
+	// ScrapeUnknown: a metric under the alert has no measured scrape
+	// interval, so the delay is at least what the known terms add up to.
+	// Not in the manifest: check brings its own interval.
+	ScrapeUnknown bool `json:"-"`
 }
+
+// AtLeast reports whether a term of the delay is unknown, so the delay at
+// the scan's intervals is a lower bound.
+func (a AlertTiming) AtLeast() bool { return a.ScrapeUnknown || a.IntervalSec == 0 }
 
 // RecordedTiming is a recording rule under an alert.
 type RecordedTiming struct {
@@ -87,11 +95,22 @@ func (a AlertTiming) Delay(scrapeSec float64, groupWait time.Duration) (time.Dur
 		rec = max(rec, r.IntervalSec)
 	}
 	total := scrapeSec + rng + rec + a.IntervalSec + a.ForSec + groupWait.Seconds()
-	terms := []string{dur(scrapeSec) + " scrape", dur(rng) + " range"}
+	scrape := dur(scrapeSec)
+	switch {
+	case a.ScrapeUnknown && scrapeSec == 0:
+		scrape = "unknown"
+	case a.ScrapeUnknown && scrapeSec == a.ScrapeSec:
+		scrape = "at least " + scrape
+	}
+	interval := dur(a.IntervalSec)
+	if a.IntervalSec == 0 {
+		interval = "unknown"
+	}
+	terms := []string{scrape + " scrape", dur(rng) + " range"}
 	if rec > 0 {
 		terms = append(terms, dur(rec)+" recording rule")
 	}
-	terms = append(terms, dur(a.IntervalSec)+" interval", dur(a.ForSec)+" for", dur(groupWait.Seconds())+" group_wait")
+	terms = append(terms, interval+" interval", dur(a.ForSec)+" for", dur(groupWait.Seconds())+" group_wait")
 	return time.Duration(total * float64(time.Second)), strings.Join(terms, " + ")
 }
 
@@ -146,7 +165,12 @@ func AlertTimings(in Input) []AlertTiming {
 			s := signals[sid]
 			if r, ok := recByName[s.Name]; ok {
 				a.Recorded = append(a.Recorded, RecordedTiming{Name: r.Name, IntervalSec: r.Interval.Seconds(), RangesSec: Ranges(r.Expr)})
+				// A Loki rule records from pushed lines: nothing to scrape.
+				if len(reads[r.ID]) == 0 && !strings.HasPrefix(r.ID, "rule:loki:") {
+					a.ScrapeUnknown = true
+				}
 				for _, base := range reads[r.ID] {
+					a.ScrapeUnknown = a.ScrapeUnknown || scrape[base] == 0
 					metrics[signals[base].Name] = true
 					for _, j := range jobs[base] {
 						js[j] = true
@@ -156,6 +180,7 @@ func AlertTimings(in Input) []AlertTiming {
 				continue
 			}
 			metrics[s.Name] = true
+			a.ScrapeUnknown = a.ScrapeUnknown || scrape[sid] == 0
 			for _, j := range jobs[sid] {
 				js[j] = true
 			}
@@ -170,8 +195,11 @@ func AlertTimings(in Input) []AlertTiming {
 		sort.Strings(a.Metrics)
 		sort.Strings(a.Jobs)
 		sort.Slice(a.Recorded, func(i, j int) bool { return a.Recorded[i].Name < a.Recorded[j].Name })
+		if len(reads[c.ID]) == 0 {
+			a.ScrapeUnknown = true
+		}
 		if a.Logs {
-			a.ScrapeSec = 0
+			a.ScrapeSec, a.ScrapeUnknown = 0, false
 		}
 		out = append(out, a)
 	}
@@ -199,7 +227,11 @@ func looksLogQL(expr string) bool {
 func DetectionLine(a AlertTiming, groupWait time.Duration, objectives map[string]time.Duration) (delay time.Duration, terms, finding string) {
 	delay, terms = a.Delay(a.ScrapeSec, groupWait)
 	if obj, ok := objectives[a.Severity]; ok && delay > obj {
-		finding = fmt.Sprintf("worst-case detection delay %s is past the %s objective %s (%s)", model.Duration(delay), a.Severity, model.Duration(obj), terms)
+		atLeast := ""
+		if a.AtLeast() {
+			atLeast = "at least "
+		}
+		finding = fmt.Sprintf("worst-case detection delay %s%s is past the %s objective %s (%s)", atLeast, model.Duration(delay), a.Severity, model.Duration(obj), terms)
 	}
 	return
 }
@@ -228,6 +260,7 @@ func detection(in Input, rows []Rule) int {
 		}
 		d, terms, finding := DetectionLine(a, gw, in.Objectives)
 		rows[i].Severity, rows[i].ForSec, rows[i].DetectionDelaySec, rows[i].DetectionTerms = a.Severity, a.ForSec, d.Seconds(), terms
+		rows[i].DetectionAtLeast = a.AtLeast()
 		if finding != "" {
 			rows[i].Findings = append(rows[i].Findings, RuleFinding{Kind: RulePastObjective, Detail: finding,
 				Fix: "shorten the alert's range window or for, or scrape its metrics more often; for a multiwindow burn-rate alert, its short window decides"})
