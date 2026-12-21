@@ -106,6 +106,12 @@ type Inputs struct {
 	// CollectorSent are the otelcol pipelines' exporter counters (S11
 	// item 4), passed through.
 	CollectorSent []graph.CollectorSent
+	// BilledUsage is the vendor's own billed usage per capability (S22
+	// item 4), stored as given.
+	BilledUsage []graph.BilledUsage
+	// Reconciliations compare tvt's attribution with the billed total per
+	// capability (S22 item 5), stored as given.
+	Reconciliations []graph.Reconciliation
 	// SelectorMetrics maps a label-only selector (SelectorKey) to the
 	// metric names the backend says carry those labels. A selector that
 	// names no metric resolves to these instead of every collected metric.
@@ -120,6 +126,9 @@ type Inputs struct {
 	Clients config.Clients
 	// SweepShare overrides DefaultSweepShare when positive.
 	SweepShare float64
+	// ReconcileTolerance is tvt.yaml reconcile_tolerance, 0 for the
+	// default. Build does not use it: the command that reconciles does.
+	ReconcileTolerance float64
 	// SLOs are the SLO definitions read from tvt.yaml's slos.paths;
 	// SLOsConfigured says paths were given (an empty list then means none
 	// exist, not that tvt didn't look). Every signal an SLI reads is a
@@ -208,8 +217,12 @@ type Output struct {
 	// Collector exporters' counters (item 4), as in Inputs.
 	Merged        []graph.Merge
 	CollectorSent []graph.CollectorSent
-	Signals       []graph.Signal
-	Consumers     []graph.Consumer
+	// BilledUsage is the vendor's own billed usage, and Reconciliations
+	// tvt's attribution against it, as in Inputs.
+	BilledUsage     []graph.BilledUsage
+	Reconciliations []graph.Reconciliation
+	Signals         []graph.Signal
+	Consumers       []graph.Consumer
 	// References link signals to the consumers whose queries read them,
 	// ordered by signal, consumer and via; each key appears once.
 	References []graph.Reference
@@ -269,6 +282,8 @@ func Build(in Inputs) (Output, error) {
 	var out Output
 	out.Merged = in.Merged
 	out.CollectorSent = in.CollectorSent
+	out.BilledUsage = in.BilledUsage
+	out.Reconciliations = in.Reconciliations
 	since := in.Start.Add(-in.Window)
 
 	// Signals and their costs.

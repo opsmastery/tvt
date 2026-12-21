@@ -58,7 +58,7 @@ What a signal costs comes from the backends: series counts and per-label cardina
 
 ## Dynatrace
 
-`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans, classic dashboards and cost are not read yet.
+`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans and classic dashboards are not read yet. Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
 
 ```sh
 export DT_ENVIRONMENT=abc12345     # the abc12345 in abc12345.apps.dynatrace.com
@@ -86,7 +86,31 @@ Every DQL query carries a scan limit and a record limit, and an answer that is p
 
 The query log's coverage is the share of the window since its earliest logged query. A new tenant has hours or days of it, so every candidate is held until the log covers `min_coverage` of the window. tvt does not yet see a hole inside the logged span.
 
-Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate, and a built-in `dt.*` key is priced like a custom one, which is too high where your contract includes it. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate. A built-in `dt.*` key is priced like a custom one unless the bill shows it wasn't billed (see Reconciliation below). See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+
+Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
+
+- These events are Dynatrace's near real-time estimate of the bill, not the invoice. Each stored row says so, and says how its figure was arrived at. On the trial tenant they matched the account's booked usage and cost for the same days.
+- They arrive late. A metric ingest event showed up about four hours after the 15 minutes it bills.
+- No event names a metric key or a log source. What a key costs is still tvt's attribution.
+- tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
+- A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
+
+Reconciliation: with a price card, the scan compares what it attributes in each capability with the billed total for the same days, and prints one `reconcile` line per capability. The two reconcile when they differ by at most `reconcile_tolerance` in `tvt.yaml`, a share of the billed total (default 0.05). Outside it the difference is stored and printed as unattributed. tvt never scales a signal's cost to make the totals meet.
+
+- Metric ingest is billed as one total, and tvt counts data points per key, so the totals show which keys the bill holds. If the custom keys' data points alone match the bill, the built-in `dt.*` keys were not billed: they cost nothing in this scan and say why. If all keys together match, built-in keys are billed like custom ones. If neither matches, tvt can't tell which built-in keys were billed: every key stays priced by its own data points, and the difference is unattributed.
+- The comparison covers the days Dynatrace counts metric data points over (9 at most), not the whole window. The bill is read a second time for those days.
+- Billing events arrive hours late, so tvt's count holds the newest hours and the billed one doesn't yet. On the trial tenant that was one round of the seed script: 8,093 counted on custom keys, 7,855 billed, 3.0 percent apart.
+- tvt attributes no signal in the log capabilities yet, so their whole billed amount shows as unattributed.
+- With no billing event at all there is nothing to compare, no `reconcile` line, and built-in keys stay priced like custom ones.
+
+Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
+
+- These events are Dynatrace's near real-time estimate of the bill, not the invoice. Each stored row says so, and says how its figure was arrived at. On the trial tenant they matched the account's booked usage and cost for the same days.
+- They arrive late. A metric ingest event showed up about four hours after the 15 minutes it bills.
+- No event names a metric key or a log source. What a key costs is still tvt's attribution.
+- tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
+- A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
 
 
 ## Agent telemetry
@@ -115,7 +139,7 @@ Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream 
 
 ## Scans from older versions
 
-Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
+Each scan records the tvt version that wrote it (since schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
 
 ## Coverage and gaps
 

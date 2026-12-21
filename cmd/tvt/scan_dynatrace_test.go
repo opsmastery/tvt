@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
 	"github.com/opsmastery/tvt/pkg/config"
+	"github.com/opsmastery/tvt/pkg/cost"
 	"github.com/opsmastery/tvt/pkg/graph"
 	"github.com/opsmastery/tvt/pkg/scan"
 	"github.com/opsmastery/tvt/pkg/score"
@@ -31,8 +34,14 @@ type fakeDynatrace struct {
 	mu     sync.Mutex
 	hits   []string
 	refuse map[string]string // path -> 403 body
-	// queryLog is the fixture answering the query log read.
-	queryLog string
+	// queryLog is the fixture answering the query log read, and billing
+	// the one answering the billing usage read (none: no billing event).
+	queryLog, billing string
+	// billingDays are the windows the billing usage read was asked for.
+	billingDays []string
+	// skew multiplies the custom keys' recorded data points (0: as
+	// recorded), to stand in for an attribution that is off.
+	skew float64
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -44,6 +53,30 @@ func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(b)
+}
+
+// billingQuery is the billing usage read, whatever its window.
+var billingQuery = regexp.MustCompile(`^fetch dt\.system\.events, from: now\(\)-(\d+)d, scanLimitGBytes: 1 \| filter event\.kind == "BILLING_USAGE_EVENT" \| dedup event\.id \| summarize `)
+
+// skewed serves a recorded data point answer with every count multiplied
+// by f.skew.
+func (f *fakeDynatrace) skewed(w http.ResponseWriter, name string) {
+	b, err := os.ReadFile(filepath.Join("../../testdata/dynatrace", name))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		f.t.Fatal(err)
+	}
+	rec := doc["result"].(map[string]any)["records"].([]any)[0].(map[string]any)
+	for k, v := range rec {
+		if n, ok := v.(float64); ok {
+			rec[k] = math.Round(n * f.skew)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(doc)
 }
 
 func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -68,10 +101,23 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+		case billingQuery.MatchString(b.Query):
+			f.mu.Lock()
+			f.billingDays = append(f.billingDays, billingQuery.FindStringSubmatch(b.Query)[1])
+			f.mu.Unlock()
+			if f.billing == "" {
+				io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+				return
+			}
+			f.file(w, f.billing)
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
 			f.file(w, f.queryLog)
 		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`tvt.seed.checkout.cart_value`, rollup: count), ") &&
 			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
+			if f.skew > 0 {
+				f.skewed(w, "query/metric_data_points_result.json")
+				return
+			}
 			f.file(w, "query/metric_data_points_result.json")
 		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`dt.") &&
 			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
@@ -119,7 +165,8 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newFakeDynatrace(t *testing.T) *fakeDynatrace {
 	t.Helper()
-	f := &fakeDynatrace{t: t, refuse: map[string]string{}, queryLog: "query/query_log_summary_result.json"}
+	f := &fakeDynatrace{t: t, refuse: map[string]string{}, queryLog: "query/query_log_summary_result.json",
+		billing: "query/billing_usage_summary_result.json"}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
@@ -507,8 +554,13 @@ func TestScanDynatraceCost(t *testing.T) {
 	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30, Config: cfg}, dynatraceEnv, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "52 metric keys priced by the data points ingested in the last 9 days, at dynatrace-dps: 9 custom, 43 built-in (dt.*)") {
-		t.Errorf("output:\n%s", out.String())
+	for _, want := range []string{
+		"52 metric keys priced by the data points ingested in the last 9 days, at dynatrace-dps: 9 custom, 43 built-in (dt.*), in no billing event of those days, so they cost nothing here",
+		"reconcile    Metrics - Ingest & Process: billed 7855 data points in the last 9 days, tvt attributes 8093: 3.0% more than was billed, within 5%",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
 	}
 	g := struct{ costs map[string]graph.Cost }{map[string]graph.Cost{}}
 	{
@@ -539,30 +591,24 @@ func TestScanDynatraceCost(t *testing.T) {
 			t.Errorf("%s costs %g a month, want %g", metric, got, want)
 		}
 	}
-	// A built-in key is priced the same way, and says what that assumes.
-	for metric, points := range map[string]float64{
-		"dt.billing.code_monitoring.usage": 86, "dt.sfm.server.monitored_entities.attribute_change_update_queue_size": 185159,
-	} {
-		c := g.costs["dt:metric:"+metric]
-		if want := points * perMonth; c.MonthlyCost < want*0.999 || c.MonthlyCost > want*1.001 {
-			t.Errorf("%s costs %g a month, want %g", metric, c.MonthlyCost, want)
-		}
-	}
+	// The bill of the same days holds the custom keys' data points and no
+	// more (7,855 billed, 8,093 counted on custom keys, 255,928 on
+	// built-in ones), so a built-in key costs nothing and says why.
 	custom, builtIn := 0, 0
 	for id, c := range g.costs {
-		if c.MonthlyCost <= 0 {
-			t.Errorf("%s is not priced", id)
-		}
 		if !strings.Contains(c.IntervalAssumed, "data points ingested") {
 			t.Errorf("%s: how = %q", id, c.IntervalAssumed)
 		}
 		if strings.HasPrefix(id, "dt:metric:dt.") {
 			builtIn++
-			if !strings.Contains(c.IntervalAssumed, "built-in metric, priced like a custom one") {
-				t.Errorf("%s: how = %q: a built-in key must say what its price assumes", id, c.IntervalAssumed)
+			if c.MonthlyCost != 0 || !strings.Contains(c.IntervalAssumed, "built-in metric, not billed: the billing events of the same days hold the custom keys' data points and no more") {
+				t.Errorf("%s costs %g, how = %q: a built-in key the bill does not hold costs nothing and says why", id, c.MonthlyCost, c.IntervalAssumed)
 			}
 		} else {
 			custom++
+			if c.MonthlyCost <= 0 {
+				t.Errorf("%s is not priced", id)
+			}
 			if strings.Contains(c.IntervalAssumed, "built-in") {
 				t.Errorf("%s: how = %q", id, c.IntervalAssumed)
 			}
@@ -581,4 +627,337 @@ var builtInBatches = map[string]int{
 	"dt.sfm.ingest.api.request_size":                                  2,
 	"dt.sfm.server.configured_data_retention.rum_non_aggregated_data": 3,
 	"dt.sfm.server.monitored_entities.overall_generic_entity_count":   4,
+}
+
+// billedUsageOf scans the fixtures with cfg ("" for none) and returns the
+// scan's output and its stored billed usage.
+func billedUsageOf(t *testing.T, cfg string) (string, []graph.BilledUsage) {
+	t.Helper()
+	dir := t.TempDir()
+	o := scanOptions{Source: "dynatrace", DB: filepath.Join(dir, "tvt.db"), Window: 30}
+	if cfg != "" {
+		o.Config = filepath.Join(dir, "tvt.yaml")
+		if err := os.WriteFile(o.Config, []byte(cfg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	st, err := store.Open(context.Background(), o.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, err := st.LatestScan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage, err := st.BilledUsage(context.Background(), info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), usage
+}
+
+// The billing usage events are stored per capability in the rate card's
+// unit, priced at the card, each with how the figure was arrived at.
+func TestScanDynatraceBilledUsage(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	out, usage := billedUsageOf(t, "pricecard: dynatrace-dps\n")
+	if want := "billing      4 capabilities billed in the last 30 days, in 4 rows by bucket, metric source and host: 0.011939 USD at dynatrace-dps. Dynatrace's estimate of the bill, not the invoice"; !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	// Each cost is the account's own booked cost for the same usage
+	// (testdata/dynatrace/account/environments_cost.json, both days).
+	want := []struct {
+		capability, key, bucket, source, unit string
+		quantity, cost                        float64
+	}{
+		{"Log Management & Analytics - Ingest & Process", "LOG_MANAGEMENT_INGEST", "default_logs", "", "GiB", 0.000778223, 0.0001464898 + 0.000009155},
+		{"Log Management & Analytics - Query", "LOG_MANAGEMENT_ANALYZE", "", "", "GiB scanned", 0.000004801, 1.68e-8},
+		{"Log Management & Analytics - Retain", "LOG_MANAGEMENT_RETAIN", "default_logs", "", "GiB-days", 0.001567719, 0.0000010979},
+		{"Metrics - Ingest & Process", "METRICS_INGEST", "default_metrics", "other", "data points", 7855, 0.0114255 + 0.000357},
+	}
+	if len(usage) != len(want) {
+		t.Fatalf("%d rows stored, want %d: %+v", len(usage), len(want), usage)
+	}
+	near := func(got, want float64) bool { return got > want*0.999 && got < want*1.001 }
+	var total float64
+	for i, w := range want {
+		u := usage[i]
+		if u.Capability != w.capability || u.Key != w.key || u.Bucket != w.bucket || u.MetricSource != w.source || u.Unit != w.unit || u.Host != "" {
+			t.Errorf("row %d = %+v, want %+v", i, u, w)
+		}
+		if !near(u.Quantity, w.quantity) || !near(u.Cost, w.cost) {
+			t.Errorf("%s: %g %s costing %g, want %g costing %g", u.Capability, u.Quantity, u.Unit, u.Cost, w.quantity, w.cost)
+		}
+		if !strings.Contains(u.Method, "billing usage event") || !strings.Contains(u.Method, "not the invoice") || !strings.Contains(u.Method, "at dynatrace-dps's "+w.key+" price") {
+			t.Errorf("%s: method = %q", u.Capability, u.Method)
+		}
+		if u.Events <= 0 || u.First.IsZero() || u.Last.Before(u.First) {
+			t.Errorf("%s: %d events from %s to %s", u.Capability, u.Events, u.First, u.Last)
+		}
+		total += u.Cost
+	}
+	// The subscription's budget shows 0.0119392595 used for these two days
+	// (account/subscription.json).
+	if !near(total, 0.0119392595) {
+		t.Errorf("billed usage costs %g in all, the account booked 0.0119392595", total)
+	}
+}
+
+// Without Dynatrace prices the usage is stored all the same, unpriced,
+// and says why.
+func TestScanDynatraceBilledUsageUnpriced(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	out, usage := billedUsageOf(t, "")
+	if !strings.Contains(out, "billing      4 capabilities billed in the last 30 days, in 4 rows by bucket, metric source and host. Dynatrace's estimate") {
+		t.Errorf("output:\n%s", out)
+	}
+	if len(usage) != 4 {
+		t.Fatalf("%d rows stored, want 4", len(usage))
+	}
+	for _, u := range usage {
+		if u.Cost != 0 || u.Quantity <= 0 || !strings.Contains(u.Method, "Not priced: the scan has no price card with Dynatrace rates") {
+			t.Errorf("%s: cost %g, quantity %g, method %q", u.Capability, u.Cost, u.Quantity, u.Method)
+		}
+	}
+}
+
+// A tenant with no billing event yet (the trial on its first day) scans,
+// and says nothing can be checked against the bill.
+func TestScanDynatraceNoBillingEvents(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.billing = ""
+	out, usage := billedUsageOf(t, "pricecard: dynatrace-dps\n")
+	if len(usage) != 0 {
+		t.Errorf("stored %+v from no billing event", usage)
+	}
+	if !strings.Contains(out, "billing      no billing usage event in the last 30 days, so nothing tvt attributes can be checked against the bill") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestDynatraceBilledUsageUnknownCapability(t *testing.T) {
+	card, err := cost.Load("dynatrace-dps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	got := dynatraceBilledUsage([]dynatrace.BilledUsage{
+		{Capability: "Full-Stack Monitoring", Host: "HOST-1", Events: 4, GiBHours: 64, First: at, Last: at},
+		{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at},
+	}, &card)
+	if u := got[0]; u.Key != "" || u.Quantity != 0 || u.Cost != 0 || u.Host != "HOST-1" || !strings.Contains(u.Method, "no recorded billing event of this capability") {
+		t.Errorf("a capability tvt has no recorded event for = %+v", u)
+	}
+	if u := got[1]; u.Cost != 0.0035 || u.Unit != "GiB scanned" {
+		t.Errorf("1 GiB scanned = %+v, want 0.0035", u)
+	}
+	delete(card.Dynatrace.Capabilities, "LOG_MANAGEMENT_ANALYZE")
+	if u := dynatraceBilledUsage([]dynatrace.BilledUsage{{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at}}, &card)[0]; u.Cost != 0 || !strings.Contains(u.Method, "dynatrace-dps has no LOG_MANAGEMENT_ANALYZE price") {
+		t.Errorf("a capability the card lacks = %+v", u)
+	}
+}
+
+// reconciled scans the fixtures with cfg and returns the output, the
+// stored reconciliations by rate card key and the stored costs by signal.
+func reconciled(t *testing.T, cfg string) (string, map[string]graph.Reconciliation, map[string]graph.Cost) {
+	t.Helper()
+	dir := t.TempDir()
+	o := scanOptions{Source: "dynatrace", DB: filepath.Join(dir, "tvt.db"), Window: 30, Config: filepath.Join(dir, "tvt.yaml")}
+	if err := os.WriteFile(o.Config, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	st, err := store.Open(context.Background(), o.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, err := st.LatestScan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := st.Reconciliations(context.Background(), info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]graph.Reconciliation{}
+	for _, r := range recs {
+		byKey[r.Key] = r
+	}
+	cs, err := st.Costs(context.Background(), info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	costs := map[string]graph.Cost{}
+	for _, c := range cs {
+		costs[c.SignalID] = c
+	}
+	return out.String(), byKey, costs
+}
+
+// builtInCost is what the fixtures' built-in keys cost a month in all.
+func builtInCost(costs map[string]graph.Cost) (total float64) {
+	for id, c := range costs {
+		if strings.HasPrefix(id, "dt:metric:dt.") {
+			total += c.MonthlyCost
+		}
+	}
+	return total
+}
+
+// The fixtures reconcile: the custom keys' data points are within 5
+// percent of the billed ones for the same days, and the difference is
+// stored, not spread over the keys.
+func TestScanDynatraceReconciliation(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	out, recs, costs := reconciled(t, "pricecard: dynatrace-dps\n")
+	// The bill is read for the window, and again for the days data
+	// points are counted over.
+	if got := strings.Join(f.billingDays, ","); got != "30,9" {
+		t.Errorf("billing read for %s days, want 30 and 9", got)
+	}
+	m := recs["METRICS_INGEST"]
+	if m.Billed != 7855 || m.Attributed != 8093 || m.Unattributed != -238 || !m.Within || m.Tolerance != 0.05 || m.Days != 9 || m.Unit != "data points" {
+		t.Errorf("metric ingest = %+v", m)
+	}
+	if want := -238 * 0.0000015; math.Abs(m.UnattributedCost-want) > 1e-12 {
+		t.Errorf("the difference costs %g, want %g", m.UnattributedCost, want)
+	}
+	for _, want := range []string{"tvt counted 8093 data points on 9 custom metric keys and 255928 on 43 built-in (dt.*) keys", "the built-in keys were not billed", "Billing events arrive hours late"} {
+		if !strings.Contains(m.Note, want) {
+			t.Errorf("note lacks %q: %s", want, m.Note)
+		}
+	}
+	if got := builtInCost(costs); got != 0 {
+		t.Errorf("built-in keys cost %g a month: the bill does not hold them", got)
+	}
+	// tvt attributes nothing in the log capabilities yet: all of each is
+	// unattributed, and says so.
+	for _, key := range []string{"LOG_MANAGEMENT_INGEST", "LOG_MANAGEMENT_RETAIN", "LOG_MANAGEMENT_ANALYZE"} {
+		r := recs[key]
+		if r.Billed <= 0 || r.Attributed != 0 || r.Unattributed != r.Billed || r.Within || r.UnattributedCost <= 0 || !strings.Contains(r.Note, "attributes no signal in this capability yet") {
+			t.Errorf("%s = %+v", key, r)
+		}
+	}
+	if len(recs) != 4 {
+		t.Errorf("%d reconciliations, want 4: %+v", len(recs), recs)
+	}
+	if !strings.Contains(out, "reconcile    Log Management & Analytics - Retain: billed 0.00156772 GiB-days in the last 9 days, tvt attributes 0: 100.0% of the bill unattributed, outside 5% (reconcile_tolerance): 0.00156772 GiB-days unattributed") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+// An attribution that is off does not reconcile: with the custom keys'
+// counts half again too high, neither they nor all keys match the bill.
+// The difference is reported and no key's cost is bent to hide it.
+func TestScanDynatraceReconciliationSkewed(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.skew = 1.5
+	out, recs, costs := reconciled(t, "pricecard: dynatrace-dps\n")
+	m := recs["METRICS_INGEST"]
+	// 12,140 counted on custom keys (8,093 x 1.5, each key rounded) plus
+	// 255,928 on built-in ones, against 7,855 billed.
+	if m.Within || m.Billed != 7855 || m.Attributed != 12140+255928 || m.Unattributed != 7855-(12140+255928) {
+		t.Errorf("skewed metric ingest = %+v", m)
+	}
+	if !strings.Contains(m.Note, "Neither the custom keys alone nor all keys together match the bill") {
+		t.Errorf("note: %s", m.Note)
+	}
+	if !strings.Contains(out, "outside 5% (reconcile_tolerance): -260213 data points unattributed") {
+		t.Errorf("output:\n%s", out)
+	}
+	// Every key keeps its own count's price: nothing is scaled to fit.
+	const perMonth = 30.0 / 9 * 0.0000015
+	if got, want := costs["dt:metric:tvt.seed.unused.debug_counter"].MonthlyCost, 10200*perMonth; got < want*0.999 || got > want*1.001 {
+		t.Errorf("the skewed key costs %g a month, want its own count's %g", got, want)
+	}
+	if got := builtInCost(costs); got <= 0 {
+		t.Error("built-in keys cost nothing, though the bill could not show they were not billed")
+	}
+}
+
+// The tolerance comes from tvt.yaml: at 1 percent the fixtures' 3
+// percent difference no longer reconciles.
+func TestScanDynatraceReconciliationTolerance(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	_, recs, costs := reconciled(t, "pricecard: dynatrace-dps\nreconcile_tolerance: 0.01\n")
+	if m := recs["METRICS_INGEST"]; m.Within || m.Tolerance != 0.01 {
+		t.Errorf("at 1%%: %+v", m)
+	}
+	if got := builtInCost(costs); got <= 0 {
+		t.Error("built-in keys cost nothing at a tolerance the custom keys do not meet")
+	}
+	_, recs, _ = reconciled(t, "pricecard: dynatrace-dps\nreconcile_tolerance: 0.04\n")
+	if m := recs["METRICS_INGEST"]; !m.Within || m.Tolerance != 0.04 {
+		t.Errorf("at 4%%: %+v", m)
+	}
+}
+
+func TestReconcileDynatrace(t *testing.T) {
+	card, err := cost.Load("dynatrace-dps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	metric := func(points int64) []dynatrace.BilledUsage {
+		return []dynatrace.BilledUsage{{Capability: metricIngestCapability, Bucket: "default_metrics", Events: 1, DataPoints: points, First: at, Last: at}}
+	}
+	m := metricPoints{customKeys: 2, builtInKeys: 3, customPoints: 1000, builtInPoints: 9000}
+	for _, c := range []struct {
+		name          string
+		billed        []dynatrace.BilledUsage
+		builtInBilled bool
+		within        bool
+		attributed    float64
+	}{
+		{"custom keys only", metric(1010), false, true, 1000},
+		{"all keys", metric(9900), true, true, 10000},
+		{"some built-in keys", metric(4000), true, false, 10000},
+		{"more than tvt saw", metric(20000), true, false, 10000},
+		{"less than the custom keys", metric(500), true, false, 10000},
+	} {
+		recs, builtInBilled := reconcileDynatrace(c.billed, m, 9, 0, &card)
+		if len(recs) != 1 {
+			t.Fatalf("%s: %+v", c.name, recs)
+		}
+		if r := recs[0]; builtInBilled != c.builtInBilled || r.Within != c.within || r.Attributed != c.attributed {
+			t.Errorf("%s: built-in billed %v, %+v", c.name, builtInBilled, r)
+		}
+	}
+	// No billing event at all: nothing to check against, nothing claimed.
+	if recs, builtInBilled := reconcileDynatrace(nil, m, 9, 0, &card); len(recs) != 0 || !builtInBilled {
+		t.Errorf("no billing events: %+v, built-in billed %v", recs, builtInBilled)
+	}
+	// Billing events, none for metrics: the counted points have no bill.
+	logs := []dynatrace.BilledUsage{{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at}}
+	recs, builtInBilled := reconcileDynatrace(logs, m, 9, 0, &card)
+	if len(recs) != 2 || !builtInBilled || recs[1].Capability != metricIngestCapability || recs[1].Within || recs[1].Billed != 0 {
+		t.Errorf("no metric billing event: %+v, built-in billed %v", recs, builtInBilled)
+	}
+	// With few built-in points both readings fit: the closer one wins.
+	small := metricPoints{customKeys: 2, builtInKeys: 1, customPoints: 1000, builtInPoints: 20}
+	if _, builtInBilled := reconcileDynatrace(metric(1019), small, 9, 0, &card); !builtInBilled {
+		t.Error("1,019 billed is closer to all keys' 1,020 than to the custom keys' 1,000")
+	}
+	if _, builtInBilled := reconcileDynatrace(metric(1001), small, 9, 0, &card); builtInBilled {
+		t.Error("1,001 billed is closer to the custom keys' 1,000")
+	}
+	// A capability with no recorded unit is not compared.
+	if recs, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, metricPoints{}, 9, 0, &card); len(recs) != 0 {
+		t.Errorf("an unpriced capability was reconciled: %+v", recs)
+	}
 }

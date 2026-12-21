@@ -65,6 +65,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.contexts = append(m.contexts, r.Header.Get(ClientContextHeader))
 		m.mu.Unlock()
 		q, _ := body["query"].(string)
+		if strings.HasPrefix(q, "fetch dt.system.events") && strings.Contains(q, `event.kind == "BILLING_USAGE_EVENT" | dedup event.id | summarize`) {
+			m.file(w, "query/billing_usage_summary_result.json")
+			return
+		}
 		if strings.HasPrefix(q, "fetch dt.system.events") {
 			m.file(w, "query/query_log_summary_result.json")
 			return

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -1653,5 +1654,102 @@ func TestMerges(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].FirstScan != first || !got[0].MergedAt.Equal(at) || got[0].Expected != 1.5 || got[0].SignalID != "prom:metric:x" {
 		t.Fatalf("merges %+v (first scan %d)", got, first)
+	}
+}
+
+func TestBilledUsage(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "tvt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	at := time.Date(2026, 12, 20, 15, 15, 0, 0, time.UTC)
+	sc, err := st.BeginScan(ctx, at, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []graph.BilledUsage{
+		{Capability: "Metrics - Ingest & Process", Key: "METRICS_INGEST", Bucket: "default_metrics", MetricSource: "other", Events: 5,
+			Quantity: 7855, Unit: "data points", First: at, Last: at.Add(time.Hour), Cost: 0.0117825, Method: "5 billing usage events summed"},
+		{Capability: "Full-Stack Monitoring", Host: "HOST-1", Events: 4, First: at, Last: at, Method: "not priced"},
+	}
+	for _, u := range rows {
+		if err := sc.PutBilledUsage(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, bad := range map[string]graph.BilledUsage{
+		"no capability": {Events: 1, First: at, Last: at, Method: "m"},
+		"no method":     {Capability: "X", Events: 1, First: at, Last: at},
+		"no events":     {Capability: "X", First: at, Last: at, Method: "m"},
+		"no time":       {Capability: "X", Events: 1, Method: "m"},
+		"negative cost": {Capability: "X", Events: 1, First: at, Last: at, Method: "m", Cost: -1},
+		"NaN quantity":  {Capability: "X", Events: 1, First: at, Last: at, Method: "m", Quantity: math.NaN()},
+	} {
+		if err := sc.PutBilledUsage(ctx, bad); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if err := sc.Finish(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.BilledUsage(ctx, sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sorted by capability: Full-Stack first.
+	want := []graph.BilledUsage{rows[1], rows[0]}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("billed usage = %+v\nwant %+v", got, want)
+	}
+	if other, err := st.BilledUsage(ctx, sc.ID+1); err != nil || len(other) != 0 {
+		t.Errorf("another scan's billed usage = %+v, %v", other, err)
+	}
+}
+
+func TestReconciliations(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "tvt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sc, err := st.BeginScan(ctx, time.Date(2026, 12, 20, 15, 15, 0, 0, time.UTC), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []graph.Reconciliation{
+		{Capability: "Metrics - Ingest & Process", Key: "METRICS_INGEST", Unit: "data points", Days: 9, Billed: 7855, Attributed: 8093,
+			Unattributed: -238, Tolerance: 0.05, Within: true, UnattributedCost: -0.000357, Note: "custom keys match"},
+		{Capability: "Log Management & Analytics - Retain", Key: "LOG_MANAGEMENT_RETAIN", Unit: "GiB-days", Days: 9, Billed: 0.0015,
+			Unattributed: 0.0015, Tolerance: 0.05, Note: "nothing attributed"},
+	}
+	for _, r := range rows {
+		if err := sc.PutReconciliation(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, bad := range map[string]graph.Reconciliation{
+		"no capability": {Days: 9, Tolerance: 0.05, Note: "n"},
+		"no note":       {Capability: "X", Days: 9, Tolerance: 0.05},
+		"no days":       {Capability: "X", Tolerance: 0.05, Note: "n"},
+		"NaN":           {Capability: "X", Days: 9, Tolerance: 0.05, Note: "n", Unattributed: math.NaN()},
+		"no tolerance":  {Capability: "X", Days: 9, Note: "n"},
+		"twice":         rows[0],
+	} {
+		if err := sc.PutReconciliation(ctx, bad); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if err := sc.Finish(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Reconciliations(ctx, sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []graph.Reconciliation{rows[1], rows[0]}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reconciliations = %+v\nwant %+v", got, want)
 	}
 }

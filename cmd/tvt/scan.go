@@ -215,6 +215,7 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		}
 		in.External, in.Owners, in.Clients, in.SweepShare = cfg.ExternalConsumers, cfg.Ownership.Owners, cfg.Clients, cfg.SweepShare
 		in.Records = cfg.Records
+		in.ReconcileTolerance = cfg.ReconcileTolerance
 		if in.OwnerSources, err = scan.LoadOwnerSources(cfg.Ownership); err != nil {
 			return err
 		}
@@ -1117,6 +1118,16 @@ func write(ctx context.Context, sc *store.Scan, g scan.Output) error {
 	}
 	for _, c := range g.CollectorSent {
 		if err := sc.PutCollectorSent(ctx, c); err != nil {
+			return err
+		}
+	}
+	for _, u := range g.BilledUsage {
+		if err := sc.PutBilledUsage(ctx, u); err != nil {
+			return err
+		}
+	}
+	for _, r := range g.Reconciliations {
+		if err := sc.PutReconciliation(ctx, r); err != nil {
 			return err
 		}
 	}

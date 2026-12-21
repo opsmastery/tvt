@@ -589,7 +589,8 @@ func Build(in Input, limit int) Report {
 		r.Ledger.Collector = collectorRates(in.Merges, in.Collector, in.ScanTimes)
 	}
 	r.Rules, r.Totals.RuleFindings = rules(consumers, in.RuleCosts, in.RuleFindings)
-	r.Totals.RuleFindings += detection(in, r.Rules)
+	r.Totals.RuleFindings += detection(in, r.Rules) + overlaps(r.Rules)
+	sortRules(r.Rules)
 	r.QueryLoad = queryLoad(consumers, in.QueryCosts)
 	r.SLOCoverage = sloCoverage(in.SLOFindings)
 	r.Totals.SLOFindings = len(in.SLOFindings)

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/tvt-logo-dark.svg">
+    <img src="docs/brand/tvt-logo-light.svg" alt="tvt" height="64">
+  </picture>
+</p>
+
 # tvt: Telemetry Value Tracker
 
 `tvt` finds the metrics, labels, log streams and span attributes that cost money but nobody uses. It then opens a pull request that drops, downsamples or reroutes them. It works across vendors and keeps humans in charge of every change.
@@ -10,7 +17,7 @@ Every signal tvt marks unread had no reader in your evidence window, and every g
 
 > Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus (also behind Thanos Query Frontend), Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
 >
-> Dynatrace is early and on `main` only, not in a release yet: `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([scan.md](docs/scan.md#dynatrace)). It prices nothing, reads no logs or spans, and proposes no change. Datadog is read by `tvt usage` only.
+> Dynatrace is early and on `main` only, not in a release yet: `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([scan.md](docs/scan.md#dynatrace)). With a Dynatrace price card it estimates what each key costs and checks the total against Dynatrace's billing events. It reads no logs or spans, and proposes no change. Datadog is read by `tvt usage` only.
 
 ## Install
 
@@ -28,6 +35,7 @@ On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest
 | `tvt check` | The CI gate: refuses a change that breaks an alert, SLO, viewed dashboard or record | [check.md](docs/check.md) |
 | `tvt confirm` | Records an owner's confirm, dismiss or keep on the PR | [confirm.md](docs/confirm.md) |
 | `tvt usage` | Writes when each Datadog monitor, dashboard and SLO was last used, or each Dynatrace dashboard was last opened, for `opsmk prune` | [usage.md](docs/usage.md) |
+| `tvt pricecard import` | Reads your negotiated Dynatrace rate card from the Account Management API and writes it as a price card | [pricecard.md](docs/pricecard.md#dynatrace) |
 | `tvt version` | The version, commit and build date | [version.md](docs/version.md) |
 
 ```sh

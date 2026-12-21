@@ -201,6 +201,8 @@ A stream the dormant rules hold (an error stream by name, or a tier 0 or 1 owner
 
 Queries compare with whitespace and enclosing parentheses ignored (Loki logs `(a > 20)` for `a > 20`). An unknown interval, an unread log or no logged evaluation leaves the cost unknown with the reason (`cost_unknown`), never zero. Rows give `evals_per_day`, `samples_per_eval`/`bytes_per_eval` and their daily totals, and how many evaluations the means come from. No price card prices query work yet, so rules carry no money figure on any backend (on Grafana Cloud findings ship without one by design).
 
+**Worst-case time to page** (S13 item 1). Each alert row has `detection_delay_seconds`, how long a problem can go on before its page is sent, and `detection_terms`, the parts that add up to it: scrape interval, longest range window, a recording rule's interval when the alert reads one, the group interval, `for` and Alertmanager's `group_wait` (`docs/check.md`, "Detection delay"). Log alerts have no scrape term. When tvt has no measured scrape interval for a metric the alert reads, or no group interval, the part says `unknown` and `detection_at_least` is true: the delay is a lower bound. Past the severity's objective in `tvt.yaml`, the row gets a `past_detection_objective` finding.
+
 **Findings**, each with a detail and its fix:
 
 | Kind | When | Fix |
@@ -213,6 +215,7 @@ Queries compare with whitespace and enclosing parentheses ignored (Loki logs `(a
 | `duplicate_rule` | another rule of the same ruler and kind has the same expression; both copies are flagged, each naming the other | keep one |
 | `unread_recording_rule` | nothing but sweeps reads a recording rule's output | remove the rule |
 | `no_series` | a PromQL rule whose every directly read metric has no series in the TSDB, so it can never return anything (broken, not unused); rules `parse.UsesAbsence` matches are skipped | fix the metric name or delete the rule |
+| `overlaps_specific_alert` | an alert (Prometheus or Mimir ruler) fires for targets a more specific alert on the same ruler also covers: same metric, functions and comparison direction, with extra label matchers. Thresholds, `for` and range windows may differ. The label must survive the wildcard's aggregations, so `sum(x)` never overlaps `x{queue="a"}` (S13 item 4) | add the matcher given (`queue!="payments"`) to the wildcard, once the specific alert covers what it did there |
 | `group_slower_than_interval` | the group's last evaluation (rules API `evaluationTime`) took longer than its interval | split the group or lengthen the interval |
 
 Not yet: a "broad stream selector" finding (no lab case to check it against), and `no_series` over the whole window rather than the scan's TSDB head. The scan prints a `rules` line (`16 of 16 priced from logged evaluations, 10 findings (duplicate_rule 2, …)`). Golden: `TestRuleFindings` on the benchmark's `rule-efficiency` state, against tvt-lab's `rule_findings:`; every lab rule is listed there or under `no_findings`, so any other finding fails.

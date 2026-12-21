@@ -32,6 +32,7 @@ Commands:
   check     CI gate: fail if a config change drops data an alert, SLO or viewed dashboard uses
   confirm   Record an owner decision (confirm, dismiss, keep) in a pipeline repo
   usage     Write when each Datadog monitor, dashboard and SLO was last used (read-only)
+  pricecard Import your negotiated Dynatrace rate card as a price card (read-only)
   version   Print version information
 
 Run 'tvt <command> -h' for command flags.
@@ -63,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdConfirm(rest, stdout, stderr)
 	case "usage":
 		return cmdUsage(rest, stdout, stderr)
+	case "pricecard":
+		return cmdPricecard(rest, stdout, stderr)
 	case "version", "--version":
 		fmt.Fprintln(stdout, "tvt", version.String())
 		return exitOK
