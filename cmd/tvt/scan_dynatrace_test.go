@@ -42,6 +42,9 @@ type fakeDynatrace struct {
 	// whose records are served after queryLog's: the tenant's one answer
 	// held both, and each recorded file is a cut of it.
 	queryLogMore string
+	// hosts, when set, is the records array the host billing read is
+	// answered with: the tenant recorded none, so a host row is made up.
+	hosts string
 	// billingDays are the windows the billing usage read was asked for.
 	billingDays []string
 	// skew multiplies the custom keys' recorded data points (0: as
@@ -143,6 +146,18 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f.file(w, f.billing)
+		case strings.HasPrefix(b.Query, "fetch dt.system.events") && strings.Contains(b.Query, "isNotNull(query_id)"):
+			// The query spend read: billing events joined to the query log.
+			f.file(w, "query/query_spend_summary_result.json")
+		case strings.HasPrefix(b.Query, "timeseries records = sum(dt.log.status_per_entity_count), by: {service.name, status, orig.dt.system.bucket, dt.openpipeline.source}, from: now()-9d, interval: 24h"):
+			f.file(w, "query/log_records_by_service_result.json")
+		case strings.HasPrefix(b.Query, "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), ") &&
+			strings.Contains(b.Query, "by: {dt.entity.host}, union: true, from: now()-9d, interval: 24h"):
+			if f.hosts != "" {
+				io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":`+f.hosts+`,"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+				return
+			}
+			f.file(w, "query/host_billing_result.json")
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
 			if f.queryLogMore != "" {
 				f.joined(w, f.queryLog, f.queryLogMore)
@@ -188,6 +203,14 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.file(w, "platform/settings_builtin_anomaly-detection_metric-events.json")
 	case p == "/platform/classic/environment-api/v2/settings/objects":
 		f.file(w, "platform/settings_builtin_davis_anomaly-detectors.json")
+	case p == "/platform/storage/management/v1/bucket-definitions":
+		if got := r.URL.Query().Get("add-fields"); got != "estimatedUncompressedBytes,records" {
+			f.t.Errorf("bucket definitions asked with add-fields=%q", got)
+		}
+		f.file(w, "platform/bucket_definitions.json")
+	case strings.HasPrefix(p, "/platform/classic/environment-api/v2/settings/schemas/"):
+		id := strings.TrimPrefix(p, "/platform/classic/environment-api/v2/settings/schemas/")
+		f.file(w, "platform/schema_"+strings.NewReplacer(":", "_", ".", "_").Replace(id)+".json")
 	case p == "/platform/automation/v1/workflows":
 		// As recorded: the trial's token may not list workflows.
 		w.WriteHeader(403)
@@ -389,7 +412,7 @@ func TestScanDynatrace(t *testing.T) {
 	if strings.Contains(rd.Gap, "classic metric event") {
 		t.Errorf("the tenant has no classic metric event: %s", rd.Gap)
 	}
-	if want := "footprint    15 requests (Documents 4, Grail query 5, SLOs 2, Settings 3, Workflows 1), 0 writes; 0 bytes scanned by tvt's queries; each query capped at 1 GiB scanned, and none reads logs, spans or events; skipped: Workflows"; !strings.Contains(out.String(), want) {
+	if want := "footprint    19 requests (Buckets 1, Documents 4, Grail query 8, SLOs 2, Settings 3, Workflows 1), 0 writes; 0 bytes scanned by tvt's queries; each query capped at 1 GiB scanned, and none reads logs, spans or events; skipped: Workflows"; !strings.Contains(out.String(), want) {
 		t.Errorf("output lacks %q:\n%s", want, out.String())
 	}
 	fp, err := st.Footprint(ctx, info.ID)
@@ -410,7 +433,7 @@ func TestScanDynatrace(t *testing.T) {
 	f.mu.Lock()
 	hits := int64(len(f.hits))
 	f.mu.Unlock()
-	if requests != hits || len(fp) != 5 {
+	if requests != hits || len(fp) != 6 {
 		t.Errorf("footprint holds %d requests in %d APIs, the tenant got %d", requests, len(fp), hits)
 	}
 	scores, err := st.Scores(ctx, info.ID)
@@ -923,18 +946,19 @@ func TestScanDynatraceReconciliation(t *testing.T) {
 	if got := builtInCost(costs); got != 0 {
 		t.Errorf("built-in keys cost %g a month: the bill does not hold them", got)
 	}
-	// tvt attributes nothing in the log capabilities yet: all of each is
-	// unattributed, and says so.
-	for _, key := range []string{"LOG_MANAGEMENT_INGEST", "LOG_MANAGEMENT_RETAIN", "LOG_MANAGEMENT_ANALYZE"} {
+	// Log ingest and retention are attributed to buckets as billed, and
+	// log queries to the billed queries the query log holds.
+	for key, note := range map[string]string{"LOG_MANAGEMENT_INGEST": "Attributed to buckets", "LOG_MANAGEMENT_RETAIN": "Attributed to buckets",
+		"LOG_MANAGEMENT_ANALYZE": "Attributed to the queries the query log holds"} {
 		r := recs[key]
-		if r.Billed <= 0 || r.Attributed != 0 || r.Unattributed != r.Billed || r.Within || r.UnattributedCost <= 0 || !strings.Contains(r.Note, "attributes no signal in this capability yet") {
+		if r.Billed <= 0 || r.Attributed != r.Billed || r.Unattributed != 0 || !r.Within || r.UnattributedCost != 0 || !strings.Contains(r.Note, note) {
 			t.Errorf("%s = %+v", key, r)
 		}
 	}
 	if len(recs) != 4 {
 		t.Errorf("%d reconciliations, want 4: %+v", len(recs), recs)
 	}
-	if !strings.Contains(out, "reconcile    Log Management & Analytics - Retain: billed 0.00156772 GiB-days in the last 9 days, tvt attributes 0: 100.0% of the bill unattributed, outside 5% (reconcile_tolerance): 0.00156772 GiB-days unattributed") {
+	if !strings.Contains(out, "reconcile    Log Management & Analytics - Retain: billed 0.00156772 GiB-days in the last 9 days, tvt attributes 0.00156772: they match") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -1010,7 +1034,7 @@ func TestReconcileDynatrace(t *testing.T) {
 		{"more than tvt saw", metric(20000), true, false, 10000},
 		{"less than the custom keys", metric(500), true, false, 10000},
 	} {
-		recs, builtInBilled := reconcileDynatrace(c.billed, m, 9, 0, &card)
+		recs, builtInBilled := reconcileDynatrace(c.billed, nil, m, 9, 0, &card)
 		if len(recs) != 1 {
 			t.Fatalf("%s: %+v", c.name, recs)
 		}
@@ -1019,25 +1043,25 @@ func TestReconcileDynatrace(t *testing.T) {
 		}
 	}
 	// No billing event at all: nothing to check against, nothing claimed.
-	if recs, builtInBilled := reconcileDynatrace(nil, m, 9, 0, &card); len(recs) != 0 || !builtInBilled {
+	if recs, builtInBilled := reconcileDynatrace(nil, nil, m, 9, 0, &card); len(recs) != 0 || !builtInBilled {
 		t.Errorf("no billing events: %+v, built-in billed %v", recs, builtInBilled)
 	}
 	// Billing events, none for metrics: the counted points have no bill.
 	logs := []dynatrace.BilledUsage{{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at}}
-	recs, builtInBilled := reconcileDynatrace(logs, m, 9, 0, &card)
+	recs, builtInBilled := reconcileDynatrace(logs, nil, m, 9, 0, &card)
 	if len(recs) != 2 || !builtInBilled || recs[1].Capability != metricIngestCapability || recs[1].Within || recs[1].Billed != 0 {
 		t.Errorf("no metric billing event: %+v, built-in billed %v", recs, builtInBilled)
 	}
 	// With few built-in points both readings fit: the closer one wins.
 	small := metricPoints{customKeys: 2, builtInKeys: 1, customPoints: 1000, builtInPoints: 20}
-	if _, builtInBilled := reconcileDynatrace(metric(1019), small, 9, 0, &card); !builtInBilled {
+	if _, builtInBilled := reconcileDynatrace(metric(1019), nil, small, 9, 0, &card); !builtInBilled {
 		t.Error("1,019 billed is closer to all keys' 1,020 than to the custom keys' 1,000")
 	}
-	if _, builtInBilled := reconcileDynatrace(metric(1001), small, 9, 0, &card); builtInBilled {
+	if _, builtInBilled := reconcileDynatrace(metric(1001), nil, small, 9, 0, &card); builtInBilled {
 		t.Error("1,001 billed is closer to the custom keys' 1,000")
 	}
 	// A capability with no recorded unit is not compared.
-	if recs, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, metricPoints{}, 9, 0, &card); len(recs) != 0 {
+	if recs, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, nil, metricPoints{}, 9, 0, &card); len(recs) != 0 {
 		t.Errorf("an unpriced capability was reconciled: %+v", recs)
 	}
 }
@@ -1115,7 +1139,7 @@ func TestDynatraceReportSections(t *testing.T) {
 	if err := json.Unmarshal(raw, &rep); err != nil {
 		t.Fatal(err)
 	}
-	if rep.Version != 12 {
+	if rep.Version != 13 {
 		t.Errorf("report version %d", rep.Version)
 	}
 	// Billed usage: four rows, the dearest first, each an estimate.
@@ -1123,15 +1147,26 @@ func TestDynatraceReportSections(t *testing.T) {
 	if len(b.Usage) != 4 || b.Usage[0].Key != "METRICS_INGEST" || b.Note != report.BillingEstimate || b.Cost < 0.01193 || b.Cost > 0.01195 {
 		t.Errorf("billing = %+v", b)
 	}
-	// Reconciliation: metric ingest within tolerance, the three log
-	// capabilities unattributed.
-	if len(b.Reconciliation) != 4 || b.Unreconciled != 3 {
+	// Reconciliation: every capability within tolerance.
+	if len(b.Reconciliation) != 4 || b.Unreconciled != 0 {
 		t.Errorf("reconciliation = %+v", b.Reconciliation)
 	}
-	for _, r := range b.Reconciliation {
-		if (r.Key == "METRICS_INGEST") != r.Within {
-			t.Errorf("%s: within = %v", r.Capability, r.Within)
-		}
+	// Storage, hosts and query spend, as the tenant holds them.
+	u := rep.BackendUsage
+	if u == nil || len(u.Buckets) != 4 || u.EmptyBuckets != 28 || len(u.LogVolume) != 3 || len(u.Hosts) != 0 || len(u.QuerySpend) != 1 {
+		t.Fatalf("backend usage = %+v", u)
+	}
+	// The log bucket is the dearest: billed ingest, retention and the
+	// two billed queries, which are reads of it.
+	if l := u.Buckets[0]; l.Name != "default_logs" || l.RetentionDays != 35 || l.Records != 5441 || l.IngestCost <= 0 || l.RetainCost <= 0 || l.QueryCost <= 0 ||
+		l.Reads != 2 || l.Finding != "" || len(l.Levers) != 0 {
+		t.Errorf("log bucket = %+v", l)
+	}
+	if q := u.QuerySpend[0]; q.Key != "LOG_MANAGEMENT_ANALYZE" || q.Bucket != "default_logs" || q.Queries != 2 || q.Share != 1 || q.Own || len(q.Digest) != 12 || q.Sender != "sent with a token" {
+		t.Errorf("query spend = %+v", q)
+	}
+	if bytes.Contains(raw, []byte("startsWith(log.source")) {
+		t.Error("the report holds a query's text")
 	}
 	// Footprint: every request the tenant got, no write, no billed byte.
 	fp := rep.Footprint
@@ -1154,7 +1189,8 @@ func TestDynatraceReportSections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"<h2>Billed usage</h2>", "Attributed against billed", "<h2>Footprint</h2>", "0 writes", "Skipped: Workflows"} {
+	for _, want := range []string{"<h2>Billed usage</h2>", "Attributed against billed", "<h2>Footprint</h2>", "0 writes", "Skipped: Workflows",
+		"<h2>Storage, hosts and query spend</h2>", "<code>default_logs</code>", "Log volume by service", "tvt-seed-shop", "Query spend", "28 buckets with no record and no bill"} {
 		if !bytes.Contains(html, []byte(want)) {
 			t.Errorf("HTML lacks %q", want)
 		}

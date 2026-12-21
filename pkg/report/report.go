@@ -15,7 +15,7 @@ import (
 
 // Version is the JSON report's schema version. Readers (the HTML report,
 // propose, check) refuse a version they don't know.
-const Version = 12
+const Version = 13
 
 // Actions a recommendation can propose.
 const (
@@ -103,6 +103,11 @@ type Report struct {
 	// are filled by a Dynatrace scan. Footprint is absent otherwise.
 	Billing   Billing    `json:"billing"`
 	Footprint *Footprint `json:"footprint,omitempty"`
+	// BackendUsage is the backend's buckets, log volume, host monitoring
+	// and query spend (version 13), filled by a Dynatrace scan. Report
+	// only: its findings are questions for an owner, and none is a
+	// recommendation or part of a total.
+	BackendUsage *graph.BackendUsage `json:"backend_usage,omitempty"`
 	// Pipelines are the pipeline targets (S6 item 4, version 9).
 	Pipelines Pipelines `json:"pipelines"`
 	// Held are candidates tvt can't recommend yet, by reason
@@ -382,6 +387,8 @@ type Input struct {
 	BilledUsage     []graph.BilledUsage
 	Reconciliations []graph.Reconciliation
 	Footprint       []graph.Footprint
+	// BackendUsage is the scan's (store.BackendUsage), nil when none.
+	BackendUsage *graph.BackendUsage
 	// LabelDrops turns on label_removal recommendations (tvt report
 	// --label-drops; S6 item 7): off until a precision review on real data,
 	// so label rows are held as label_drops_off.
@@ -588,6 +595,7 @@ func Build(in Input, limit int) Report {
 	r.Overflow = overflow(in.OverflowFindings, r.Recommendations, r.Confirm, gs)
 	r.Billing = billing(in.BilledUsage, in.Reconciliations)
 	r.Footprint = footprint(in.Footprint)
+	r.BackendUsage = in.BackendUsage
 	markSensitive(r.Recommendations)
 	r.Totals.Overflow = len(r.Overflow)
 	r.Decisions = applyDecisions(&r, in.Decisions, in.Signals, in.Scan.StartedAt)

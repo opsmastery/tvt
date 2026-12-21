@@ -214,7 +214,7 @@ func TestReportGapsAndJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"version":12`, `"billing":{"cost":0,"usage":[],"reconciliation":[],"unreconciled":0}`, `"overflow":[]`, `"overflow":0`, `"pipelines":{"pipelines":[],"unmapped":{"name":"unmapped","recommendations":0,"savings":0},"unmapped_streams":[]}`, `"slo_coverage":{"services_without_slo":[],"paging_not_burn_rate":[],"slos_without_alert":[]}`, `"slo_findings":0`, `"line_findings":[]`, `"rules":[]`, `"query_load":{"queries":0,"samples":0,"bytes":0,"clients":[],"top":[]}`, `"rule_findings":0`, `"claim"`, `"evidence"`, `"cheapest_check"`, `"check_minutes"`, `"downstream"`,
+	for _, key := range []string{`"version":13`, `"billing":{"cost":0,"usage":[],"reconciliation":[],"unreconciled":0}`, `"overflow":[]`, `"overflow":0`, `"pipelines":{"pipelines":[],"unmapped":{"name":"unmapped","recommendations":0,"savings":0},"unmapped_streams":[]}`, `"slo_coverage":{"services_without_slo":[],"paging_not_burn_rate":[],"slos_without_alert":[]}`, `"slo_findings":0`, `"line_findings":[]`, `"rules":[]`, `"query_load":{"queries":0,"samples":0,"bytes":0,"clients":[],"top":[]}`, `"rule_findings":0`, `"claim"`, `"evidence"`, `"cheapest_check"`, `"check_minutes"`, `"downstream"`,
 		`"savings"`, `"risk_if_wrong"`, `"assumptions"`, `"status":"open"`, `"savings_per_minute"`} {
 		if !strings.Contains(string(b), key) {
 			t.Errorf("JSON has no %s", key)

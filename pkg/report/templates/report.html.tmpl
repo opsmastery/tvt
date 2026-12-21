@@ -280,6 +280,61 @@ Risk if wrong: strongest reader evidence {{$r.RiskIfWrong.Evidence}}{{if $r.Risk
 </div>
 {{end}}
 
+{{with .BackendUsage}}
+<h2>Storage, hosts and query spend</h2>
+<p class="muted">What the backend's own buckets, hosts and queries hold and were billed in the last {{.Days}} days. Report only: a finding here is a question for an owner, never a recommendation, and nothing is applied.</p>
+{{if .Buckets}}
+<h3>Buckets</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Bucket</th><th class="num">Retention</th><th class="num">Holds</th><th class="num">Ingest</th><th class="num">Retain</th><th class="num">Query</th><th>Reads of its table</th></tr></thead>
+<tbody>
+{{range .Buckets}}<tr><td><code>{{.Name}}</code><br><span class="muted">{{.Table}}</span></td><td class="num">{{.RetentionDays}} days</td><td class="num">{{.Records}} records<br><span class="muted">{{bytes .StoredBytes}}</span></td><td class="num">{{if .IngestGiB}}{{quantity .IngestGiB}} GiB<br><span class="muted">{{smallmoney .IngestCost $.Scan.Currency}}</span>{{end}}</td><td class="num">{{if .RetainGiBDays}}{{quantity .RetainGiBDays}} GiB-days<br><span class="muted">{{smallmoney .RetainCost $.Scan.Currency}}</span>{{end}}</td><td class="num">{{if .QueryGiB}}{{quantity .QueryGiB}} GiB<br><span class="muted">{{smallmoney .QueryCost $.Scan.Currency}}</span>{{end}}</td><td>{{if .Reads}}{{.Reads}} runs{{if not .LastRead.IsZero}}, last {{date .LastRead}}{{end}}{{else}}<span class="muted">none logged</span>{{end}}</td></tr>
+{{if .Finding}}<tr><td colspan="7">{{if .Question}}<strong>Question for the owner.</strong> {{end}}{{.Finding}}{{range .Levers}}<br><strong>{{.Name}}.</strong> Where: {{.Where}}. Lowers: {{.Reduces}}. Does not lower: {{.Keeps}}.{{if .Irreversible}} <strong>Cannot be undone:</strong> {{.Irreversible}}.{{end}}{{if .Snippet}}<br><code>{{.Snippet}}</code>{{if .Checked}} <span class="muted">(checked against the schema this tenant serves)</span>{{end}}{{end}}{{end}}</td></tr>
+{{end}}{{end}}</tbody>
+</table>
+</div>
+{{if .EmptyBuckets}}<p class="muted">{{.EmptyBuckets}} buckets with no record and no bill are not listed.</p>{{end}}
+{{end}}
+{{if .LogVolume}}
+<h3>Log volume by service</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Bucket</th><th>Service</th><th>Status</th><th class="num">Records, last {{.VolumeDays}} days</th><th class="num">Share of the bucket</th><th class="num">Share of billed ingest</th></tr></thead>
+<tbody>
+{{range .LogVolume}}<tr><td>{{if .Bucket}}<code>{{.Bucket}}</code>{{else}}<span class="muted">not named</span>{{end}}</td><td>{{if .Service}}{{.Service}}{{else}}<span class="muted">no service.name</span>{{end}}<br><span class="muted">{{.Source}}</span></td><td>{{.Status}}</td><td class="num">{{.Records}}</td><td class="num">{{pct .Share}}</td><td class="num">{{if .Cost}}{{smallmoney .Cost $.Scan.Currency}}{{end}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{if .Hosts}}
+<h3>Host monitoring</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Host</th><th>Mode billed</th><th class="num">Full-Stack GiB-hours</th><th class="num">Infrastructure host-hours</th><th class="num">Foundation host-hours</th></tr></thead>
+<tbody>
+{{range .Hosts}}<tr><td><code>{{.Host}}</code></td><td>{{.Mode}}</td><td class="num">{{quantity .FullStack}}</td><td class="num">{{quantity .Infrastructure}}</td><td class="num">{{quantity .Foundation}}</td></tr>
+{{if .Question}}<tr><td colspan="5"><strong>Question for the owner.</strong> {{.Question}}.{{range .Levers}}<br><strong>{{.Name}}.</strong> Where: {{.Where}}. Lowers: {{.Reduces}}. Does not lower: {{.Keeps}}.{{if .Snippet}}<br><code>{{.Snippet}}</code>{{if .Checked}} <span class="muted">(checked against the schema this tenant serves)</span>{{end}}{{end}}{{end}}</td></tr>
+{{end}}{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{if .QuerySpend}}
+<h3>Query spend</h3>
+<p class="muted">Billed queries, the dearest first. A query's text stays in the backend: the digest stands for it. To lower a row, narrow the query to a bucket and a shorter timeframe, or lower how often a dashboard refreshes.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Sent by</th><th>Query</th><th>Table</th><th class="num">Billed runs</th><th class="num">Scanned</th><th class="num">Cost</th><th class="num">Share</th></tr></thead>
+<tbody>
+{{range .QuerySpend}}<tr><td>{{.Sender}}<br><span class="muted">{{.Capability}}</span></td><td>{{if .Digest}}<code>{{.Digest}}</code>{{end}}</td><td>{{.Table}}{{if .Bucket}}<br><span class="muted"><code>{{.Bucket}}</code></span>{{end}}</td><td class="num">{{.Queries}}</td><td class="num">{{quantity .GiB}} GiB</td><td class="num">{{if .Cost}}{{smallmoney .Cost $.Scan.Currency}}{{end}}</td><td class="num">{{pct .Share}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{range .Notes}}<p class="muted">{{.}}</p>
+{{end}}
+{{end}}
+
 {{with .Footprint}}
 <h2>Footprint</h2>
 <p>This scan sent {{.Requests}} requests and {{.Writes}} writes. Its queries scanned {{bytes .ScannedBytes}}{{if .Cost}}, at most {{smallmoney .Cost $.Scan.Currency}} at the card's query price{{end}}{{if .LimitBytes}}. Each query was capped at {{bytes .LimitBytes}} scanned{{end}}.</p>

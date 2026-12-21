@@ -1131,6 +1131,11 @@ func write(ctx context.Context, sc *store.Scan, g scan.Output) error {
 			return err
 		}
 	}
+	if g.BackendUsage != nil {
+		if err := sc.PutBackendUsage(ctx, *g.BackendUsage); err != nil {
+			return err
+		}
+	}
 	for _, r := range g.Reconciliations {
 		if err := sc.PutReconciliation(ctx, r); err != nil {
 			return err

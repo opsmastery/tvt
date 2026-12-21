@@ -115,6 +115,9 @@ type Inputs struct {
 	// Footprint is what the scan sent the backend, per API (S23 item 1),
 	// stored as given.
 	Footprint []graph.Footprint
+	// BackendUsage is the backend's own storage, host and query usage
+	// (S24), stored as given. Nil when the scan read none.
+	BackendUsage *graph.BackendUsage
 	// SelectorMetrics maps a label-only selector (SelectorKey) to the
 	// metric names the backend says carry those labels. A selector that
 	// names no metric resolves to these instead of every collected metric.
@@ -226,8 +229,11 @@ type Output struct {
 	Reconciliations []graph.Reconciliation
 	// Footprint is what the scan sent the backend, as in Inputs.
 	Footprint []graph.Footprint
-	Signals   []graph.Signal
-	Consumers []graph.Consumer
+	// BackendUsage is the backend's own storage, host and query usage
+	// (S24), stored as given. Nil when the scan read none.
+	BackendUsage *graph.BackendUsage
+	Signals      []graph.Signal
+	Consumers    []graph.Consumer
 	// References link signals to the consumers whose queries read them,
 	// ordered by signal, consumer and via; each key appears once.
 	References []graph.Reference
@@ -290,6 +296,7 @@ func Build(in Inputs) (Output, error) {
 	out.BilledUsage = in.BilledUsage
 	out.Reconciliations = in.Reconciliations
 	out.Footprint = in.Footprint
+	out.BackendUsage = in.BackendUsage
 	since := in.Start.Add(-in.Window)
 
 	// Signals and their costs.

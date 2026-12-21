@@ -182,6 +182,14 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	}
 	in.BilledUsage = dynatraceBilledUsage(billed, in.PriceCard)
 	fmt.Fprintf(out, "%-12s %s\n", "billing", billedUsageLine(in.BilledUsage, o.Window, in.PriceCard))
+	ui := usageInputs{window: o.Window, billed: billed, tables: obs.Tables, logCoverage: ql.Coverage, minCoverage: in.MinCoverage, card: in.PriceCard}
+	usage, n, err := readDynatraceUsage(ctx, c, ui)
+	if err != nil {
+		return err
+	}
+	scanned += n
+	in.BackendUsage = usage
+	fmt.Fprintf(out, "%-12s %s\n", "storage", usageLine(usage))
 	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
 
 	in.DefaultIntervalReason = "Dynatrace is not priced per series interval"
@@ -231,7 +239,18 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		}
 		pointBytes += n
 	}
-	recs, builtInBilled := reconcileDynatrace(sameDays, metricPoints{len(custom), len(builtIn), customPoints, builtInPoints}, days, in.ReconcileTolerance, in.PriceCard)
+	// Billed queries of the same days, for what the query log accounts for.
+	spend := usage.QuerySpend
+	if days != o.Window {
+		short, n, err := c.QuerySpends(ctx, days)
+		if err != nil {
+			return err
+		}
+		pointBytes += n
+		ui.window, ui.spend, ui.billed = days, short, sameDays
+		spend = dynatraceSpendRows(ui)
+	}
+	recs, builtInBilled := reconcileDynatrace(sameDays, spend, metricPoints{len(custom), len(builtIn), customPoints, builtInPoints}, days, in.ReconcileTolerance, in.PriceCard)
 	in.Reconciliations = recs
 	in.MetricIntervals = map[string]scan.MetricInterval{}
 	for k, n := range points {
@@ -628,9 +647,10 @@ const billingLag = "Billing events arrive hours late, so tvt's count holds the n
 // does, tvt cannot tell: every key stays priced by its own data points
 // and the difference is reported, never spread over the keys.
 //
-// Logs are billed per bucket and query, and tvt attributes no signal
-// there yet, so their whole billed amount is unattributed.
-func reconcileDynatrace(billed []dynatrace.BilledUsage, m metricPoints, days int, tolerance float64, card *cost.PriceCard) ([]graph.Reconciliation, bool) {
+// Log ingest and retention are billed per bucket and attributed to
+// buckets as billed. Log queries are billed per query and attributed to
+// the queries the query log holds under the same ID.
+func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend, m metricPoints, days int, tolerance float64, card *cost.PriceCard) ([]graph.Reconciliation, bool) {
 	if len(billed) == 0 {
 		// Nothing to check against: built-in keys stay priced, and say so.
 		return nil, true
@@ -640,6 +660,7 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, m metricPoints, days int
 		quantity  float64
 	}
 	sums := map[string]*sum{}
+	bucketed := map[string]float64{}
 	for _, b := range billed {
 		key, q, unit, ok := b.Quantity()
 		if !ok {
@@ -649,6 +670,19 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, m metricPoints, days int
 			sums[b.Capability] = &sum{key: key, unit: unit}
 		}
 		sums[b.Capability].quantity += q
+		if b.Bucket != "" {
+			bucketed[b.Capability] += q
+		}
+	}
+	// What the query log accounts for of each query capability: the
+	// billed queries it holds under the same ID.
+	logged := map[string]float64{}
+	querySpend := map[string]bool{}
+	for _, s := range spend {
+		querySpend[s.Capability] = true
+		if s.Digest != "" || s.Table != "" {
+			logged[s.Capability] += s.GiB
+		}
 	}
 	if sums[metricIngestCapability] == nil && m.customPoints+m.builtInPoints > 0 {
 		sums[metricIngestCapability] = &sum{key: metricIngestKey, unit: "data points"}
@@ -665,7 +699,16 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, m metricPoints, days int
 	for capability, s := range sums {
 		r := graph.Reconciliation{Capability: capability, Key: s.key, Unit: s.unit, Days: days, Billed: s.quantity, Tolerance: tolerance}
 		if capability != metricIngestCapability {
-			r.Note = "tvt attributes no signal in this capability yet, so all of it is unattributed"
+			switch {
+			case querySpend[capability]:
+				r.Attributed = min(logged[capability], s.quantity)
+				r.Note = "Attributed to the queries the query log holds under a billed query's ID. A billed query the log does not hold is unattributed"
+			case bucketed[capability] > 0:
+				r.Attributed = bucketed[capability]
+				r.Note = "Attributed to buckets, as the billing events name them. What a service or a log source inside a bucket costs is not billed apart, so it is not attributed further"
+			default:
+				r.Note = "No billing event of this capability names a bucket or a query, so all of it is unattributed"
+			}
 			out = append(out, scan.Reconcile(r, price(s.key)))
 			continue
 		}

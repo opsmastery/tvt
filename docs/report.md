@@ -279,7 +279,7 @@ The scan makes one finding per metric: overflow series count, capped labels, and
 
 The report (version 10): `overflow` lists each metric with `series`, `capped`, `readers` (consumer and the capped labels it uses), `detail` and `fix`; `totals.overflow` counts them. Each recommendation and confirm row on such a metric (or one of its labels) has `cost_floor: true`, a "cost is a floor" assumption and the `overflow` gap (acknowledgeable). The HTML shows "at least" on those savings and an "Overflow series" section. Never a recommendation or a saving. Golden: `TestOverflow` on the benchmark's `overflow` state against tvt-lab's `overflow:` (each metric, its series and capped labels, and the viewer's customer lookup as the one reader filtering on `customer_id`).
 
-Readers check `version` (now 12: 2 made gaps structured, 3 added `services`, 4 added `scan.repriced_from`, 5 added `line_findings`, 6 added `rules` and `totals.rule_findings`, 7 added `query_load`, 8 added `slo_coverage` and `totals.slo_findings`, 9 added `pipelines` and each row's pipeline, 10 added `overflow`, `totals.overflow` and each row's `cost_floor`, 11 added each label row's `removal`, 12 added `billing` and `footprint`) and refuse one they don't know.
+Readers check `version` (now 13: 2 made gaps structured, 3 added `services`, 4 added `scan.repriced_from`, 5 added `line_findings`, 6 added `rules` and `totals.rule_findings`, 7 added `query_load`, 8 added `slo_coverage` and `totals.slo_findings`, 9 added `pipelines` and each row's pipeline, 10 added `overflow`, `totals.overflow` and each row's `cost_floor`, 11 added each label row's `removal`, 12 added `billing` and `footprint`, 13 added `backend_usage`) and refuse one they don't know.
 
 ## Billed usage and footprint (Dynatrace, S22 and S23)
 
@@ -342,3 +342,15 @@ A record (S7 item 2, ADR 0011) is a signal tvt never drops, samples or collapses
 ## Weekly digest (S9 item 6)
 
 `tvt report --digest DIR` also writes one Markdown file per owner (`DIR/<owner>.md`, unowned rows in `unowned.md`), ready to post as a GitHub issue: their decisions to look at again (reopened, expired, orphaned), their open recommendations with savings, evidence hash and expected end state (at most `queue.per_owner`, highest savings per minute of checking first, default 20, with a count of the rest), and the questions for their dormant signals. Run it weekly (cron, a scheduled CI job) instead of a stream of PRs.
+
+## Storage, hosts and query spend (Dynatrace, S24)
+
+A Dynatrace scan adds `backend_usage` (version 13), and the HTML shows it as "Storage, hosts and query spend". It holds no recommendation and adds to no total. Costs are for the window, at the scan's price card, and `--price-card` does not reprice them.
+
+- `buckets`: one row per Grail bucket with a record or a bill, the dearest first. `table`, `retention_days`, `records`, `stored_bytes` (Dynatrace's estimate, uncompressed), billed `ingest_gib`, `retain_gib_days` and `query_gib` with their costs, and `reads` and `last_read`: logged queries of the bucket's table, plus billed queries that name the bucket. `empty_buckets` counts the rest.
+- A bucket's `finding` is set when no logged query read its table. With `question: true` it is a question for the owner and comes with `levers`. Without it, the query log was too short to judge (`min_coverage`), and the finding says so.
+- `levers`: each has `name`, `where` it is applied, what it `reduces`, what it `keeps` (the cost it does not lower), what is `irreversible`, and a `snippet`. `checked: true` means the snippet passed the settings schema the tenant served for `schema`. A snippet that failed is withheld and `where` says so. The retention lever is a bucket definition, not a settings object, so it is never `checked`.
+- `log_volume`: log records per `bucket`, `service` and `status` over `volume_days`, with each row's `share` of its bucket's records and `cost`, that share of the bucket's billed ingest. An estimate by count, not bytes. Rows with no bucket are counts Dynatrace recorded without one.
+- `hosts`: billed `full_stack_gib_hours`, `infrastructure_host_hours` and `foundation_host_hours` per host, the `mode` they imply, and for a Full-Stack host a `question` and one lever.
+- `query_spend`: billed queries per `capability`, query text and sender, the dearest first: `queries`, `gib`, `cost`, `share` of the capability's billed bytes, `table`, `bucket`, `sender`, and `own` for tvt's own. `digest` is the first 12 hex digits of the text's SHA-256. The text itself is not in the report.
+- `notes` say what the section can't show: no cost per log source, no bucket named by the query log, no span volume.
