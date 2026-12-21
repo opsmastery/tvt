@@ -1,0 +1,7 @@
+{
+  "query": "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-9d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

@@ -1,0 +1,7 @@
+{
+  "query": "fetch logs, from: \"2026-12-20T15:15:00Z\", to: \"2026-12-20T15:30:00Z\", scanLimitGBytes: 1 | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {dt.system.bucket, log.source, service.name, loglevel, status} | sort records desc | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

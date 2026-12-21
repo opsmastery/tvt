@@ -1,0 +1,7 @@
+{
+  "query": "timeseries records = sum(dt.sfm.openpipeline.pipelines_out.records), by: {configuration, bucket_name, pipeline_id, dt.openpipeline.source}, from: now()-9d, interval: 24h | filter configuration == \"logs\" | fields configuration, bucket_name, pipeline_id, dt.openpipeline.source, records = arraySum(records) | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}
