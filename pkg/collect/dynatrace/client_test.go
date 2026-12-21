@@ -396,20 +396,20 @@ func TestClientContext(t *testing.T) {
 
 	// Another tool's name replaces tvt in all three places.
 	c := testClient(t, srv)
-	c.ClientContext = "tca"
+	c.ClientContext = "other-tool"
 	get, post = send(c)
-	if post.ctx != "tca" || get.ctx != "" {
-		t.Errorf("tca context: GET %q, POST %q, want none and tca", get.ctx, post.ctx)
+	if post.ctx != "other-tool" || get.ctx != "" {
+		t.Errorf("other context: GET %q, POST %q, want none and other-tool", get.ctx, post.ctx)
 	}
 	for _, s := range []seen{get, post} {
-		if s.tags != "Source=tca" || !strings.HasPrefix(s.agent, "tca/") {
-			t.Errorf("tca %s: tags %q, agent %q", s.method, s.tags, s.agent)
+		if s.tags != "Source=other-tool" || !strings.HasPrefix(s.agent, "other-tool/") {
+			t.Errorf("other %s: tags %q, agent %q", s.method, s.tags, s.agent)
 		}
 	}
 
 	// A value that could not come through New falls back to tvt: it never
 	// reaches a header.
-	for _, bad := range []string{"TCA", "t c a", "tca\r\nX-Evil: 1", "1tca", strings.Repeat("a", 33), "tca/1"} {
+	for _, bad := range []string{"OTHER", "o t h", "other\r\nX-Evil: 1", "1other", strings.Repeat("a", 33), "other/1"} {
 		c.ClientContext = bad
 		get, post = send(c)
 		if post.ctx != "tvt" || get.tags != "Source=tvt" || !strings.HasPrefix(post.agent, "tvt/") {
@@ -419,8 +419,8 @@ func TestClientContext(t *testing.T) {
 			t.Errorf("New accepted client context %q", bad)
 		}
 	}
-	nc, err := New(Options{Environment: "abc12345", PlatformToken: "p", ClientContext: "tca-test2"})
-	if err != nil || nc.ClientContext != "tca-test2" {
+	nc, err := New(Options{Environment: "abc12345", PlatformToken: "p", ClientContext: "other-tool2"})
+	if err != nil || nc.ClientContext != "other-tool2" {
 		t.Errorf("New with a valid client context: %v, %+v", err, nc)
 	}
 }
