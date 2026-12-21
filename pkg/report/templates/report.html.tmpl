@@ -255,6 +255,38 @@ Risk if wrong: strongest reader evidence {{$r.RiskIfWrong.Evidence}}{{if $r.Risk
 {{end}}
 {{end}}
 
+{{if .Billing.Usage}}
+<h2>Billed usage</h2>
+<p class="muted">{{.Billing.Note}} For the scan's window, not a month. Report only: nothing here is a recommendation.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Capability</th><th>Bucket</th><th class="num">Billed</th><th class="num">Cost in the window</th><th>How</th></tr></thead>
+<tbody>
+{{range .Billing.Usage}}<tr><td>{{.Capability}}{{if .MetricSource}}<br><span class="muted">metric source {{.MetricSource}}</span>{{end}}{{if .Host}}<br><span class="muted">host <code>{{.Host}}</code></span>{{end}}</td><td>{{if .Bucket}}<code>{{.Bucket}}</code>{{end}}</td><td class="num">{{if .Unit}}{{quantity .Quantity}} {{.Unit}}{{else}}{{.Events}} events{{end}}</td><td class="num">{{if .Priced}}{{smallmoney .Cost $.Scan.Currency}}{{else}}<span class="muted">not priced</span>{{end}}</td><td class="muted">{{.Method}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{if .Billing.Reconciliation}}
+<h3>Attributed against billed</h3>
+<p class="muted">What tvt gave to signals in each capability against the billed total for the same days. A difference is shown, never spread over signals.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Capability</th><th class="num">Billed</th><th class="num">Attributed</th><th class="num">Unattributed</th><th>Outcome</th></tr></thead>
+<tbody>
+{{range .Billing.Reconciliation}}<tr><td>{{.Capability}}<br><span class="muted">last {{.Days}} days</span></td><td class="num">{{quantity .Billed}} {{.Unit}}</td><td class="num">{{quantity .Attributed}}</td><td class="num">{{quantity .Unattributed}}<br><span class="muted">{{pct .Share}} of billed</span></td><td>{{if .Within}}Within {{pct .Tolerance}}{{else}}<strong>Outside {{pct .Tolerance}}</strong>{{end}}<br><span class="muted">{{.Note}}</span></td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+
+{{with .Footprint}}
+<h2>Footprint</h2>
+<p>This scan sent {{.Requests}} requests and {{.Writes}} writes. Its queries scanned {{bytes .ScannedBytes}}{{if .Cost}}, at most {{smallmoney .Cost $.Scan.Currency}} at the card's query price{{end}}{{if .LimitBytes}}. Each query was capped at {{bytes .LimitBytes}} scanned{{end}}.</p>
+<p class="muted">Requests by API: {{range $i, $a := .APIs}}{{if $i}}, {{end}}{{$a.API}} {{$a.Requests}}{{end}}. A retried request counts once.</p>
+{{if .Skipped}}<p>Skipped: {{range $i, $s := .Skipped}}{{if $i}}; {{end}}{{$s.Source}} ({{$s.Reason}}){{end}}.</p>{{end}}
+{{end}}
+
 {{if .Overflow}}
 <h2>Overflow series</h2>
 <p class="muted">Metrics an OpenTelemetry SDK or Collector capped at its cardinality limit: real cardinality and cost are higher than shown, and readers that filter or group on a capped label miss the overflowed points. An evidence gap, never a saving.</p>

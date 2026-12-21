@@ -1,0 +1,51 @@
+# What tvt should conclude about a Dynatrace tenant seeded by dynatrace/seed.sh.
+# Classes follow ../ground-truth.yaml. "gap" entries are evidence tvt cannot get
+# and must list, not signals it may call unused.
+#
+# Seeded on a trial tenant on Dec 19, 2026 with a platform token only. That tenant has
+# no classic apps: no classic access tokens, no classic dashboards API for a platform
+# token, and no metric events schema. Lines marked "classic only" apply when the seed
+# also ran with DT_SEED_API_TOKEN. Sprint S18 confirms each line against a scan.
+
+metrics:
+  tvt.seed.checkout.requests:
+    class: hard_keep
+    why: SLO "tvt seed checkout success". Also on both seeded dashboards.
+  tvt.seed.checkout.errors:
+    class: hard_keep
+    why: 'Davis anomaly detector "tvt seed: checkout errors high" (settings schema builtin:davis.anomaly-detectors, a DQL query) and the SLO (platform SLO API, a DQL indicator).'
+  tvt.seed.checkout.cart_value:
+    class: keep_high
+    why: Tile on "tvt seed dashboard" and an ad hoc query.
+    drop_label: [build]
+    label_why: 20 values of `build`. Every reader groups by `region` only.
+  tvt.seed.notebook_only.latency_ms:
+    class: keep_medium
+    why: Only reader is the notebook "tvt seed notebook". Visible only if the notebook is shared with the scanning user.
+  tvt.seed.classic_only.queue_depth:
+    class: drop_metric
+    why: Without the classic dashboard nothing reads it, so it is a third unused metric.
+    classic only:
+      class: keep_high
+      why: Only reader is a Data Explorer tile on the classic dashboard. The tile definition is readable. Its views are not logged.
+  tvt.seed.queried_only.cache_hits:
+    class: keep_medium
+    why: No dashboard, alert or SLO. Read only by ad hoc DQL, so the query log is the only evidence.
+  tvt.seed.unused.legacy_gauge:
+    class: drop_metric
+    why: No reader anywhere.
+  tvt.seed.unused.debug_counter:
+    class: drop_metric
+    why: No reader anywhere. 200 series from the `session` dimension.
+
+logs:
+  tvt-seed-debug:
+    class: route_cold
+    why: 150 DEBUG records a round, never queried.
+  tvt-seed-audit:
+    class: dormant_confirm
+    why: Never queried, but it is an authorization outcome stream. Ask the owner, never a drop.
+
+gaps:
+  - Classic only. Views of the classic dashboard through Data Explorer are not in the query log.
+  - A notebook left private to its owner is invisible without document admin rights.

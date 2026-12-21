@@ -84,6 +84,12 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":{"code":400,"message":"no fixture for this query"}}`, 400)
 	case r.URL.Path == settingsObjectsPath && r.URL.Query().Get("schemaIds") == anomalyDetectorsSchema:
 		m.file(w, "platform/settings_builtin_davis_anomaly-detectors.json")
+	case r.URL.Path == settingsObjectsPath && r.URL.Query().Get("schemaIds") == metricEventsSchema:
+		m.file(w, "platform/settings_builtin_anomaly-detection_metric-events.json")
+	case r.URL.Path == workflowsPath:
+		// As recorded: the trial's token may not list workflows.
+		w.WriteHeader(403)
+		m.file(w, "platform/workflows.json")
 	case r.URL.Path == slosPath:
 		m.file(w, "platform/slos.json")
 	case r.URL.Path == documentsPath:

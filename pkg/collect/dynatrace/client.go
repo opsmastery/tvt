@@ -89,6 +89,9 @@ type Client struct {
 	// Transport sends the requests the guard lets through. Defaults to
 	// tvt's retrying transport. Tests set it.
 	Transport http.RoundTripper
+
+	// sent counts the requests the guard let through, by API.
+	sent sentCounts
 }
 
 // Options is what New builds a client from.
@@ -218,6 +221,8 @@ type guard struct {
 	// may POST its client credentials to. Nothing else may be POSTed
 	// there, and the environment client leaves it empty.
 	tokenURL string
+	// count, when set, is told of every request let through.
+	count func(req *http.Request)
 }
 
 func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -234,6 +239,9 @@ func (g *guard) RoundTrip(req *http.Request) (*http.Response, error) {
 	default:
 		return nil, fmt.Errorf("dynatrace: %w: %s %s: the client only reads", ErrRefused, req.Method, req.URL.Path)
 	}
+	if g.count != nil {
+		g.count(req)
+	}
 	return g.next.RoundTrip(req)
 }
 
@@ -245,7 +253,7 @@ func (c *Client) httpClient() *http.Client {
 	if next == nil {
 		next = httpx.Retrying(telemetry.Transport(nil), httpx.DefaultTimeout)
 	}
-	return &http.Client{CheckRedirect: NoRedirect, Transport: &guard{next: next, extra: c.ExtraHosts}}
+	return &http.Client{CheckRedirect: NoRedirect, Transport: &guard{next: next, extra: c.ExtraHosts, count: c.sent.add}}
 }
 
 // HTTPError is a response that is not a 200.

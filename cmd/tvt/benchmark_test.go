@@ -131,6 +131,11 @@ func TestBenchmark(t *testing.T) {
 			got.States[st.Name] = scoreState(t, st, dirs[st.Name])
 		})
 	}
+	// The Dynatrace state (S23 item 5): its own fixtures and ground truth
+	// (testdata/bench/dynatrace), the same two scores and baseline.
+	t.Run(dynatraceBenchState, func(t *testing.T) {
+		got.States[dynatraceBenchState] = scoreDynatraceState(t)
+	})
 	if t.Failed() {
 		return
 	}
@@ -154,13 +159,17 @@ func TestBenchmark(t *testing.T) {
 	if base.Version != bm.Version {
 		t.Fatalf("baseline.json is for benchmark version %d, benchmark.yaml is version %d: re-record with -update-bench", base.Version, bm.Version)
 	}
+	names := []string{dynatraceBenchState}
 	for _, st := range bm.States {
-		b, ok := base.States[st.Name]
+		names = append(names, st.Name)
+	}
+	for _, name := range names {
+		b, ok := base.States[name]
 		if !ok {
-			t.Errorf("state %s has no baseline: re-record with -update-bench", st.Name)
+			t.Errorf("state %s has no baseline: re-record with -update-bench", name)
 			continue
 		}
-		compareScores(t, st.Name, b, got.States[st.Name])
+		compareScores(t, name, b, got.States[name])
 	}
 }
 

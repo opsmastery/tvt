@@ -31,7 +31,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 35
+const SchemaVersion = 36
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -576,6 +576,12 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 	if from < 35 {
 		// reconciliations (S22 item 5), likewise.
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '35' WHERE key = 'schema_version'`); err != nil {
+			return err
+		}
+	}
+	if from < 36 {
+		// footprint (S23 item 1), likewise.
+		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '36' WHERE key = 'schema_version'`); err != nil {
 			return err
 		}
 	}
@@ -1150,6 +1156,7 @@ type Scan struct {
 	sent        *sql.Stmt
 	billed      *sql.Stmt
 	reconcile   *sql.Stmt
+	footprint   *sql.Stmt
 	attr        *sql.Stmt
 }
 
@@ -1264,6 +1271,7 @@ func (s *Store) BeginScan(ctx context.Context, startedAt time.Time, windowDays i
 		{&sc.sent, `INSERT INTO collector_sent (scan_id, pipeline, exporter, signal, sent) VALUES (?, ?, ?, ?, ?)`},
 		{&sc.billed, `INSERT INTO billed_usage (scan_id, capability, key, bucket, metric_source, host, events, quantity, unit, first_at, last_at, cost, method)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
+		{&sc.footprint, `INSERT INTO footprint (scan_id, api, requests, writes, scanned_bytes, limit_bytes, cost, skipped) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.reconcile, `INSERT INTO reconciliations (scan_id, capability, key, unit, days, billed, attributed, unattributed, tolerance, within, unattributed_cost, note)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.merge, `INSERT OR IGNORE INTO merges (repo, proposal_scan, recommendation, signal_id, merged_at, first_scan, expected)
@@ -1601,6 +1609,39 @@ func (s *Store) Reconciliations(ctx context.Context, scanID int64) ([]graph.Reco
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// PutFootprint records what the scan sent one API (S23 item 1).
+func (sc *Scan) PutFootprint(ctx context.Context, f graph.Footprint) error {
+	if err := sc.check(); err != nil {
+		return err
+	}
+	if f.API == "" {
+		return errors.New("store: footprint: API is required")
+	}
+	if math.IsNaN(f.Cost) || math.IsInf(f.Cost, 0) {
+		return errors.New("store: footprint: Cost must be a finite number")
+	}
+	_, err := sc.footprint.ExecContext(ctx, sc.ID, f.API, f.Requests, f.Writes, f.ScannedBytes, f.LimitBytes, f.Cost, f.Skipped)
+	return wrap("footprint", f.API, err)
+}
+
+// Footprint returns what one scan sent each API, by API.
+func (s *Store) Footprint(ctx context.Context, scanID int64) ([]graph.Footprint, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT api, requests, writes, scanned_bytes, limit_bytes, cost, skipped FROM footprint WHERE scan_id = ? ORDER BY api`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []graph.Footprint
+	for rows.Next() {
+		var f graph.Footprint
+		if err := rows.Scan(&f.API, &f.Requests, &f.Writes, &f.ScannedBytes, &f.LimitBytes, &f.Cost, &f.Skipped); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
 	}
 	return out, rows.Err()
 }

@@ -115,6 +115,9 @@ func printWhy(out io.Writer, w report.Why) error {
 	fmt.Fprintln(out, line)
 	if w.Scan.Currency != "" {
 		fmt.Fprintf(out, "  costs %.2f %s/month\n", w.Monthly, w.Scan.Currency)
+		if w.CostBasis != "" {
+			fmt.Fprintf(out, "    from: %s\n", w.CostBasis)
+		}
 	}
 	if w.Score != nil {
 		fmt.Fprintf(out, "  score: usage %.3g (%s), confidence %.3g, priority %.3g", w.Score.UsageWeight, w.Score.Strongest, w.Score.Confidence, w.Score.Priority)

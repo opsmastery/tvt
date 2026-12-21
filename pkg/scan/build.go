@@ -112,6 +112,9 @@ type Inputs struct {
 	// Reconciliations compare tvt's attribution with the billed total per
 	// capability (S22 item 5), stored as given.
 	Reconciliations []graph.Reconciliation
+	// Footprint is what the scan sent the backend, per API (S23 item 1),
+	// stored as given.
+	Footprint []graph.Footprint
 	// SelectorMetrics maps a label-only selector (SelectorKey) to the
 	// metric names the backend says carry those labels. A selector that
 	// names no metric resolves to these instead of every collected metric.
@@ -221,8 +224,10 @@ type Output struct {
 	// tvt's attribution against it, as in Inputs.
 	BilledUsage     []graph.BilledUsage
 	Reconciliations []graph.Reconciliation
-	Signals         []graph.Signal
-	Consumers       []graph.Consumer
+	// Footprint is what the scan sent the backend, as in Inputs.
+	Footprint []graph.Footprint
+	Signals   []graph.Signal
+	Consumers []graph.Consumer
 	// References link signals to the consumers whose queries read them,
 	// ordered by signal, consumer and via; each key appears once.
 	References []graph.Reference
@@ -284,6 +289,7 @@ func Build(in Inputs) (Output, error) {
 	out.CollectorSent = in.CollectorSent
 	out.BilledUsage = in.BilledUsage
 	out.Reconciliations = in.Reconciliations
+	out.Footprint = in.Footprint
 	since := in.Start.Add(-in.Window)
 
 	// Signals and their costs.

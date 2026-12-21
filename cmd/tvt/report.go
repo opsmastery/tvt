@@ -342,6 +342,15 @@ func readLatest(ctx context.Context, path string) (report.Input, store.ScanInfo,
 	if in.OverflowFindings, err = st.OverflowFindings(ctx, info.ID); err != nil {
 		return in, info, err
 	}
+	if in.BilledUsage, err = st.BilledUsage(ctx, info.ID); err != nil {
+		return in, info, err
+	}
+	if in.Reconciliations, err = st.Reconciliations(ctx, info.ID); err != nil {
+		return in, info, err
+	}
+	if in.Footprint, err = st.Footprint(ctx, info.ID); err != nil {
+		return in, info, err
+	}
 	if in.RuleCosts, err = st.RuleCosts(ctx, info.ID); err != nil {
 		return in, info, err
 	}

@@ -21,6 +21,10 @@ type Why struct {
 	Tier    *int      `json:"tier,omitempty"`
 	// Monthly is the signal's cost in the scan's currency (0 when unpriced).
 	Monthly float64 `json:"monthly"`
+	// CostBasis says what the cost rests on when the scan recorded it: an
+	// assumed interval, or for Dynatrace the data points counted and
+	// whether the bill held them.
+	CostBasis string `json:"cost_basis,omitempty"`
 	// Score is set for scored candidates; Held says why one isn't trusted.
 	Score *Score `json:"score,omitempty"`
 	Held  string `json:"held,omitempty"`
@@ -102,6 +106,7 @@ func Explain(in Input, id string) (Why, error) {
 	for _, c := range in.Costs {
 		if c.SignalID == id {
 			w.Monthly = c.MonthlyCost
+			w.CostBasis = c.IntervalAssumed
 		}
 	}
 	for _, sc := range in.Scores {
