@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/tvt-logo-dark.svg">
+    <img src="docs/brand/tvt-logo-light.svg" alt="tvt" height="64">
+  </picture>
+</p>
+
 # tvt: Telemetry Value Tracker
 
 `tvt` finds the metrics, labels, log streams and span attributes that cost money but nobody uses. It then opens a pull request that drops, downsamples or reroutes them. It works across vendors and keeps humans in charge of every change.
