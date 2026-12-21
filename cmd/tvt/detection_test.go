@@ -55,6 +55,11 @@ func TestDetectionDelayLab(t *testing.T) {
 				continue
 			}
 			seen++
+			for _, f := range r.Findings {
+				if f.Kind == report.RuleOverlapsSpecific {
+					t.Errorf("%s: %s: no lab alert narrows another", r.Name, f.Detail)
+				}
+			}
 			w, ok := want[r.Name]
 			if !ok {
 				t.Errorf("alert %s has no expected delay", r.Name)
