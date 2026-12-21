@@ -69,6 +69,18 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.file(w, "query/billing_usage_summary_result.json")
 			return
 		}
+		if strings.HasPrefix(q, "fetch dt.system.events") && strings.Contains(q, "isNotNull(query_id)") {
+			m.file(w, "query/query_spend_summary_result.json")
+			return
+		}
+		if strings.HasPrefix(q, "timeseries records = sum(dt.log.status_per_entity_count)") {
+			m.file(w, "query/log_records_by_service_result.json")
+			return
+		}
+		if strings.HasPrefix(q, "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage)") {
+			m.file(w, "query/host_billing_result.json")
+			return
+		}
 		if strings.HasPrefix(q, "fetch dt.system.events") {
 			m.file(w, "query/query_log_summary_result.json")
 			return
@@ -86,6 +98,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.file(w, "platform/settings_builtin_davis_anomaly-detectors.json")
 	case r.URL.Path == settingsObjectsPath && r.URL.Query().Get("schemaIds") == metricEventsSchema:
 		m.file(w, "platform/settings_builtin_anomaly-detection_metric-events.json")
+	case r.URL.Path == bucketDefinitionsPath:
+		m.file(w, "platform/bucket_definitions.json")
+	case strings.HasPrefix(r.URL.Path, settingsSchemasPath):
+		m.file(w, "platform/schema_"+strings.NewReplacer(":", "_", ".", "_").Replace(strings.TrimPrefix(r.URL.Path, settingsSchemasPath))+".json")
 	case r.URL.Path == workflowsPath:
 		// As recorded: the trial's token may not list workflows.
 		w.WriteHeader(403)

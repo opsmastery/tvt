@@ -14,6 +14,7 @@ const (
 	APISLOs       = "SLOs"
 	APIDocuments  = "Documents"
 	APIWorkflows  = "Workflows"
+	APIBuckets    = "Buckets"
 	APIOther      = "other"
 )
 
@@ -30,6 +31,8 @@ func apiOf(path string) string {
 		return APIDocuments
 	case strings.HasPrefix(path, workflowsPath):
 		return APIWorkflows
+	case strings.HasPrefix(path, bucketDefinitionsPath):
+		return APIBuckets
 	}
 	return APIOther
 }

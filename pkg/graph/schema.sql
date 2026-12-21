@@ -430,3 +430,12 @@ CREATE TABLE IF NOT EXISTS footprint (
     skipped       TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (scan_id, api)
 );
+
+-- What a backend's own storage, hosts and queries hold and were billed
+-- (graph.BackendUsage, S24): buckets, log volume, host monitoring and
+-- query spend of a Dynatrace scan, as one JSON document per scan. Report
+-- only: nothing here is a signal or a recommendation.
+CREATE TABLE IF NOT EXISTS backend_usage (
+    scan_id INTEGER PRIMARY KEY REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
+    body    TEXT NOT NULL CHECK (json_valid(body))
+);

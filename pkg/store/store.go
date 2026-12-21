@@ -31,7 +31,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 36
+const SchemaVersion = 37
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -582,6 +582,12 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 	if from < 36 {
 		// footprint (S23 item 1), likewise.
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '36' WHERE key = 'schema_version'`); err != nil {
+			return err
+		}
+	}
+	if from < 37 {
+		// backend_usage (S24), likewise.
+		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '37' WHERE key = 'schema_version'`); err != nil {
 			return err
 		}
 	}
@@ -1157,6 +1163,7 @@ type Scan struct {
 	billed      *sql.Stmt
 	reconcile   *sql.Stmt
 	footprint   *sql.Stmt
+	usage       *sql.Stmt
 	attr        *sql.Stmt
 }
 
@@ -1272,6 +1279,7 @@ func (s *Store) BeginScan(ctx context.Context, startedAt time.Time, windowDays i
 		{&sc.billed, `INSERT INTO billed_usage (scan_id, capability, key, bucket, metric_source, host, events, quantity, unit, first_at, last_at, cost, method)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.footprint, `INSERT INTO footprint (scan_id, api, requests, writes, scanned_bytes, limit_bytes, cost, skipped) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`},
+		{&sc.usage, `INSERT INTO backend_usage (scan_id, body) VALUES (?, ?)`},
 		{&sc.reconcile, `INSERT INTO reconciliations (scan_id, capability, key, unit, days, billed, attributed, unattributed, tolerance, within, unattributed_cost, note)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.merge, `INSERT OR IGNORE INTO merges (repo, proposal_scan, recommendation, signal_id, merged_at, first_scan, expected)
@@ -1626,6 +1634,36 @@ func (sc *Scan) PutFootprint(ctx context.Context, f graph.Footprint) error {
 	}
 	_, err := sc.footprint.ExecContext(ctx, sc.ID, f.API, f.Requests, f.Writes, f.ScannedBytes, f.LimitBytes, f.Cost, f.Skipped)
 	return wrap("footprint", f.API, err)
+}
+
+// PutBackendUsage records the scan's backend usage (S24). One per scan.
+func (sc *Scan) PutBackendUsage(ctx context.Context, u graph.BackendUsage) error {
+	if err := sc.check(); err != nil {
+		return err
+	}
+	b, err := json.Marshal(u)
+	if err != nil {
+		return fmt.Errorf("store: backend usage: %w", err)
+	}
+	_, err = sc.usage.ExecContext(ctx, sc.ID, string(b))
+	return wrap("backend usage", "", err)
+}
+
+// BackendUsage returns one scan's backend usage, nil when it has none.
+func (s *Store) BackendUsage(ctx context.Context, scanID int64) (*graph.BackendUsage, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, `SELECT body FROM backend_usage WHERE scan_id = ?`, scanID).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var u graph.BackendUsage
+	if err := json.Unmarshal([]byte(body), &u); err != nil {
+		return nil, fmt.Errorf("store: backend usage of scan %d: %w", scanID, err)
+	}
+	return &u, nil
 }
 
 // Footprint returns what one scan sent each API, by API.

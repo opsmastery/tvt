@@ -572,6 +572,130 @@ type Footprint struct {
 	Skipped string
 }
 
+// BackendUsage is what a backend's own storage, hosts and queries hold
+// and were billed, beside its metric signals (S24): a Dynatrace scan's
+// buckets, log volume, host monitoring and query spend. Report only: no
+// row is a signal, a recommendation or part of a total. Stored whole, as
+// one JSON document per scan.
+type BackendUsage struct {
+	// Days is the window the billed figures cover, and VolumeDays the
+	// shorter one the log volume and host figures cover (a backend that
+	// answers metric queries for fewer days).
+	Days       int `json:"days"`
+	VolumeDays int `json:"volume_days"`
+	// Buckets holds every bucket with a record or a billed figure, the
+	// dearest first. EmptyBuckets counts the rest.
+	Buckets      []StorageBucket `json:"buckets"`
+	EmptyBuckets int             `json:"empty_buckets"`
+	LogVolume    []LogVolume     `json:"log_volume"`
+	Hosts        []HostBilling   `json:"hosts"`
+	QuerySpend   []QuerySpend    `json:"query_spend"`
+	// Notes say what these figures do not show, one sentence each.
+	Notes []string `json:"notes"`
+}
+
+// StorageBucket is one storage bucket: what it holds, what it was billed
+// in the window, and whether anything read its table.
+type StorageBucket struct {
+	Name          string `json:"name"`
+	Table         string `json:"table"`
+	RetentionDays int    `json:"retention_days"`
+	// IncludedQueryDays is how many days can be queried with no query
+	// charge. Zero when every query is billed by what it scans.
+	IncludedQueryDays int   `json:"included_query_days"`
+	Records           int64 `json:"records"`
+	StoredBytes       int64 `json:"stored_bytes"`
+	// IngestGiB, RetainGiBDays and QueryGiB are the billed usage of the
+	// window, with their cost at the scan's price card (0 unpriced).
+	IngestGiB     float64 `json:"ingest_gib"`
+	RetainGiBDays float64 `json:"retain_gib_days"`
+	QueryGiB      float64 `json:"query_gib"`
+	IngestCost    float64 `json:"ingest_cost"`
+	RetainCost    float64 `json:"retain_cost"`
+	QueryCost     float64 `json:"query_cost"`
+	// Reads is how many logged runs read the bucket's table, tvt's own
+	// left out, and LastRead the newest. The query log names the table
+	// and masks the values a query filtered on, so a read of the table
+	// is taken as a possible read of every bucket in it.
+	Reads    int64     `json:"reads"`
+	LastRead time.Time `json:"last_read"`
+	// Finding is what tvt concludes, empty when nothing. Question is
+	// true when it is one for the owner and not a recommendation.
+	Finding  string `json:"finding,omitempty"`
+	Question bool   `json:"question,omitempty"`
+	// Levers are the changes that would lower the bucket's cost, least
+	// lossy first.
+	Levers []Lever `json:"levers,omitempty"`
+}
+
+// Cost is the bucket's billed cost in the window.
+func (b StorageBucket) Cost() float64 { return b.IngestCost + b.RetainCost + b.QueryCost }
+
+// Lever is one change a user could make in config they already run.
+// tvt never applies it.
+type Lever struct {
+	// Name says what the change is, Where where it lives.
+	Name  string `json:"name"`
+	Where string `json:"where"`
+	// Reduces and Keeps say which billed capability the change lowers
+	// and which it leaves as it is.
+	Reduces string `json:"reduces"`
+	Keeps   string `json:"keeps"`
+	// Irreversible says what the change destroys, empty when nothing.
+	Irreversible string `json:"irreversible,omitempty"`
+	// Schema is the settings schema the snippet is an object of, and
+	// Snippet the object's value as JSON. Checked says the snippet was
+	// checked against the schema the backend serves.
+	Schema  string `json:"schema,omitempty"`
+	Snippet string `json:"snippet,omitempty"`
+	Checked bool   `json:"checked,omitempty"`
+}
+
+// LogVolume is the log records one service wrote into one bucket with
+// one status, and its share of the bucket's records. Cost is that share
+// of the bucket's billed ingest: an estimate by record count, since the
+// backend's free view gives no bytes.
+type LogVolume struct {
+	Bucket  string  `json:"bucket"`
+	Service string  `json:"service"`
+	Status  string  `json:"status"`
+	Source  string  `json:"source"`
+	Records int64   `json:"records"`
+	Share   float64 `json:"share"`
+	Cost    float64 `json:"cost"`
+}
+
+// HostBilling is what one host's monitoring was billed. Each figure is
+// in the unit its mode is billed in.
+type HostBilling struct {
+	Host           string  `json:"host"`
+	Mode           string  `json:"mode"`
+	FullStack      float64 `json:"full_stack_gib_hours"`
+	Infrastructure float64 `json:"infrastructure_host_hours"`
+	Foundation     float64 `json:"foundation_host_hours"`
+	// Question is the owner question, empty when there is none.
+	Question string  `json:"question,omitempty"`
+	Levers   []Lever `json:"levers,omitempty"`
+}
+
+// QuerySpend is the billed queries of one text from one sender.
+type QuerySpend struct {
+	Capability string `json:"capability"`
+	Key        string `json:"key,omitempty"`
+	// Digest stands for the query text, which is never stored.
+	Digest string `json:"digest,omitempty"`
+	Table  string `json:"table,omitempty"`
+	Bucket string `json:"bucket,omitempty"`
+	// Sender says who ran it, in words.
+	Sender  string  `json:"sender"`
+	Own     bool    `json:"own,omitempty"`
+	Queries int64   `json:"queries"`
+	GiB     float64 `json:"gib"`
+	Cost    float64 `json:"cost"`
+	// Share is its part of the capability's billed bytes.
+	Share float64 `json:"share"`
+}
+
 // CollectorSent is what one exporter of an OTel Collector pipeline had sent
 // by a scan (S11 item 4): its otelcol_exporter_sent_* counter for one
 // signal (logs, traces or metrics), from the Collector's own metrics.

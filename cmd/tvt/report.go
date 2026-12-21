@@ -351,6 +351,9 @@ func readLatest(ctx context.Context, path string) (report.Input, store.ScanInfo,
 	if in.Footprint, err = st.Footprint(ctx, info.ID); err != nil {
 		return in, info, err
 	}
+	if in.BackendUsage, err = st.BackendUsage(ctx, info.ID); err != nil {
+		return in, info, err
+	}
 	if in.RuleCosts, err = st.RuleCosts(ctx, info.ID); err != nil {
 		return in, info, err
 	}
