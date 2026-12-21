@@ -12,6 +12,7 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 - A Dynatrace scan reads the billing usage events and prints what was billed per capability (#271). With a price card, it then compares its own estimate with that bill. A difference past `reconcile_tolerance` in `tvt.yaml` (default 0.05) is shown as unattributed, never spread over the signals. When the bill holds only the custom keys, built-in `dt.*` keys cost nothing and say why (#272).
 - The report's rules table shows each alert's worst-case time to page and the parts that add up to it. A part tvt couldn't measure is named as unknown and the delay reads "at least", where the JSON used to count it as zero (#273).
 - A rule finding, `overlaps_specific_alert`: a wildcard alert that fires for targets a more specific alert on the same metric already covers, with the matcher to add to the wildcard (#275).
+- `pkg/collect/dynatrace`: `Options.ClientContext` lets another Go tool that imports the read-only client send its own name in the `dt-client-context`, `X-Query-Tags` and `User-Agent` headers. The default is still `tvt`.
 
 ### Changed
 
