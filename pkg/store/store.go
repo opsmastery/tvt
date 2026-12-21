@@ -31,7 +31,7 @@ import (
 )
 
 // SchemaVersion is the version of graph.Schema this package writes.
-const SchemaVersion = 34
+const SchemaVersion = 35
 
 // ErrNoScan means the database holds no completed scan yet.
 var ErrNoScan = errors.New("store: no completed scan")
@@ -570,6 +570,12 @@ func (s *Store) upgrade(ctx context.Context, from int) error {
 		// billed_usage (S22 item 4) comes from the schema's CREATE TABLE
 		// IF NOT EXISTS, run before these steps.
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '34' WHERE key = 'schema_version'`); err != nil {
+			return err
+		}
+	}
+	if from < 35 {
+		// reconciliations (S22 item 5), likewise.
+		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = '35' WHERE key = 'schema_version'`); err != nil {
 			return err
 		}
 	}
@@ -1143,6 +1149,7 @@ type Scan struct {
 	merge       *sql.Stmt
 	sent        *sql.Stmt
 	billed      *sql.Stmt
+	reconcile   *sql.Stmt
 	attr        *sql.Stmt
 }
 
@@ -1257,6 +1264,8 @@ func (s *Store) BeginScan(ctx context.Context, startedAt time.Time, windowDays i
 		{&sc.sent, `INSERT INTO collector_sent (scan_id, pipeline, exporter, signal, sent) VALUES (?, ?, ?, ?, ?)`},
 		{&sc.billed, `INSERT INTO billed_usage (scan_id, capability, key, bucket, metric_source, host, events, quantity, unit, first_at, last_at, cost, method)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
+		{&sc.reconcile, `INSERT INTO reconciliations (scan_id, capability, key, unit, days, billed, attributed, unattributed, tolerance, within, unattributed_cost, note)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.merge, `INSERT OR IGNORE INTO merges (repo, proposal_scan, recommendation, signal_id, merged_at, first_scan, expected)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`},
 		{&sc.overflow, `INSERT INTO overflow_findings (scan_id, signal, series, capped, readers) VALUES (?, ?, ?, ?, ?)`},
@@ -1556,6 +1565,42 @@ func (s *Store) BilledUsage(ctx context.Context, scanID int64) ([]graph.BilledUs
 		}
 		u.First, u.Last = time.UnixMilli(first).UTC(), time.UnixMilli(last).UTC()
 		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// PutReconciliation records one capability's reconciliation (S22 item 5).
+func (sc *Scan) PutReconciliation(ctx context.Context, r graph.Reconciliation) error {
+	if err := sc.check(); err != nil {
+		return err
+	}
+	if r.Capability == "" || r.Note == "" || r.Days <= 0 {
+		return errors.New("store: reconciliation: Capability, Note and Days are required")
+	}
+	for name, v := range map[string]float64{"Billed": r.Billed, "Attributed": r.Attributed, "Unattributed": r.Unattributed, "UnattributedCost": r.UnattributedCost} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return fmt.Errorf("store: reconciliation: %s must be a finite number", name)
+		}
+	}
+	_, err := sc.reconcile.ExecContext(ctx, sc.ID, r.Capability, r.Key, r.Unit, r.Days, r.Billed, r.Attributed, r.Unattributed, r.Tolerance, r.Within, r.UnattributedCost, r.Note)
+	return wrap("reconciliation", r.Capability, err)
+}
+
+// Reconciliations returns one scan's reconciliations, by capability.
+func (s *Store) Reconciliations(ctx context.Context, scanID int64) ([]graph.Reconciliation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT capability, key, unit, days, billed, attributed, unattributed, tolerance, within, unattributed_cost, note
+		FROM reconciliations WHERE scan_id = ? ORDER BY capability`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []graph.Reconciliation
+	for rows.Next() {
+		var r graph.Reconciliation
+		if err := rows.Scan(&r.Capability, &r.Key, &r.Unit, &r.Days, &r.Billed, &r.Attributed, &r.Unattributed, &r.Tolerance, &r.Within, &r.UnattributedCost, &r.Note); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }

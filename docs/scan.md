@@ -84,7 +84,7 @@ Every DQL query carries a scan limit and a record limit, and an answer that is p
 
 The query log's coverage is the share of the window since its earliest logged query. A new tenant has hours or days of it, so every candidate is held until the log covers `min_coverage` of the window. tvt does not yet see a hole inside the logged span.
 
-Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate, and a built-in `dt.*` key is priced like a custom one, which is too high where your contract includes it. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
+Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate. A built-in `dt.*` key is priced like a custom one unless the bill shows it wasn't billed (see Reconciliation below). See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
 
 Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
 
@@ -93,6 +93,14 @@ Billed usage: the scan also reads Dynatrace's billing usage events for the windo
 - No event names a metric key or a log source. What a key costs is still tvt's attribution.
 - tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
 - A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
+
+Reconciliation: with a price card, the scan compares what it attributes in each capability with the billed total for the same days, and prints one `reconcile` line per capability. The two reconcile when they differ by at most `reconcile_tolerance` in `tvt.yaml`, a share of the billed total (default 0.05). Outside it the difference is stored and printed as unattributed. tvt never scales a signal's cost to make the totals meet.
+
+- Metric ingest is billed as one total, and tvt counts data points per key, so the totals show which keys the bill holds. If the custom keys' data points alone match the bill, the built-in `dt.*` keys were not billed: they cost nothing in this scan and say why. If all keys together match, built-in keys are billed like custom ones. If neither matches, tvt can't tell which built-in keys were billed: every key stays priced by its own data points, and the difference is unattributed.
+- The comparison covers the days Dynatrace counts metric data points over (9 at most), not the whole window. The bill is read a second time for those days.
+- Billing events arrive hours late, so tvt's count holds the newest hours and the billed one doesn't yet. On the trial tenant that was one round of the seed script: 8,093 counted on custom keys, 7,855 billed, 3.0 percent apart.
+- tvt attributes no signal in the log capabilities yet, so their whole billed amount shows as unattributed.
+- With no billing event at all there is nothing to compare, no `reconcile` line, and built-in keys stay priced like custom ones.
 
 
 ## Agent telemetry

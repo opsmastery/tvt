@@ -65,6 +65,8 @@ func TestStrict(t *testing.T) {
 		"ownership:\n  owners:\n    - {name: a, streams: ['{a=~\"(\"}']}\n":                                                  "streams",
 		"sweep_share: 1.5\n":                                                                                                 "sweep_share",
 		"min_coverage: 90\n":                                                                                                 "min_coverage",
+		"reconcile_tolerance: 5\n":                                                                                           "reconcile_tolerance",
+		"reconcile_tolerance: -0.1\n":                                                                                        "reconcile_tolerance",
 		"postmortems:\n  paths: [\"\"]\n":                                                                                    "empty path",
 		"gaps:\n  acknowledge:\n    - {source: runbooks}\n":                                                                  "source and reason are required",
 		"gaps:\n  acknowledge:\n    - {reason: x}\n":                                                                         "source and reason are required",
