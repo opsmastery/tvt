@@ -8,7 +8,7 @@
 
 Every signal tvt marks unread had no reader in your evidence window, and every gap is listed. If you find a reader we missed, that's a bug, and the benchmark gets a new case.
 
-> Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus, Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus (also behind Thanos Query Frontend), Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
 >
 > Dynatrace is early and on `main` only, not in a release yet: `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([scan.md](docs/scan.md#dynatrace)). It prices nothing, reads no logs or spans, and proposes no change. Datadog is read by `tvt usage` only.
 

@@ -201,6 +201,8 @@ A stream the dormant rules hold (an error stream by name, or a tier 0 or 1 owner
 
 Queries compare with whitespace and enclosing parentheses ignored (Loki logs `(a > 20)` for `a > 20`). An unknown interval, an unread log or no logged evaluation leaves the cost unknown with the reason (`cost_unknown`), never zero. Rows give `evals_per_day`, `samples_per_eval`/`bytes_per_eval` and their daily totals, and how many evaluations the means come from. No price card prices query work yet, so rules carry no money figure on any backend (on Grafana Cloud findings ship without one by design).
 
+**Worst-case time to page** (S13 item 1). Each alert row has `detection_delay_seconds`, how long a problem can go on before its page is sent, and `detection_terms`, the parts that add up to it: scrape interval, longest range window, a recording rule's interval when the alert reads one, the group interval, `for` and Alertmanager's `group_wait` (`docs/check.md`, "Detection delay"). Log alerts have no scrape term. When tvt has no measured scrape interval for a metric the alert reads, or no group interval, the part says `unknown` and `detection_at_least` is true: the delay is a lower bound. Past the severity's objective in `tvt.yaml`, the row gets a `past_detection_objective` finding.
+
 **Findings**, each with a detail and its fix:
 
 | Kind | When | Fix |

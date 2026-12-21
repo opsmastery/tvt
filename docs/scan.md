@@ -24,6 +24,8 @@ tvt scan --grafana https://grafana.example.com \
 | `--grafana-log` | | Grafana's log with `GF_SERVER_ROUTER_LOGGING=true`. Without it, no dashboard counts as viewed (OSS) |
 | `--prom-query-log` | | Prometheus query log (`query_log_file`) |
 | `--mimir-query-log` | | Mimir query-frontend log with query stats lines |
+| `--thanos` | | Thanos Query Frontend in front of `--prom`. tvt sends its probe there, and a Prometheus signal is only as covered as the Thanos log. See [query-logs.md](query-logs.md#thanos-query-frontend) |
+| `--thanos-query-log` | | Thanos Query Frontend log with slow query lines (`--query-frontend.log-queries-longer-than=-1s`) |
 | `--loki-query-log` | | Loki's own log, with its `metrics.go` query lines |
 | `--agent-telemetry` | | AI agents' own traces or logs as OTLP JSON (the Collector's `file` exporter). The queries their tool calls ran count as agent reads. See [Agent telemetry](#agent-telemetry) |
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
@@ -101,6 +103,14 @@ Reconciliation: with a price card, the scan compares what it attributes in each 
 - Billing events arrive hours late, so tvt's count holds the newest hours and the billed one doesn't yet. On the trial tenant that was one round of the seed script: 8,093 counted on custom keys, 7,855 billed, 3.0 percent apart.
 - tvt attributes no signal in the log capabilities yet, so their whole billed amount shows as unattributed.
 - With no billing event at all there is nothing to compare, no `reconcile` line, and built-in keys stay priced like custom ones.
+
+Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
+
+- These events are Dynatrace's near real-time estimate of the bill, not the invoice. Each stored row says so, and says how its figure was arrived at. On the trial tenant they matched the account's booked usage and cost for the same days.
+- They arrive late. A metric ingest event showed up about four hours after the 15 minutes it bills.
+- No event names a metric key or a log source. What a key costs is still tvt's attribution.
+- tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
+- A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
 
 
 ## Agent telemetry
