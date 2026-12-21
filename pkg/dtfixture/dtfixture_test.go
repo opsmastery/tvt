@@ -88,6 +88,25 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// A settings change by one of Dynatrace's own jobs has the user "system".
+// That is not a person: it stays, and so does the word wherever else it
+// appears, in this file and in every file scrubbed after it.
+func TestScrubKeepsSystemUser(t *testing.T) {
+	s := New("qrs98765", "")
+	audit := `{"event.provider":"SETTINGS","user.id":"system","details.source":"system","dt.openpipeline.source":"system_events","owner":"System"}`
+	if got := string(s.Scrub([]byte(audit))); got != audit {
+		t.Errorf("a system-made audit event changed:\n%s", got)
+	}
+	query := `{"query":"fetch dt.system.events | filter event.kind == \"AUDIT_EVENT\"","user.id":"Pat Lee"}`
+	got := string(s.Scrub([]byte(query)))
+	if !strings.Contains(got, "fetch dt.system.events") {
+		t.Errorf("the table name was rewritten: %s", got)
+	}
+	if strings.Contains(got, "Pat Lee") || !strings.Contains(got, `"user.id":"user-1"`) {
+		t.Errorf("a person's name was kept, or numbered after system: %s", got)
+	}
+}
+
 // Nothing committed under testdata/dynatrace may hold a token, a real
 // environment ID or an email outside example.com. Raw captures live in
 // testdata/dynatrace/raw, which is gitignored and skipped here.
