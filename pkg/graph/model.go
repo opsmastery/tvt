@@ -525,6 +525,33 @@ type BilledUsage struct {
 	Method string
 }
 
+// Reconciliation compares what tvt attributed to signals in one
+// capability with what the vendor billed for it over the same days (S22
+// item 5).
+type Reconciliation struct {
+	// Capability is the capability's name on the bill, Key its rate card
+	// key and Unit the unit both quantities are in.
+	Capability, Key, Unit string
+	// Days is how many days back both quantities were counted.
+	Days int
+	// Billed is the vendor's own total, and Attributed what tvt's signals
+	// add up to.
+	Billed, Attributed float64
+	// Unattributed is Billed less Attributed: positive when the bill
+	// holds usage tvt gave to no signal, negative when tvt's signals add
+	// up to more than was billed.
+	Unattributed float64
+	// Tolerance is the share of Billed the two may differ by, and Within
+	// whether they do.
+	Tolerance float64
+	Within    bool
+	// UnattributedCost is Unattributed at the scan's price card, for the
+	// days counted. Zero without a price.
+	UnattributedCost float64
+	// Note says what was compared and what the outcome changed.
+	Note string
+}
+
 // CollectorSent is what one exporter of an OTel Collector pipeline had sent
 // by a scan (S11 item 4): its otelcol_exporter_sent_* counter for one
 // signal (logs, traces or metrics), from the Collector's own metrics.

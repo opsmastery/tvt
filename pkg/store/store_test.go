@@ -1707,3 +1707,49 @@ func TestBilledUsage(t *testing.T) {
 		t.Errorf("another scan's billed usage = %+v, %v", other, err)
 	}
 }
+
+func TestReconciliations(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "tvt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sc, err := st.BeginScan(ctx, time.Date(2026, 12, 20, 15, 15, 0, 0, time.UTC), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []graph.Reconciliation{
+		{Capability: "Metrics - Ingest & Process", Key: "METRICS_INGEST", Unit: "data points", Days: 9, Billed: 7855, Attributed: 8093,
+			Unattributed: -238, Tolerance: 0.05, Within: true, UnattributedCost: -0.000357, Note: "custom keys match"},
+		{Capability: "Log Management & Analytics - Retain", Key: "LOG_MANAGEMENT_RETAIN", Unit: "GiB-days", Days: 9, Billed: 0.0015,
+			Unattributed: 0.0015, Tolerance: 0.05, Note: "nothing attributed"},
+	}
+	for _, r := range rows {
+		if err := sc.PutReconciliation(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, bad := range map[string]graph.Reconciliation{
+		"no capability": {Days: 9, Tolerance: 0.05, Note: "n"},
+		"no note":       {Capability: "X", Days: 9, Tolerance: 0.05},
+		"no days":       {Capability: "X", Tolerance: 0.05, Note: "n"},
+		"NaN":           {Capability: "X", Days: 9, Tolerance: 0.05, Note: "n", Unattributed: math.NaN()},
+		"no tolerance":  {Capability: "X", Days: 9, Note: "n"},
+		"twice":         rows[0],
+	} {
+		if err := sc.PutReconciliation(ctx, bad); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if err := sc.Finish(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Reconciliations(ctx, sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []graph.Reconciliation{rows[1], rows[0]}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reconciliations = %+v\nwant %+v", got, want)
+	}
+}

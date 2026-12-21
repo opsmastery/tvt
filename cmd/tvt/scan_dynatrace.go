@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -169,24 +170,57 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 			custom = append(custom, m.Key)
 		}
 	}
-	in.MetricIntervals = map[string]scan.MetricInterval{}
 	var pointBytes int64
+	points := map[string]int64{}
+	var customPoints, builtInPoints int64
 	for _, keys := range [][]string{custom, builtIn} {
-		points, b, err := c.MetricDataPoints(ctx, keys, days)
+		got, b, err := c.MetricDataPoints(ctx, keys, days)
 		if err != nil {
 			return err
 		}
 		pointBytes += b
 		for _, k := range keys {
-			mi := dataPointInterval(seriesBy[k], points[k], days)
+			points[k] = got[k]
 			if dynatrace.BuiltIn(k) {
-				mi.How += builtInPriced
+				builtInPoints += got[k]
+			} else {
+				customPoints += got[k]
 			}
-			in.MetricIntervals[k] = mi
 		}
 	}
-	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s: %d custom, %d built-in (dt.*). An estimate: Dynatrace records no bill per metric key, and a built-in key that host or application monitoring includes is priced too high (%d bytes scanned)\n",
-		"cost", plural(len(inv), "metric key", "metric keys"), days, in.PriceCard.Name, len(custom), len(builtIn), pointBytes)
+	// The bill for the same days the data points were counted over: the
+	// window's own total reaches further back than Dynatrace counts
+	// metric data points.
+	sameDays := billed
+	if days != o.Window {
+		if sameDays, n, err = c.BillingUsage(ctx, days); err != nil {
+			return err
+		}
+		pointBytes += n
+	}
+	recs, builtInBilled := reconcileDynatrace(sameDays, metricPoints{len(custom), len(builtIn), customPoints, builtInPoints}, days, in.ReconcileTolerance, in.PriceCard)
+	in.Reconciliations = recs
+	in.MetricIntervals = map[string]scan.MetricInterval{}
+	for k, n := range points {
+		mi := dataPointInterval(seriesBy[k], n, days)
+		switch {
+		case !dynatrace.BuiltIn(k):
+		case builtInBilled:
+			mi.How += builtInPriced
+		default:
+			mi = scan.MetricInterval{How: mi.How + builtInNotBilled}
+		}
+		in.MetricIntervals[k] = mi
+	}
+	builtInNote := "priced like custom ones, which is too high where host or application monitoring includes them"
+	if !builtInBilled {
+		builtInNote = "in no billing event of those days, so they cost nothing here"
+	}
+	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s: %d custom, %d built-in (dt.*), %s. An estimate: Dynatrace records no bill per metric key (%d bytes scanned)\n",
+		"cost", plural(len(inv), "metric key", "metric keys"), days, in.PriceCard.Name, len(custom), len(builtIn), builtInNote, pointBytes)
+	for _, r := range recs {
+		fmt.Fprintf(out, "%-12s %s\n", "reconcile", reconciliationLine(r))
+	}
 	return finishScan(ctx, o, in, start, out)
 }
 
@@ -419,6 +453,121 @@ func billedUsageLine(usage []graph.BilledUsage, days int, card *cost.PriceCard) 
 // like a custom one. A contract that includes some with host or
 // application monitoring makes that figure too high.
 const builtInPriced = "; a Dynatrace built-in metric, priced like a custom one: if host or application monitoring includes it in your contract, this is too high"
+
+// builtInNotBilled is how a built-in key is priced when the billing
+// events of the same days hold the custom keys' data points and no more.
+const builtInNotBilled = "; a Dynatrace built-in metric, not billed: the billing events of the same days hold the custom keys' data points and no more"
+
+// metricIngest is the billing event type, and rate card key, of metric
+// ingest.
+const (
+	metricIngestCapability = "Metrics - Ingest & Process"
+	metricIngestKey        = "METRICS_INGEST"
+)
+
+// metricPoints is what tvt counted for the tenant's metric keys.
+type metricPoints struct {
+	customKeys, builtInKeys     int
+	customPoints, builtInPoints int64
+}
+
+// billingLag is said of every comparison with billing events.
+const billingLag = "Billing events arrive hours late, so tvt's count holds the newest hours and the billed one does not yet"
+
+// reconcileDynatrace compares what tvt attributes per capability with
+// the billing usage events of the same days, and says whether built-in
+// metric keys are billed.
+//
+// Dynatrace bills metric ingest as one total: no event names a key. tvt
+// counts data points per key, so the totals show which keys the bill
+// holds. When the custom keys' data points alone reconcile, the built-in
+// (dt.*) keys were not billed. When all keys' do, they were. When neither
+// does, tvt cannot tell: every key stays priced by its own data points
+// and the difference is reported, never spread over the keys.
+//
+// Logs are billed per bucket and query, and tvt attributes no signal
+// there yet, so their whole billed amount is unattributed.
+func reconcileDynatrace(billed []dynatrace.BilledUsage, m metricPoints, days int, tolerance float64, card *cost.PriceCard) ([]graph.Reconciliation, bool) {
+	if len(billed) == 0 {
+		// Nothing to check against: built-in keys stay priced, and say so.
+		return nil, true
+	}
+	type sum struct {
+		key, unit string
+		quantity  float64
+	}
+	sums := map[string]*sum{}
+	for _, b := range billed {
+		key, q, unit, ok := b.Quantity()
+		if !ok {
+			continue // listed unpriced in billed_usage: no unit to compare in
+		}
+		if sums[b.Capability] == nil {
+			sums[b.Capability] = &sum{key: key, unit: unit}
+		}
+		sums[b.Capability].quantity += q
+	}
+	if sums[metricIngestCapability] == nil && m.customPoints+m.builtInPoints > 0 {
+		sums[metricIngestCapability] = &sum{key: metricIngestKey, unit: "data points"}
+	}
+	price := func(key string) float64 {
+		if card == nil || card.Dynatrace == nil {
+			return 0
+		}
+		return card.Dynatrace.Capabilities[key]
+	}
+	tolerance = scan.ReconcileTolerance(tolerance)
+	builtInBilled := true
+	var out []graph.Reconciliation
+	for capability, s := range sums {
+		r := graph.Reconciliation{Capability: capability, Key: s.key, Unit: s.unit, Days: days, Billed: s.quantity, Tolerance: tolerance}
+		if capability != metricIngestCapability {
+			r.Note = "tvt attributes no signal in this capability yet, so all of it is unattributed"
+			out = append(out, scan.Reconcile(r, price(s.key)))
+			continue
+		}
+		customOnly, all := float64(m.customPoints), float64(m.customPoints+m.builtInPoints)
+		counted := fmt.Sprintf("tvt counted %d data points on %s and %d on %s", m.customPoints, plural(m.customKeys, "custom metric key", "custom metric keys"),
+			m.builtInPoints, plural(m.builtInKeys, "built-in (dt.*) key", "built-in (dt.*) keys"))
+		closerCustom := math.Abs(s.quantity-customOnly) <= math.Abs(s.quantity-all)
+		switch {
+		case scan.Reconciles(s.quantity, customOnly, tolerance) && closerCustom:
+			r.Attributed, builtInBilled = customOnly, false
+			r.Note = counted + ". The custom keys' count matches the bill, so the built-in keys were not billed and cost nothing here"
+		case scan.Reconciles(s.quantity, all, tolerance):
+			r.Attributed = all
+			r.Note = counted + ". All keys together match the bill, so built-in keys are billed like custom ones"
+		default:
+			r.Attributed = all
+			r.Note = counted + ". Neither the custom keys alone nor all keys together match the bill, so tvt cannot tell which built-in keys were billed: every key stays priced by its own data points, and the difference is unattributed"
+		}
+		r.Note += ". " + billingLag
+		out = append(out, scan.Reconcile(r, price(s.key)))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Capability < out[j].Capability })
+	return out, builtInBilled
+}
+
+// reconciliationLine is the scan's line on one capability.
+func reconciliationLine(r graph.Reconciliation) string {
+	s := fmt.Sprintf("%s: billed %.6g %s in the last %d days, tvt attributes %.6g", r.Capability, r.Billed, r.Unit, r.Days, r.Attributed)
+	tol := fmt.Sprintf("%.3g%%", r.Tolerance*100)
+	switch {
+	case r.Unattributed == 0:
+		return s + ": they match"
+	case r.Billed <= 0:
+		return s + ": nothing was billed, so none of it reconciles"
+	}
+	share := math.Abs(r.Unattributed) / r.Billed * 100
+	side := "more than was billed"
+	if r.Unattributed > 0 {
+		side = "of the bill unattributed"
+	}
+	if r.Within {
+		return fmt.Sprintf("%s: %.1f%% %s, within %s", s, share, side, tol)
+	}
+	return fmt.Sprintf("%s: %.1f%% %s, outside %s (reconcile_tolerance): %.6g %s unattributed", s, share, side, tol, r.Unattributed, r.Unit)
+}
 
 // dataPointInterval turns a metric's ingested data points into the
 // interval its series would be written at to produce them, which is what

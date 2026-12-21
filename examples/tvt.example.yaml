@@ -1,5 +1,5 @@
 # Example tvt config. Copy to ./tvt.yaml (git-ignored). `tvt scan --config tvt.yaml`
-# reads external_consumers, ownership, records, slos, runbooks, postmortems, seasons, gaps, pricecard, clients, storage, sweep_share, window_days and min_coverage; the other sections are accepted and read
+# reads external_consumers, ownership, records, slos, runbooks, postmortems, seasons, gaps, pricecard, clients, storage, sweep_share, window_days, min_coverage and reconcile_tolerance; the other sections are accepted and read
 # by later sprints (backends still come from flags). Unknown keys are errors.
 grafana:
   url: http://localhost:3000
@@ -37,6 +37,10 @@ kubernetes:
 # A query naming no metric that selects more than this share of the series is
 # a sweep: weak evidence that keeps nothing on its own (default 0.5).
 sweep_share: 0.5
+# Dynatrace: how far tvt's attribution per capability may be from the billed
+# total and still reconcile, as a share of the billed total (default 0.05).
+# Outside it the difference is reported as unattributed.
+reconcile_tolerance: 0.05
 
 clients:
   grafana: [10.0.0.6]
