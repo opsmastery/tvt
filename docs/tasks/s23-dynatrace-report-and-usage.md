@@ -1,6 +1,6 @@
 # S23: Dynatrace report, why and usage export
 
-**Status:** In progress: `tvt usage --source dynatrace` writes each dashboard's last view from the query log (`dynatrace:query-log-view`). Unviewed dashboards, detectors, SLOs and notebooks get no row. `opsmk prune` does not read the rows yet. Report and `why` work on a Dynatrace scan; the footprint line and Dynatrace wording are open.
+**Status:** In progress: `tvt usage --source dynatrace` writes each dashboard's last view from the query log (`dynatrace:query-log-view`). Unviewed dashboards, detectors, SLOs and notebooks get no row. `opsmk prune` does not read the rows yet. Item 1 is written: the report (version 12) has billed usage, attributed against billed and the footprint; the scan prints the footprint line (requests per API, writes, bytes scanned and their cost at most, the per-query cap, sources skipped; schema 36); and the gaps on `dynatrace readers` name workflows, classic metric events, classic reads, private dashboards and unreadable documents, lowering the confidence of every candidate. Item 2: `tvt why` works on Dynatrace signals and says what a cost rests on. Scan, report and why ran end to end on the trial tenant on Dec 20 (22 requests, 0 writes, 0 bytes scanned). Open: item 3's `metric_event` and `slo` rows, item 4's `docs/dynatrace.md`, item 5's benchmark state. There is no scan budget flag: deep scans are not built, so the budget shown is the cap on each query.
 
 **Done when:** the report runs end to end on a trial tenant, and the benchmark baseline is recorded.
 

@@ -80,6 +80,20 @@ What it reads, all read-only:
 
 A logged query counts by who sent it. One sent with a token is an ad hoc read. One sent from a Dynatrace app (a dashboard, a notebook, another app) is a view, so its metric is `keep_high`. The Dashboards app names the dashboard on each query, which is how tvt knows which dashboard was opened and when. One Dynatrace ran itself (a detector's evaluation, for example) is a dependency, so its metric is a hard keep even when tvt didn't list the stored reader behind it. tvt's own queries carry the client context `tvt` and are dropped: they never count as use. tvt asks Dynatrace for counts only, so no user is named in what it reads.
 
+Places tvt does not read: a reader of a metric can also live where this scan does not look. tvt names each one as a gap on the `dynatrace readers` source, prints it, and shows it under every Dynatrace row in the report and in `tvt why`.
+
+| Gap | When it is named | What it means |
+| --- | --- | --- |
+| `workflows` | The token may not list workflows (skipped, with Dynatrace's message), or it may and tvt does not read them yet. No workflows API at all is no gap | A query only a workflow runs is seen when it ran in the logged span, and not otherwise |
+| `classic metric events` | The tenant has any. tvt counts them through the settings API and reads none | A metric only they alert on can look unread |
+| `classic reads` | Always | Reads through the classic Metrics API and classic dashboards are not in Grail's query log, and a platform token cannot list classic dashboards. tvt cannot tell whether a tenant has them |
+| `private dashboards` | The query log shows a dashboard opened that the Document API does not list | It is private to its owner. What it ran is kept through the query log. Its stored tiles are unseen |
+| A named dashboard or notebook | Its content was refused, or is in a shape tvt does not know | What it charts is unseen |
+
+These gaps lower confidence. The coverage of `dynatrace readers` is the share of the places a reader can live that tvt read: anomaly detectors, SLOs, dashboards and notebooks, plus one for each gap above that names a whole surface. Each place counts the same whatever its size, and a place tvt lists counts for the share of its readers tvt read in full. On the trial tenant that was three of five, 0.6. That coverage multiplies into the confidence of every Dynatrace candidate, so a tenant with unread places ranks its candidates lower. It holds none: only a query log short of `min_coverage` does. Acknowledging a gap in `tvt.yaml` moves it in the report and does not raise the coverage.
+
+Footprint: the scan ends with a `footprint` line, and the report carries the same figures ([report.md](report.md)): requests per API, writes (0: the client refuses anything but a GET or a DQL query before it is sent), bytes scanned and their cost at the card's query price at most, the 1 GiB cap on each query, and the sources skipped.
+
 Before anything else, the scan checks that the token can read all five sources. If it can't, the scan stops with Dynatrace's own message, which names the missing scope, and writes nothing. A scan that couldn't list one kind of reader would call that reader's metrics unread.
 
 Every DQL query carries a scan limit and a record limit, and an answer that is partial, sampled or carries a warning fails the scan. The scan prints how many bytes its queries scanned. On the tenant ADR 0015 was written from, that was 0: neither query reads logs, spans or events.

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+
+	"github.com/opsmastery/tvt/internal/httpx"
 )
 
 const (
@@ -46,7 +48,8 @@ type Skipped struct {
 func (c *Client) UnreadSurfaces(ctx context.Context) ([]Gap, []Skipped, error) {
 	var gaps []Gap
 	var skipped []Skipped
-	err := c.Get(ctx, Platform, workflowsPath, nil, nil)
+	// A refusal here is an answer, not a failure: it becomes a gap.
+	err := c.Get(httpx.Optional(ctx), Platform, workflowsPath, nil, nil)
 	var he *HTTPError
 	switch {
 	case err == nil:

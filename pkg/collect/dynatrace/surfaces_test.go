@@ -6,6 +6,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/opsmastery/tvt/internal/httpx"
 )
 
 func TestUnreadSurfaces(t *testing.T) {
@@ -123,5 +126,41 @@ func TestAPIOf(t *testing.T) {
 		if got := apiOf(path); got != want {
 			t.Errorf("%s is %q, want %q", path, got, want)
 		}
+	}
+}
+
+// A refusal tvt turns into a gap must not also be booked as a refused
+// required request, which fails the scan at its end (httpx.Rejections).
+// The other tests skip tvt's retrying transport, which does the booking,
+// so this one sends through it: the first live scan with the workflows
+// probe failed exactly there.
+func TestRefusalsThatAreGapsDoNotFailTheScan(t *testing.T) {
+	m, c := newMock(t)
+	c.Transport = httpx.Retrying(c.Transport, time.Second)
+	httpx.ResetFailures()
+	t.Cleanup(httpx.ResetFailures)
+	ctx := context.Background()
+	if _, _, err := c.UnreadSurfaces(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rej := httpx.Rejections(); len(rej) != 0 {
+		t.Errorf("the refused workflows list was booked as a failed required request: %v", rej[0])
+	}
+	// A document whose content the token may not read is a gap too.
+	m.override[documentsPath+"/00000000-0000-4000-8000-000000000003/content"] = answer(403, `{"error":{"code":403,"message":"Forbidden"}}`)
+	_, gaps, err := c.Documents(ctx)
+	if err != nil || len(gaps) != 1 {
+		t.Fatalf("documents: %d gaps, %v", len(gaps), err)
+	}
+	if rej := httpx.Rejections(); len(rej) != 0 {
+		t.Errorf("an unreadable document was booked as a failed required request: %v", rej[0])
+	}
+	// A required read that is refused still is.
+	m.override[slosPath] = answer(403, `{"error":{"code":403,"message":"Forbidden"}}`)
+	if _, err := c.SLOs(ctx); err == nil {
+		t.Fatal("a refused SLO list was read")
+	}
+	if rej := httpx.Rejections(); len(rej) != 1 {
+		t.Errorf("a refused required read booked %d rejections, want 1", len(rej))
 	}
 }

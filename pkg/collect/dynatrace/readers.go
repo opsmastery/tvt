@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 
+	"github.com/opsmastery/tvt/internal/httpx"
 	"github.com/opsmastery/tvt/pkg/parse/dql"
 )
 
@@ -232,7 +233,8 @@ func (c *Client) Documents(ctx context.Context) ([]Reader, []Gap, error) {
 		}
 		source := fmt.Sprintf("%s %q", r.Kind, r.Name)
 		var raw json.RawMessage
-		if err := c.Get(ctx, Platform, documentsPath+"/"+url.PathEscape(r.ID)+"/content", nil, &raw); err != nil {
+		// A document whose content is refused or gone becomes a gap below.
+		if err := c.Get(httpx.Optional(ctx), Platform, documentsPath+"/"+url.PathEscape(r.ID)+"/content", nil, &raw); err != nil {
 			var he *HTTPError
 			if errors.As(err, &he) && (he.Status == 403 || he.Status == 404) {
 				gaps = append(gaps, Gap{Source: source, Reason: fmt.Sprintf("its content could not be read (HTTP %d)", he.Status)})

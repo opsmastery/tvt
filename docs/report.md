@@ -278,7 +278,29 @@ The scan makes one finding per metric: overflow series count, capped labels, and
 
 The report (version 10): `overflow` lists each metric with `series`, `capped`, `readers` (consumer and the capped labels it uses), `detail` and `fix`; `totals.overflow` counts them. Each recommendation and confirm row on such a metric (or one of its labels) has `cost_floor: true`, a "cost is a floor" assumption and the `overflow` gap (acknowledgeable). The HTML shows "at least" on those savings and an "Overflow series" section. Never a recommendation or a saving. Golden: `TestOverflow` on the benchmark's `overflow` state against tvt-lab's `overflow:` (each metric, its series and capped labels, and the viewer's customer lookup as the one reader filtering on `customer_id`).
 
-Readers check `version` (now 10: 2 made gaps structured, 3 added `services`, 4 added `scan.repriced_from`, 5 added `line_findings`, 6 added `rules` and `totals.rule_findings`, 7 added `query_load`, 8 added `slo_coverage` and `totals.slo_findings`, 9 added `pipelines` and each row's pipeline, 10 added `overflow`, `totals.overflow` and each row's `cost_floor`) and refuse one they don't know.
+Readers check `version` (now 12: 2 made gaps structured, 3 added `services`, 4 added `scan.repriced_from`, 5 added `line_findings`, 6 added `rules` and `totals.rule_findings`, 7 added `query_load`, 8 added `slo_coverage` and `totals.slo_findings`, 9 added `pipelines` and each row's pipeline, 10 added `overflow`, `totals.overflow` and each row's `cost_floor`, 11 added each label row's `removal`, 12 added `billing` and `footprint`) and refuse one they don't know.
+
+## Billed usage and footprint (Dynatrace, S22 and S23)
+
+A Dynatrace scan adds two sections (version 12). Neither holds a recommendation or adds to a total.
+
+`billing`:
+
+- `usage` is one row per capability, bucket, metric source and host, from Dynatrace's billing usage events: `quantity` in `unit` (data points, GiB, GiB-days, GiB scanned), `cost` at the scan's price card for the window (not a month), `priced`, and `method`, which says how the figure was arrived at. The dearest row is first.
+- `reconciliation` is one row per capability: `billed`, `attributed` (what tvt gave to signals), `unattributed` (billed less attributed, negative when tvt's signals add up to more), `share`, `tolerance` and `within`. `unreconciled` counts the rows outside tolerance. See [scan.md](scan.md) for how metric ingest is compared.
+- `note` says what the figures are: Dynatrace's own near real-time estimate of the bill, not the invoice.
+- `--price-card` does not reprice these rows. They keep the card the scan ran with.
+
+`footprint` is what the scan sent the tenant, so you can check tvt against your own audit log:
+
+- `requests` in all and per API (`apis`). A request the transport retried counts once.
+- `writes`: how many requests could change anything. The client counts them and lets none through, so this is 0.
+- `scanned_bytes`: what Grail said tvt's queries scanned, `limit_bytes` the cap each query carried, and `cost` the most those bytes can have cost at the card's log query price. A default scan reads no logs, spans or events, and scanned 0 bytes on the trial tenant.
+- `skipped`: sources the scan was refused and went on without, each with the tenant's own reason. Each is also an evidence gap.
+
+`footprint` is absent for a backend whose collector does not count its requests. `billing` is then empty.
+
+`tvt why` prints what a signal's cost rests on under the cost line (`cost_basis` in `--json`): for a Dynatrace key, the data points counted, and for a built-in key whether the bill held it.
 
 ## Protection manifest
 
