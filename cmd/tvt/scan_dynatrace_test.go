@@ -38,6 +38,10 @@ type fakeDynatrace struct {
 	// queryLog is the fixture answering the query log read, and billing
 	// the one answering the billing usage read (none: no billing event).
 	queryLog, billing string
+	// queryLogMore, when set, is a second cut of the same query log read
+	// whose records are served after queryLog's: the tenant's one answer
+	// held both, and each recorded file is a cut of it.
+	queryLogMore string
 	// billingDays are the windows the billing usage read was asked for.
 	billingDays []string
 	// skew multiplies the custom keys' recorded data points (0: as
@@ -54,6 +58,34 @@ func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(b)
+}
+
+// joined serves the first recorded answer with the second one's records
+// after its own.
+func (f *fakeDynatrace) joined(w http.ResponseWriter, first, second string) {
+	read := func(name string) map[string]any {
+		b, err := os.ReadFile(filepath.Join("../../testdata/dynatrace", name))
+		var v map[string]any
+		if err == nil {
+			err = json.Unmarshal(b, &v)
+		}
+		if err != nil {
+			f.t.Errorf("fixture %s: %v", name, err)
+		}
+		return v
+	}
+	a, b := read(first), read(second)
+	ra, _ := a["result"].(map[string]any)
+	rb, _ := b["result"].(map[string]any)
+	if ra == nil || rb == nil {
+		http.Error(w, "no fixture", 500)
+		return
+	}
+	recs, _ := ra["records"].([]any)
+	more, _ := rb["records"].([]any)
+	ra["records"] = append(recs, more...)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(a)
 }
 
 // billingQuery is the billing usage read, whatever its window.
@@ -112,6 +144,10 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			f.file(w, f.billing)
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
+			if f.queryLogMore != "" {
+				f.joined(w, f.queryLog, f.queryLogMore)
+				return
+			}
 			f.file(w, f.queryLog)
 		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`tvt.seed.checkout.cart_value`, rollup: count), ") &&
 			strings.Contains(b.Query, "union: true, from: now()-9d, interval: 24h"):
@@ -337,14 +373,15 @@ func TestScanDynatrace(t *testing.T) {
 	if gap := cov[scan.SourceDynatraceQueryLog].Gap; gap != "" {
 		t.Errorf("query log gap = %q", gap)
 	}
-	// tvt read the three places it lists in full, and names two it did
-	// not: workflows (the token is refused) and the classic reads no
-	// platform token can see. Three of five.
+	// tvt read the three places it lists in full, and names three it did
+	// not: documents private to other users, workflows (the token is
+	// refused) and the classic reads no platform token can see. Three of
+	// six.
 	rd := cov[scan.SourceDynatraceReaders]
-	if !rd.Configured || rd.Coverage != 0.6 {
+	if !rd.Configured || rd.Coverage != 0.5 {
 		t.Errorf("readers source = %+v", rd)
 	}
-	for _, want := range []string{"workflows: skipped: the token may not list them (HTTP 403: Forbidden)", "classic reads: reads through the classic Metrics API and classic dashboards are not in the query log"} {
+	for _, want := range []string{"private documents: a dashboard or notebook private to another user is not listed", "workflows: skipped: the token may not list them (HTTP 403: Forbidden)", "classic reads: reads through the classic Metrics API and classic dashboards are not in the query log"} {
 		if !strings.Contains(rd.Gap, want) {
 			t.Errorf("readers gap lacks %q: %s", want, rd.Gap)
 		}
@@ -1005,8 +1042,8 @@ func TestReconcileDynatrace(t *testing.T) {
 	}
 }
 
-// A dashboard the query log shows opened and the Document API does not
-// list is private to its owner: a named gap that lowers reader coverage.
+// Reader coverage is the share of the places a reader can live that tvt
+// read, each place counting the same.
 func TestDynatraceReaderSource(t *testing.T) {
 	readers := []dynatrace.Reader{
 		{Kind: dynatrace.KindAnomalyDetector, ID: "d1", Name: "Errors"},
@@ -1017,20 +1054,19 @@ func TestDynatraceReaderSource(t *testing.T) {
 	}
 	classic := dynatrace.Gap{Source: dynatrace.SurfaceClassicReads, Reason: "not in the query log"}
 	for _, c := range []struct {
-		name    string
-		gaps    []dynatrace.Gap
-		private int
-		want    float64
+		name string
+		gaps []dynatrace.Gap
+		want float64
 	}{
-		{"everything read", nil, 0, 1},
-		{"one surface unread", []dynatrace.Gap{classic}, 0, 3.0 / 4},
-		{"two surfaces unread", []dynatrace.Gap{classic, {Source: dynatrace.SurfaceWorkflows, Reason: "skipped"}}, 0, 3.0 / 5},
-		{"a notebook unread", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "HTTP 403"}}, 0, 2.5 / 3},
-		{"the same notebook, two reasons", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "a"}, {Source: `notebook "Latency"`, Reason: "b"}}, 0, 2.5 / 3},
-		{"two private dashboards", []dynatrace.Gap{{Source: privateDocuments, Reason: "2 opened"}}, 2, 2.5 / 3},
-		{"the detector unread", []dynatrace.Gap{{Source: `anomaly_detector "Errors"`, Reason: "a query"}}, 0, 2.0 / 3},
+		{"everything read", nil, 1},
+		{"one surface unread", []dynatrace.Gap{classic}, 3.0 / 4},
+		{"two surfaces unread", []dynatrace.Gap{classic, {Source: dynatrace.SurfaceWorkflows, Reason: "skipped"}}, 3.0 / 5},
+		{"private documents are a surface", []dynatrace.Gap{{Source: privateDocuments, Reason: "not listed"}}, 3.0 / 4},
+		{"a notebook unread", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "HTTP 403"}}, 2.5 / 3},
+		{"the same notebook, two reasons", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "a"}, {Source: `notebook "Latency"`, Reason: "b"}}, 2.5 / 3},
+		{"the detector unread", []dynatrace.Gap{{Source: `anomaly_detector "Errors"`, Reason: "a query"}}, 2.0 / 3},
 	} {
-		got := dynatraceReaderSource(readers, c.gaps, c.private)
+		got := dynatraceReaderSource(readers, c.gaps)
 		if math.Abs(got.Coverage-c.want) > 1e-9 {
 			t.Errorf("%s: coverage %v, want %v", c.name, got.Coverage, c.want)
 		}
@@ -1039,7 +1075,7 @@ func TestDynatraceReaderSource(t *testing.T) {
 		}
 	}
 	// A tenant with no reader of its own and nothing unread is covered.
-	if got := dynatraceReaderSource(nil, nil, 0); got.Coverage != 1 || got.Gap != "" {
+	if got := dynatraceReaderSource(nil, nil); got.Coverage != 1 || got.Gap != "" {
 		t.Errorf("empty tenant: %+v", got)
 	}
 }
@@ -1105,14 +1141,14 @@ func TestDynatraceReportSections(t *testing.T) {
 	// The named gaps are in the header.
 	gaps := map[string]bool{}
 	for _, g := range rep.Gaps {
-		for _, name := range []string{"workflows: skipped", "classic reads:"} {
+		for _, name := range []string{"workflows: skipped", "classic reads:", "private documents:"} {
 			if g.Source == scan.SourceDynatraceReaders && strings.Contains(g.Text, name) {
 				gaps[name] = true
 			}
 		}
 	}
-	if len(gaps) != 2 {
-		t.Errorf("header gaps name %v, want the workflows and classic reads gaps: %+v", gaps, rep.Gaps)
+	if len(gaps) != 3 {
+		t.Errorf("header gaps name %v, want the workflows, classic reads and private documents gaps: %+v", gaps, rep.Gaps)
 	}
 	html, err := os.ReadFile(htmlPath)
 	if err != nil {

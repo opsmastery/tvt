@@ -146,13 +146,17 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 			private++
 		}
 	}
+	// The Document API lists what its token's user may see. A dashboard
+	// or notebook private to someone else is not in the list, and nothing
+	// says how many there are: always a gap, with the count the log proves.
+	reason := "a dashboard or notebook private to another user is not listed for this token: a metric only it charts can look unread"
 	if private > 0 {
-		gaps = append(gaps, dynatrace.Gap{Source: privateDocuments, Reason: fmt.Sprintf(
-			"%s opened in the logged span that the token cannot list (private to their owner): what they ran is kept through the query log, their stored tiles are unseen",
-			plural(private, "dashboard was", "dashboards were"))})
+		reason += fmt.Sprintf(". The query log shows %s opened that the token cannot list: what they ran is kept through the log, their stored tiles are unseen",
+			plural(private, "such dashboard", "such dashboards"))
 	}
+	gaps = append(gaps, dynatrace.Gap{Source: privateDocuments, Reason: reason})
 	gaps = append(gaps, surfaces...)
-	in.Sources = append(in.Sources, dynatraceReaderSource(readers, gaps, private))
+	in.Sources = append(in.Sources, dynatraceReaderSource(readers, gaps))
 	in.Direct = append(in.Direct, dynatraceObserved(obs)...)
 	ql := dynatraceQueryLogSource(logged, obs, start, in.Window)
 	in.Sources = append(in.Sources, ql)
@@ -363,21 +367,20 @@ func dynatraceObserved(obs dynatrace.Observed) []scan.DirectReader {
 	return out
 }
 
-// privateDocuments is the gap source of dashboards the query log shows
-// opened and the Document API does not list.
-const privateDocuments = "private dashboards"
+// privateDocuments is the gap source of dashboards and notebooks the
+// Document API does not list for the scan's token.
+const privateDocuments = "private documents"
 
 // dynatraceReaderSource is the coverage row of the stored readers: of
 // the places a reader of a metric can live, the share tvt read.
 //
 // Each place counts the same, whatever its size: anomaly detectors, SLOs,
 // dashboards and notebooks, and each surface tvt names as unread
-// (workflows, classic metric events, classic reads). A place tvt lists
-// counts for the share of its readers tvt read in full. Dashboards the
-// query log shows opened and the token cannot list count as unread ones.
+// (private documents, workflows, classic metric events, classic reads).
+// A place tvt lists counts for the share of its readers tvt read in full.
 // Every unread reader and surface is a line of the gap, and the coverage
 // lowers the confidence of every Dynatrace candidate (scan.scoreCandidates).
-func dynatraceReaderSource(readers []dynatrace.Reader, gaps []dynatrace.Gap, private int) graph.SourceCoverage {
+func dynatraceReaderSource(readers []dynatrace.Reader, gaps []dynatrace.Gap) graph.SourceCoverage {
 	s := graph.SourceCoverage{Source: scan.SourceDynatraceReaders, Configured: true, Coverage: 1}
 	// The three places tvt lists, with how many of the tenant's own
 	// readers each holds and how many of those it could not read in full.
@@ -399,8 +402,6 @@ func dynatraceReaderSource(readers []dynatrace.Reader, gaps []dynatrace.Gap, pri
 			name[fmt.Sprintf("%s %q", r.Kind, r.Name)] = place(r.Kind)
 		}
 	}
-	own[documents] += private
-	bad[documents] += private
 	unreadSurfaces := 0
 	seen := map[string]bool{}
 	var lines []string
@@ -412,7 +413,7 @@ func dynatraceReaderSource(readers []dynatrace.Reader, gaps []dynatrace.Gap, pri
 		seen[g.Source] = true
 		if p, ok := name[g.Source]; ok {
 			bad[p]++
-		} else if g.Source != privateDocuments {
+		} else {
 			unreadSurfaces++
 		}
 	}

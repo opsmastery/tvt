@@ -35,6 +35,25 @@
         "missed": []
       }
     },
+    "dynatrace": {
+      "evidence": {
+        "found": 13,
+        "total": 13,
+        "score": 1,
+        "missed": []
+      },
+      "recommendations": {
+        "true_positives": 2,
+        "false_positives": 0,
+        "false_negatives": 1,
+        "precision": 1,
+        "recall": 0.6667,
+        "wrong": [],
+        "missed": [
+          "tvt.seed.classic_only.queue_depth: not raised, class dormant: queue-depth signal"
+        ]
+      }
+    },
     "overflow": {
       "evidence": {
         "found": 79,
