@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -52,8 +53,18 @@ type usageInputs struct {
 func readDynatraceUsage(ctx context.Context, c *dynatrace.Client, in usageInputs) (*graph.BackendUsage, int64, error) {
 	var scanned int64
 	var err error
-	if in.buckets, err = c.Buckets(ctx); err != nil {
-		return nil, 0, err
+	// A token that may not read bucket definitions still gets the rest:
+	// the section says the buckets are missing, and why.
+	var refused string
+	if in.buckets, err = c.Buckets(httpx.Optional(ctx)); err != nil {
+		var he *dynatrace.HTTPError
+		if !errors.As(err, &he) || he.Status != 401 && he.Status != 403 {
+			return nil, 0, err
+		}
+		refused = he.Msg
+		if refused == "" {
+			refused = fmt.Sprintf("HTTP %d", he.Status)
+		}
 	}
 	var n int64
 	if in.volumes, n, err = c.LogVolumes(ctx, in.window); err != nil {
@@ -69,6 +80,10 @@ func readDynatraceUsage(ctx context.Context, c *dynatrace.Client, in usageInputs
 	}
 	scanned += n
 	u := dynatraceBackendUsage(in)
+	if refused != "" {
+		u.Notes = append([]string{"Buckets are not shown: the token may not read bucket definitions (" + refused +
+			"). Add the scope storage:bucket-definitions:read to see what each bucket holds, its retention, and the questions and levers that depend on them."}, u.Notes...)
+	}
 	checkLevers(ctx, c, u)
 	return u, scanned, nil
 }
@@ -407,6 +422,10 @@ func usageLine(u *graph.BackendUsage) string {
 		if h.Question != "" {
 			questions++
 		}
+	}
+	if len(u.Notes) > 0 && strings.HasPrefix(u.Notes[0], "Buckets are not shown") {
+		return fmt.Sprintf("buckets skipped: the token may not read bucket definitions (scope storage:bucket-definitions:read); %s by service and status, %s billed, %s",
+			plural(len(u.LogVolume), "log volume row", "log volume rows"), plural(len(u.Hosts), "host", "hosts"), plural(len(u.QuerySpend), "billed query text", "billed query texts"))
 	}
 	return fmt.Sprintf("%s with data or a bill (%d empty), %s by service and status, %s billed, %s; %s for an owner, no recommendation",
 		plural(len(u.Buckets), "bucket", "buckets"), u.EmptyBuckets, plural(len(u.LogVolume), "log volume row", "log volume rows"),

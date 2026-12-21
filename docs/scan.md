@@ -58,7 +58,7 @@ What a signal costs comes from the backends: series counts and per-label cardina
 
 ## Dynatrace
 
-`--source dynatrace` scans one Dynatrace environment. It covers metrics only so far, on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Logs, spans and classic dashboards are not read yet. Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
+`--source dynatrace` scans one Dynatrace environment on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Its signals are metric keys. It also shows what buckets, hosts and queries were billed (Storage, hosts and query spend, below). It reads no log or span content, and no classic dashboards. Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
 
 ```sh
 export DT_ENVIRONMENT=abc12345     # the abc12345 in abc12345.apps.dynatrace.com
@@ -112,7 +112,7 @@ Billed usage: the scan also reads Dynatrace's billing usage events for the windo
 
 Storage, hosts and query spend: the scan also reads what the tenant's buckets hold and what they, its hosts and its queries were billed, and prints one `storage` line. The report shows the rows ([report.md](report.md#storage-hosts-and-query-spend-dynatrace-s24)). Nothing here is a signal or a recommendation: a finding is a question for an owner.
 
-- **Buckets** come from the bucket definitions: table, retention, records and estimated size, with no query. Billed ingest and retention per bucket come from the billing usage events, and billed queries per bucket from the query spend below. A bucket with no record and no bill is counted, not listed.
+- **Buckets** come from the bucket definitions: table, retention, records and estimated size, with no query. The token needs `storage:bucket-definitions:read` for it. Without the scope the scan goes on, and the section says the buckets are missing. Billed ingest and retention per bucket come from the billing usage events, and billed queries per bucket from the query spend below. A bucket with no record and no bill is counted, not listed.
 - **A bucket is questioned** only when no logged query read its table in the whole window and the query log covers at least `min_coverage` of it. The query log names the table a query read and masks the values it filtered on, so one read of `logs` is a possible read of every log bucket. A billed query names its bucket, and counts as a read of it. Metric buckets and the tenant's own `dt.system.events` are never questioned.
 - **Log volume** is the count of log records per service, status and bucket, from Dynatrace's own free metric (`dt.log.status_per_entity_count`), over the 9 days Dynatrace answers metric queries for. It names no `log.source` and no size. A row's cost is its share of the bucket's records applied to the bucket's billed ingest: an estimate by count, not by bytes. What one log source inside a service costs needs a billed query over the logs, and tvt sends none.
 - **Hosts** are the billed Full-Stack memory GiB-hours and Infrastructure and Foundation & Discovery host-hours per host, from Dynatrace's billing metrics. A Full-Stack host is always a question for its owner: tvt says whether any logged query read spans, and the log doesn't say for which host. No tenant with OneAgent was recorded, so this reader is tested against a made-up answer only.

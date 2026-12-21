@@ -242,3 +242,33 @@ func TestScanDynatraceHosts(t *testing.T) {
 		}
 	}
 }
+
+// A token that may not read bucket definitions still gets a scan: the
+// buckets are named as missing, with the scope, and nothing else fails.
+func TestScanDynatraceBucketsRefused(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.refuse = map[string]string{"/platform/storage/management/v1/bucket-definitions": `{"error":{"code":403,"message":"Forbidden"}}`}
+	db := filepath.Join(t.TempDir(), "tvt.db")
+	ctx := context.Background()
+	var out strings.Builder
+	if err := runScan(ctx, scanOptions{Source: "dynatrace", DB: db, Window: 30}, dynatraceEnv, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := "storage      buckets skipped: the token may not read bucket definitions (scope storage:bucket-definitions:read); 3 log volume rows"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+	st, err := store.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, _ := st.LatestScan(ctx)
+	u, err := st.BackendUsage(ctx, info.ID)
+	if err != nil || u == nil {
+		t.Fatal(u, err)
+	}
+	if len(u.Buckets) != 0 || len(u.LogVolume) != 3 || len(u.QuerySpend) != 1 || !strings.Contains(u.Notes[0], "Forbidden") {
+		t.Errorf("usage = %+v", u)
+	}
+}
