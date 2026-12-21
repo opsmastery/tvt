@@ -497,6 +497,34 @@ type Merge struct {
 	Expected       float64
 }
 
+// BilledUsage is what a vendor's own billing records add up to for one
+// capability in the scan's window (S22 item 4): Dynatrace's billing usage
+// events, summed per capability, bucket, metric source and host. It is
+// the vendor's estimate of the bill, not the invoice.
+type BilledUsage struct {
+	// Capability is the capability's name on the bill, and Key its rate
+	// card key (METRICS_INGEST), empty for a capability tvt does not price.
+	Capability, Key string
+	// Bucket, MetricSource and Host narrow the usage. Each is empty when
+	// the billing record names none.
+	Bucket, MetricSource, Host string
+	// Events is how many billing records were summed.
+	Events int64
+	// Quantity is the usage in Unit, the unit the rate card prices: data
+	// points, GiB, GiB-days, GiB scanned. Both are zero for a capability
+	// tvt does not price.
+	Quantity float64
+	Unit     string
+	// First and Last are the first and last billing record's time.
+	First, Last time.Time
+	// Cost is Quantity at the scan's price card, for the window, not a
+	// month. Zero when unpriced.
+	Cost float64
+	// Method says where the figure comes from and why it is or is not
+	// priced.
+	Method string
+}
+
 // CollectorSent is what one exporter of an OTel Collector pipeline had sent
 // by a scan (S11 item 4): its otelcol_exporter_sent_* counter for one
 // signal (logs, traces or metrics), from the Collector's own metrics.

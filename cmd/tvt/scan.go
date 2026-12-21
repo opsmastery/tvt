@@ -1114,6 +1114,11 @@ func write(ctx context.Context, sc *store.Scan, g scan.Output) error {
 			return err
 		}
 	}
+	for _, u := range g.BilledUsage {
+		if err := sc.PutBilledUsage(ctx, u); err != nil {
+			return err
+		}
+	}
 	for _, m := range g.Merged {
 		if err := sc.PutMerge(ctx, m); err != nil {
 			return err

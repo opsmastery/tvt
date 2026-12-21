@@ -12,6 +12,7 @@ import (
 	"github.com/opsmastery/tvt/pkg/collect"
 	"github.com/opsmastery/tvt/pkg/collect/datadog"
 	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
+	"github.com/opsmastery/tvt/pkg/cost"
 	"github.com/opsmastery/tvt/pkg/graph"
 	"github.com/opsmastery/tvt/pkg/scan"
 )
@@ -140,6 +141,13 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	for _, g := range obs.Gaps {
 		fmt.Fprintf(out, "%-12s %s: %s\n", "gap", g.Source, g.Reason)
 	}
+	billed, n, err := c.BillingUsage(ctx, o.Window)
+	if err != nil {
+		return err
+	}
+	scanned += n
+	in.BilledUsage = dynatraceBilledUsage(billed, in.PriceCard)
+	fmt.Fprintf(out, "%-12s %s\n", "billing", billedUsageLine(in.BilledUsage, o.Window, in.PriceCard))
 	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
 
 	in.DefaultIntervalReason = "Dynatrace is not priced per series interval"
@@ -339,6 +347,71 @@ func dynatraceQueryLogSource(logged []dynatrace.LoggedQuery, obs dynatrace.Obser
 	}
 	s.Gap = strings.Join(lines, "\n")
 	return s
+}
+
+// billingEstimate is said of every figure that comes from billing usage
+// events: Dynatrace calls them near real-time estimates.
+const billingEstimate = "Dynatrace's estimate of the bill, not the invoice"
+
+// dynatraceBilledUsage turns the billing usage events' sums into stored
+// rows: each in the unit its capability is priced in, at the card's
+// price when the card has one, with how the figure was arrived at.
+func dynatraceBilledUsage(billed []dynatrace.BilledUsage, card *cost.PriceCard) []graph.BilledUsage {
+	out := make([]graph.BilledUsage, 0, len(billed))
+	for _, b := range billed {
+		u := graph.BilledUsage{Capability: b.Capability, Bucket: b.Bucket, MetricSource: b.MetricSource, Host: b.Host,
+			Events: b.Events, First: b.First, Last: b.Last}
+		from := fmt.Sprintf("%s summed: %s", plural(int(b.Events), "billing usage event", "billing usage events"), billingEstimate)
+		key, q, unit, ok := b.Quantity()
+		switch {
+		case !ok:
+			u.Method = from + ". Not priced: tvt has no recorded billing event of this capability to read its unit from"
+		default:
+			u.Key, u.Quantity, u.Unit = key, q, unit
+			price := 0.0
+			if card != nil && card.Dynatrace != nil {
+				price = card.Dynatrace.Capabilities[key]
+			}
+			switch {
+			case card == nil || card.Dynatrace == nil:
+				u.Method = from + ". Not priced: the scan has no price card with Dynatrace rates"
+			case price <= 0:
+				u.Method = fmt.Sprintf("%s. Not priced: %s has no %s price", from, card.Name, key)
+			default:
+				u.Cost = q * price
+				u.Method = fmt.Sprintf("%s, at %s's %s price", from, card.Name, key)
+			}
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// billedUsageLine is the scan's one line on what the billing usage events
+// hold.
+func billedUsageLine(usage []graph.BilledUsage, days int, card *cost.PriceCard) string {
+	if len(usage) == 0 {
+		return fmt.Sprintf("no billing usage event in the last %d days, so nothing tvt attributes can be checked against the bill", days)
+	}
+	caps := map[string]bool{}
+	var total float64
+	unpriced := 0
+	for _, u := range usage {
+		caps[u.Capability] = true
+		total += u.Cost
+		if u.Cost == 0 {
+			unpriced++
+		}
+	}
+	s := fmt.Sprintf("%s billed in the last %d days, in %s", plural(len(caps), "capability", "capabilities"), days,
+		plural(len(usage), "row by bucket, metric source and host", "rows by bucket, metric source and host"))
+	if card != nil && card.Dynatrace != nil {
+		s += fmt.Sprintf(": %.6f %s at %s", total, card.Currency, card.Name)
+		if unpriced > 0 {
+			s += fmt.Sprintf(" (%s not priced)", plural(unpriced, "row", "rows"))
+		}
+	}
+	return s + ". " + billingEstimate
 }
 
 // builtInPriced is added to how a built-in key was priced. Dynatrace's

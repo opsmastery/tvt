@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -1653,5 +1654,56 @@ func TestMerges(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].FirstScan != first || !got[0].MergedAt.Equal(at) || got[0].Expected != 1.5 || got[0].SignalID != "prom:metric:x" {
 		t.Fatalf("merges %+v (first scan %d)", got, first)
+	}
+}
+
+func TestBilledUsage(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "tvt.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	at := time.Date(2026, 12, 20, 15, 15, 0, 0, time.UTC)
+	sc, err := st.BeginScan(ctx, at, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []graph.BilledUsage{
+		{Capability: "Metrics - Ingest & Process", Key: "METRICS_INGEST", Bucket: "default_metrics", MetricSource: "other", Events: 5,
+			Quantity: 7855, Unit: "data points", First: at, Last: at.Add(time.Hour), Cost: 0.0117825, Method: "5 billing usage events summed"},
+		{Capability: "Full-Stack Monitoring", Host: "HOST-1", Events: 4, First: at, Last: at, Method: "not priced"},
+	}
+	for _, u := range rows {
+		if err := sc.PutBilledUsage(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, bad := range map[string]graph.BilledUsage{
+		"no capability": {Events: 1, First: at, Last: at, Method: "m"},
+		"no method":     {Capability: "X", Events: 1, First: at, Last: at},
+		"no events":     {Capability: "X", First: at, Last: at, Method: "m"},
+		"no time":       {Capability: "X", Events: 1, Method: "m"},
+		"negative cost": {Capability: "X", Events: 1, First: at, Last: at, Method: "m", Cost: -1},
+		"NaN quantity":  {Capability: "X", Events: 1, First: at, Last: at, Method: "m", Quantity: math.NaN()},
+	} {
+		if err := sc.PutBilledUsage(ctx, bad); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if err := sc.Finish(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.BilledUsage(ctx, sc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sorted by capability: Full-Stack first.
+	want := []graph.BilledUsage{rows[1], rows[0]}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("billed usage = %+v\nwant %+v", got, want)
+	}
+	if other, err := st.BilledUsage(ctx, sc.ID+1); err != nil || len(other) != 0 {
+		t.Errorf("another scan's billed usage = %+v, %v", other, err)
 	}
 }

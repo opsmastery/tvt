@@ -106,6 +106,9 @@ type Inputs struct {
 	// CollectorSent are the otelcol pipelines' exporter counters (S11
 	// item 4), passed through.
 	CollectorSent []graph.CollectorSent
+	// BilledUsage is the vendor's own billed usage per capability (S22
+	// item 4), stored as given.
+	BilledUsage []graph.BilledUsage
 	// SelectorMetrics maps a label-only selector (SelectorKey) to the
 	// metric names the backend says carry those labels. A selector that
 	// names no metric resolves to these instead of every collected metric.
@@ -208,8 +211,10 @@ type Output struct {
 	// Collector exporters' counters (item 4), as in Inputs.
 	Merged        []graph.Merge
 	CollectorSent []graph.CollectorSent
-	Signals       []graph.Signal
-	Consumers     []graph.Consumer
+	// BilledUsage is the vendor's own billed usage, as in Inputs.
+	BilledUsage []graph.BilledUsage
+	Signals     []graph.Signal
+	Consumers   []graph.Consumer
 	// References link signals to the consumers whose queries read them,
 	// ordered by signal, consumer and via; each key appears once.
 	References []graph.Reference
@@ -269,6 +274,7 @@ func Build(in Inputs) (Output, error) {
 	var out Output
 	out.Merged = in.Merged
 	out.CollectorSent = in.CollectorSent
+	out.BilledUsage = in.BilledUsage
 	since := in.Start.Add(-in.Window)
 
 	// Signals and their costs.
