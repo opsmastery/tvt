@@ -48,8 +48,7 @@ type RuleFinding struct {
 	Fix    string `json:"fix"`
 }
 
-// rules joins each rule's cost and findings, rules with findings first,
-// then by daily samples and bytes, unknown costs last.
+// rules joins each rule's cost and findings.
 func rules(consumers map[string]graph.Consumer, costs []graph.RuleCost, findings []graph.RuleFinding) ([]Rule, int) {
 	byRule := map[string][]RuleFinding{}
 	for _, f := range findings {
@@ -75,6 +74,12 @@ func rules(consumers map[string]graph.Consumer, costs []graph.RuleCost, findings
 		}
 		out = append(out, r)
 	}
+	return out, len(findings)
+}
+
+// sortRules puts rules with findings first, then sorts by daily samples
+// and bytes, unknown costs last.
+func sortRules(out []Rule) {
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if (len(a.Findings) > 0) != (len(b.Findings) > 0) {
@@ -91,5 +96,4 @@ func rules(consumers map[string]graph.Consumer, costs []graph.RuleCost, findings
 		}
 		return a.ID < b.ID
 	})
-	return out, len(findings)
 }
