@@ -552,6 +552,26 @@ type Reconciliation struct {
 	Note string
 }
 
+// Footprint is what a scan cost the backend it read, per API (S23 item
+// 1): what tvt sent, so the user can check it against their own audit log.
+type Footprint struct {
+	// API names the API. Requests is how many requests tvt sent it (a
+	// retried one counts once), and Writes how many of them could change
+	// anything: counted, and 0 for a read-only scan.
+	API              string
+	Requests, Writes int64
+	// ScannedBytes is what the backend said tvt's queries scanned, and
+	// LimitBytes the cap each query carried. Both are 0 for an API that
+	// runs no query.
+	ScannedBytes, LimitBytes int64
+	// Cost is ScannedBytes at the scan's price card's query price: the
+	// most the scan's queries can have cost. Zero without a price.
+	Cost float64
+	// Skipped says why the scan went on without this API's answer, empty
+	// when it was read.
+	Skipped string
+}
+
 // CollectorSent is what one exporter of an OTel Collector pipeline had sent
 // by a scan (S11 item 4): its otelcol_exporter_sent_* counter for one
 // signal (logs, traces or metrics), from the Collector's own metrics.

@@ -121,6 +121,13 @@ func scoreCandidates(in Inputs, signals []graph.Signal, consumers []graph.Consum
 			views = queries
 		}
 		cov, weakest := (queries+views)/2, min(queries, views)
+		if readers, ok := coverage[SourceDynatraceReaders]; ok && s.Source == MetricsSourceDynatrace {
+			// A place a reader can live that tvt did not read (a workflow,
+			// a private dashboard, the classic apps) lowers confidence in
+			// every candidate. It does not hold one: only a usage log
+			// short of min_coverage does.
+			cov *= readers
+		}
 		input := score.Input{
 			SignalID:    s.ID,
 			MonthlyCost: monthly[s.ID],

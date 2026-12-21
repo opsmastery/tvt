@@ -15,7 +15,7 @@ import (
 
 // Version is the JSON report's schema version. Readers (the HTML report,
 // propose, check) refuse a version they don't know.
-const Version = 11
+const Version = 12
 
 // Actions a recommendation can propose.
 const (
@@ -98,6 +98,11 @@ type Report struct {
 	// Overflow lists metrics with OpenTelemetry overflow series (S6 item 5,
 	// version 10).
 	Overflow []OverflowRow `json:"overflow"`
+	// Billing is the vendor's billed usage and tvt's attribution against
+	// it, and Footprint what the scan sent the backend (version 12). Both
+	// are filled by a Dynatrace scan. Footprint is absent otherwise.
+	Billing   Billing    `json:"billing"`
+	Footprint *Footprint `json:"footprint,omitempty"`
 	// Pipelines are the pipeline targets (S6 item 4, version 9).
 	Pipelines Pipelines `json:"pipelines"`
 	// Held are candidates tvt can't recommend yet, by reason
@@ -372,6 +377,11 @@ type Input struct {
 	// OverflowFindings are the scan's overflow findings
 	// (store.OverflowFindings).
 	OverflowFindings []graph.OverflowFinding
+	// BilledUsage, Reconciliations and Footprint are the scan's
+	// (store.BilledUsage, store.Reconciliations, store.Footprint).
+	BilledUsage     []graph.BilledUsage
+	Reconciliations []graph.Reconciliation
+	Footprint       []graph.Footprint
 	// LabelDrops turns on label_removal recommendations (tvt report
 	// --label-drops; S6 item 7): off until a precision review on real data,
 	// so label rows are held as label_drops_off.
@@ -576,6 +586,8 @@ func Build(in Input, limit int) Report {
 	r.Intervals = intervalRows(in, refs, consumers, costs)
 	r.Pipelines = pipelineTargets(r.Recommendations, r.Confirm, in.PipelineTargets, in.StreamVolumes, gs)
 	r.Overflow = overflow(in.OverflowFindings, r.Recommendations, r.Confirm, gs)
+	r.Billing = billing(in.BilledUsage, in.Reconciliations)
+	r.Footprint = footprint(in.Footprint)
 	markSensitive(r.Recommendations)
 	r.Totals.Overflow = len(r.Overflow)
 	r.Decisions = applyDecisions(&r, in.Decisions, in.Signals, in.Scan.StartedAt)

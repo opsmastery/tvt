@@ -177,3 +177,39 @@ func TestNoViews(t *testing.T) {
 		t.Errorf("gap = %q", s[1].Gap)
 	}
 }
+
+// A place a Dynatrace reader can live that tvt did not read lowers the
+// confidence of every Dynatrace candidate, and holds none.
+func TestScoreDynatraceReaderCoverage(t *testing.T) {
+	start := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	since := start.Add(-30 * 24 * time.Hour)
+	in := Inputs{Start: start, Window: 30 * 24 * time.Hour, MetricsSource: MetricsSourceDynatrace,
+		History: History{FirstSeen: map[string]time.Time{"dt:metric:old": since, "dt:metric:m": since}}}
+	signals := []graph.Signal{{ID: "dt:metric:m", Source: MetricsSourceDynatrace, Name: "m", Class: "candidate"}}
+	costs := []graph.Cost{{SignalID: "dt:metric:m", MonthlyCost: 10}}
+	confidence := func(readers float64, listed bool) graph.Score {
+		sources := []graph.SourceCoverage{{Source: SourceDynatraceQueryLog, Configured: true, Coverage: 1}}
+		if listed {
+			sources = append(sources, graph.SourceCoverage{Source: SourceDynatraceReaders, Configured: true, Coverage: readers})
+		}
+		out := scoreCandidates(in, signals, nil, nil, costs, sources, since, false)
+		if len(out) != 1 {
+			t.Fatalf("%d scores", len(out))
+		}
+		return out[0]
+	}
+	full, part, none := confidence(1, true), confidence(0.6, true), confidence(0, false)
+	if full.Confidence <= 0 || full.Held != "" {
+		t.Fatalf("with every reader read: %+v", full)
+	}
+	if got, want := part.Confidence, full.Confidence*0.6; got < want*0.999 || got > want*1.001 {
+		t.Errorf("at reader coverage 0.6 confidence is %v, want %v", got, want)
+	}
+	if part.Held != "" || part.Priority >= full.Priority {
+		t.Errorf("a reader gap must lower priority and hold nothing: %+v against %+v", part, full)
+	}
+	// A scan that lists no readers source (another backend's) is not cut.
+	if none.Confidence != full.Confidence {
+		t.Errorf("without a readers source: %v, want %v", none.Confidence, full.Confidence)
+	}
+}

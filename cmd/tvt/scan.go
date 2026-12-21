@@ -1120,6 +1120,11 @@ func write(ctx context.Context, sc *store.Scan, g scan.Output) error {
 			return err
 		}
 	}
+	for _, f := range g.Footprint {
+		if err := sc.PutFootprint(ctx, f); err != nil {
+			return err
+		}
+	}
 	for _, r := range g.Reconciliations {
 		if err := sc.PutReconciliation(ctx, r); err != nil {
 			return err

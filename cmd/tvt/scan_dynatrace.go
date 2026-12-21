@@ -121,8 +121,11 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		plural(len(detectors), "anomaly detector", "anomaly detectors"), plural(len(slos), "SLO", "SLOs"),
 		plural(len(docs)-readyMade, "dashboard or notebook", "dashboards and notebooks"), readyMade)
 	gaps := append(docGaps, unread...)
+	surfaces, skipped, err := c.UnreadSurfaces(ctx)
+	if err != nil {
+		return err
+	}
 	in.Direct = dynatraceReaders(readers, refs)
-	in.Sources = append(in.Sources, dynatraceReaderSource(own, gaps))
 
 	logged, n, err := c.QueryLog(ctx, o.Window)
 	if err != nil {
@@ -131,6 +134,25 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	scanned += n
 	obs := dynatrace.ObservedReads(logged)
 	viewed := markDashboardViews(in.Direct, obs.Views)
+	// A dashboard the log shows opened and the token cannot list is
+	// private to its owner: its tiles are unseen.
+	listed := map[string]bool{}
+	for _, r := range readers {
+		listed[r.ID] = true
+	}
+	private := 0
+	for _, v := range obs.Views {
+		if !listed[v.ID] {
+			private++
+		}
+	}
+	if private > 0 {
+		gaps = append(gaps, dynatrace.Gap{Source: privateDocuments, Reason: fmt.Sprintf(
+			"%s opened in the logged span that the token cannot list (private to their owner): what they ran is kept through the query log, their stored tiles are unseen",
+			plural(private, "dashboard was", "dashboards were"))})
+	}
+	gaps = append(gaps, surfaces...)
+	in.Sources = append(in.Sources, dynatraceReaderSource(readers, gaps, private))
 	in.Direct = append(in.Direct, dynatraceObserved(obs)...)
 	ql := dynatraceQueryLogSource(logged, obs, start, in.Window)
 	in.Sources = append(in.Sources, ql)
@@ -147,6 +169,13 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		return err
 	}
 	scanned += n
+	// finish stores what the scan sent, prints it, and writes the scan.
+	// It runs after the last request.
+	finish := func(more int64) error {
+		in.Footprint = dynatraceFootprint(c, scanned+more, skipped, in.PriceCard)
+		fmt.Fprintf(out, "%-12s %s\n", "footprint", footprintLine(in.Footprint, in.PriceCard))
+		return finishScan(ctx, o, in, start, out)
+	}
 	in.BilledUsage = dynatraceBilledUsage(billed, in.PriceCard)
 	fmt.Fprintf(out, "%-12s %s\n", "billing", billedUsageLine(in.BilledUsage, o.Window, in.PriceCard))
 	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
@@ -156,7 +185,7 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		// A card without Dynatrace prices says nothing about this bill.
 		in.PriceCard = nil
 		fmt.Fprintf(out, "%-12s not priced: set pricecard in tvt.yaml to dynatrace-dps (list prices) or a card with your own dynatrace rates\n", "cost")
-		return finishScan(ctx, o, in, start, out)
+		return finish(0)
 	}
 	days := dynatrace.InventoryDays(o.Window)
 	// Custom keys first, then Dynatrace's own: one count per batch of keys.
@@ -221,7 +250,7 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	for _, r := range recs {
 		fmt.Fprintf(out, "%-12s %s\n", "reconcile", reconciliationLine(r))
 	}
-	return finishScan(ctx, o, in, start, out)
+	return finish(pointBytes)
 }
 
 // dynatraceReaders turns the stored readers into consumers with their
@@ -334,26 +363,139 @@ func dynatraceObserved(obs dynatrace.Observed) []scan.DirectReader {
 	return out
 }
 
-// dynatraceReaderSource is the coverage row of the stored readers: the
-// share of the tenant's own readers tvt could read, with the rest as its
-// gap.
-func dynatraceReaderSource(own int, gaps []dynatrace.Gap) graph.SourceCoverage {
+// privateDocuments is the gap source of dashboards the query log shows
+// opened and the Document API does not list.
+const privateDocuments = "private dashboards"
+
+// dynatraceReaderSource is the coverage row of the stored readers: of
+// the places a reader of a metric can live, the share tvt read.
+//
+// Each place counts the same, whatever its size: anomaly detectors, SLOs,
+// dashboards and notebooks, and each surface tvt names as unread
+// (workflows, classic metric events, classic reads). A place tvt lists
+// counts for the share of its readers tvt read in full. Dashboards the
+// query log shows opened and the token cannot list count as unread ones.
+// Every unread reader and surface is a line of the gap, and the coverage
+// lowers the confidence of every Dynatrace candidate (scan.scoreCandidates).
+func dynatraceReaderSource(readers []dynatrace.Reader, gaps []dynatrace.Gap, private int) graph.SourceCoverage {
 	s := graph.SourceCoverage{Source: scan.SourceDynatraceReaders, Configured: true, Coverage: 1}
-	bad := map[string]bool{}
+	// The three places tvt lists, with how many of the tenant's own
+	// readers each holds and how many of those it could not read in full.
+	const detectors, slos, documents = 0, 1, 2
+	place := func(kind string) int {
+		switch kind {
+		case dynatrace.KindAnomalyDetector:
+			return detectors
+		case dynatrace.KindSLO:
+			return slos
+		}
+		return documents
+	}
+	var own, bad [3]int
+	name := map[string]int{}
+	for _, r := range readers {
+		if !r.ReadyMade {
+			own[place(r.Kind)]++
+			name[fmt.Sprintf("%s %q", r.Kind, r.Name)] = place(r.Kind)
+		}
+	}
+	own[documents] += private
+	bad[documents] += private
+	unreadSurfaces := 0
+	seen := map[string]bool{}
 	var lines []string
 	for _, g := range gaps {
-		bad[g.Source] = true
 		lines = append(lines, g.Source+": "+g.Reason)
+		if seen[g.Source] {
+			continue
+		}
+		seen[g.Source] = true
+		if p, ok := name[g.Source]; ok {
+			bad[p]++
+		} else if g.Source != privateDocuments {
+			unreadSurfaces++
+		}
 	}
+	read := 0.0
+	for p := range own {
+		if own[p] == 0 {
+			read++ // listed, and empty: nothing there to miss
+			continue
+		}
+		read += float64(max(own[p]-bad[p], 0)) / float64(own[p])
+	}
+	s.Coverage = read / float64(len(own)+unreadSurfaces)
 	sort.Strings(lines)
-	if own > 0 && len(bad) > 0 {
-		s.Coverage = float64(max(own-len(bad), 0)) / float64(own)
-	}
-	const maxLines = 5
+	const maxLines = 8
 	if len(lines) > maxLines {
 		lines = append(lines[:maxLines:maxLines], fmt.Sprintf("and %d more", len(lines)-maxLines))
 	}
 	s.Gap = strings.Join(lines, "\n")
+	return s
+}
+
+// queryScanLimit is the scan cap every DQL query of a scan carries.
+const queryScanLimit = 1 << 30
+
+// queryPriceKey is the rate card key tvt prices its own scanned bytes
+// at: the dearest thing a default scan's bytes could be billed as.
+const queryPriceKey = "LOG_MANAGEMENT_ANALYZE"
+
+// dynatraceFootprint is what the scan sent the tenant: requests by API
+// as the client counted them, the bytes Grail said its queries scanned
+// with their cost at the card's query price, and the sources it was
+// refused.
+func dynatraceFootprint(c *dynatrace.Client, scanned int64, skipped []dynatrace.Skipped, card *cost.PriceCard) []graph.Footprint {
+	skip := map[string]string{}
+	for _, s := range skipped {
+		if s.Source == dynatrace.SurfaceWorkflows {
+			skip[dynatrace.APIWorkflows] = s.Reason
+		}
+	}
+	apis, writes := c.Footprint()
+	var out []graph.Footprint
+	for _, a := range apis {
+		f := graph.Footprint{API: a.API, Requests: a.Requests, Skipped: skip[a.API]}
+		if a.API == dynatrace.APIGrailQuery {
+			f.ScannedBytes, f.LimitBytes = scanned, queryScanLimit
+			if card != nil && card.Dynatrace != nil {
+				f.Cost = float64(scanned) / (1 << 30) * card.Dynatrace.Capabilities[queryPriceKey]
+			}
+		}
+		out = append(out, f)
+	}
+	// The client counts writes in all, not by API. Any would be a bug:
+	// put them where they cannot be missed.
+	if writes > 0 && len(out) > 0 {
+		out[0].Writes = writes
+	}
+	return out
+}
+
+// footprintLine is the scan's line on what it sent.
+func footprintLine(fp []graph.Footprint, card *cost.PriceCard) string {
+	var total, writes, scanned int64
+	var spent float64
+	var apis, skipped []string
+	for _, f := range fp {
+		total += f.Requests
+		writes += f.Writes
+		scanned += f.ScannedBytes
+		spent += f.Cost
+		apis = append(apis, fmt.Sprintf("%s %d", f.API, f.Requests))
+		if f.Skipped != "" {
+			skipped = append(skipped, f.API)
+		}
+	}
+	s := fmt.Sprintf("%s (%s), %s; %d bytes scanned by tvt's queries", plural(int(total), "request", "requests"), strings.Join(apis, ", "),
+		plural(int(writes), "write", "writes"), scanned)
+	if card != nil && card.Dynatrace != nil && card.Dynatrace.Capabilities[queryPriceKey] > 0 {
+		s += fmt.Sprintf(", at most %.6f %s at %s's query price", spent, card.Currency, card.Name)
+	}
+	s += "; each query capped at 1 GiB scanned, and none reads logs, spans or events"
+	if len(skipped) > 0 {
+		s += "; skipped: " + strings.Join(skipped, ", ")
+	}
 	return s
 }
 

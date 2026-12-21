@@ -22,6 +22,20 @@ var page = template.Must(template.New("report.html.tmpl").Funcs(template.FuncMap
 		return s
 	},
 	"pct": pct,
+	// quantity prints a billed amount, which runs from fractions of a GiB
+	// to millions of data points, without a false precision.
+	"quantity": func(v float64) string { return fmt.Sprintf("%.6g", v) },
+	// smallmoney keeps the digits a trial tenant's cents need.
+	"smallmoney": func(v float64, currency string) string {
+		s := fmt.Sprintf("%.2f", v)
+		if v != 0 && v > -0.005 && v < 0.005 {
+			s = fmt.Sprintf("%.6f", v)
+		}
+		if currency != "" {
+			s += " " + currency
+		}
+		return s
+	},
 	"bytes": func(n any) string {
 		var v float64
 		switch x := n.(type) {

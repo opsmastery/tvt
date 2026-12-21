@@ -22,6 +22,7 @@ import (
 	"github.com/opsmastery/tvt/pkg/config"
 	"github.com/opsmastery/tvt/pkg/cost"
 	"github.com/opsmastery/tvt/pkg/graph"
+	"github.com/opsmastery/tvt/pkg/report"
 	"github.com/opsmastery/tvt/pkg/scan"
 	"github.com/opsmastery/tvt/pkg/score"
 	"github.com/opsmastery/tvt/pkg/store"
@@ -147,8 +148,14 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("unexpected query: %s", b.Query)
 			http.Error(w, "no fixture", 400)
 		}
+	case p == "/platform/classic/environment-api/v2/settings/objects" && r.URL.Query().Get("schemaIds") == "builtin:anomaly-detection.metric-events":
+		f.file(w, "platform/settings_builtin_anomaly-detection_metric-events.json")
 	case p == "/platform/classic/environment-api/v2/settings/objects":
 		f.file(w, "platform/settings_builtin_davis_anomaly-detectors.json")
+	case p == "/platform/automation/v1/workflows":
+		// As recorded: the trial's token may not list workflows.
+		w.WriteHeader(403)
+		f.file(w, "platform/workflows.json")
 	case p == "/platform/slo/v1/slos":
 		f.file(w, "platform/slos.json")
 	case p == docs:
@@ -330,8 +337,44 @@ func TestScanDynatrace(t *testing.T) {
 	if gap := cov[scan.SourceDynatraceQueryLog].Gap; gap != "" {
 		t.Errorf("query log gap = %q", gap)
 	}
-	if rd := cov[scan.SourceDynatraceReaders]; !rd.Configured || rd.Coverage != 1 || rd.Gap != "" {
+	// tvt read the three places it lists in full, and names two it did
+	// not: workflows (the token is refused) and the classic reads no
+	// platform token can see. Three of five.
+	rd := cov[scan.SourceDynatraceReaders]
+	if !rd.Configured || rd.Coverage != 0.6 {
 		t.Errorf("readers source = %+v", rd)
+	}
+	for _, want := range []string{"workflows: skipped: the token may not list them (HTTP 403: Forbidden)", "classic reads: reads through the classic Metrics API and classic dashboards are not in the query log"} {
+		if !strings.Contains(rd.Gap, want) {
+			t.Errorf("readers gap lacks %q: %s", want, rd.Gap)
+		}
+	}
+	if strings.Contains(rd.Gap, "classic metric event") {
+		t.Errorf("the tenant has no classic metric event: %s", rd.Gap)
+	}
+	if want := "footprint    15 requests (Documents 4, Grail query 5, SLOs 2, Settings 3, Workflows 1), 0 writes; 0 bytes scanned by tvt's queries; each query capped at 1 GiB scanned, and none reads logs, spans or events; skipped: Workflows"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+	fp, err := st.Footprint(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests int64
+	for _, f := range fp {
+		requests += f.Requests
+		if f.Writes != 0 {
+			t.Errorf("%s: %d writes", f.API, f.Writes)
+		}
+		if (f.Skipped != "") != (f.API == dynatrace.APIWorkflows) || (f.LimitBytes != 0) != (f.API == dynatrace.APIGrailQuery) {
+			t.Errorf("footprint row = %+v", f)
+		}
+	}
+	// Every request the fake tenant got is in the footprint, and no more.
+	f.mu.Lock()
+	hits := int64(len(f.hits))
+	f.mu.Unlock()
+	if requests != hits || len(fp) != 5 {
+		t.Errorf("footprint holds %d requests in %d APIs, the tenant got %d", requests, len(fp), hits)
 	}
 	scores, err := st.Scores(ctx, info.ID)
 	if err != nil {
@@ -959,5 +1002,144 @@ func TestReconcileDynatrace(t *testing.T) {
 	// A capability with no recorded unit is not compared.
 	if recs, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, metricPoints{}, 9, 0, &card); len(recs) != 0 {
 		t.Errorf("an unpriced capability was reconciled: %+v", recs)
+	}
+}
+
+// A dashboard the query log shows opened and the Document API does not
+// list is private to its owner: a named gap that lowers reader coverage.
+func TestDynatraceReaderSource(t *testing.T) {
+	readers := []dynatrace.Reader{
+		{Kind: dynatrace.KindAnomalyDetector, ID: "d1", Name: "Errors"},
+		{Kind: dynatrace.KindSLO, ID: "s1", Name: "Checkout"},
+		{Kind: dynatrace.KindDashboard, ID: "b1", Name: "Shop"},
+		{Kind: dynatrace.KindNotebook, ID: "n1", Name: "Latency"},
+		{Kind: dynatrace.KindDashboard, ID: "r1", Name: "Ready-made", ReadyMade: true},
+	}
+	classic := dynatrace.Gap{Source: dynatrace.SurfaceClassicReads, Reason: "not in the query log"}
+	for _, c := range []struct {
+		name    string
+		gaps    []dynatrace.Gap
+		private int
+		want    float64
+	}{
+		{"everything read", nil, 0, 1},
+		{"one surface unread", []dynatrace.Gap{classic}, 0, 3.0 / 4},
+		{"two surfaces unread", []dynatrace.Gap{classic, {Source: dynatrace.SurfaceWorkflows, Reason: "skipped"}}, 0, 3.0 / 5},
+		{"a notebook unread", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "HTTP 403"}}, 0, 2.5 / 3},
+		{"the same notebook, two reasons", []dynatrace.Gap{{Source: `notebook "Latency"`, Reason: "a"}, {Source: `notebook "Latency"`, Reason: "b"}}, 0, 2.5 / 3},
+		{"two private dashboards", []dynatrace.Gap{{Source: privateDocuments, Reason: "2 opened"}}, 2, 2.5 / 3},
+		{"the detector unread", []dynatrace.Gap{{Source: `anomaly_detector "Errors"`, Reason: "a query"}}, 0, 2.0 / 3},
+	} {
+		got := dynatraceReaderSource(readers, c.gaps, c.private)
+		if math.Abs(got.Coverage-c.want) > 1e-9 {
+			t.Errorf("%s: coverage %v, want %v", c.name, got.Coverage, c.want)
+		}
+		if len(c.gaps) > 0 && !strings.Contains(got.Gap, c.gaps[0].Source+": "+c.gaps[0].Reason) {
+			t.Errorf("%s: gap = %q", c.name, got.Gap)
+		}
+	}
+	// A tenant with no reader of its own and nothing unread is covered.
+	if got := dynatraceReaderSource(nil, nil, 0); got.Coverage != 1 || got.Gap != "" {
+		t.Errorf("empty tenant: %+v", got)
+	}
+}
+
+// The report of a Dynatrace scan, end to end from the fixtures: billed
+// usage, the reconciliation, the footprint, and every named gap, in the
+// header and under `tvt why`.
+func TestDynatraceReportSections(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	dir := t.TempDir()
+	db, cfg := filepath.Join(dir, "tvt.db"), filepath.Join(dir, "tvt.yaml")
+	if err := os.WriteFile(cfg, []byte("pricecard: dynatrace-dps\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runScan(context.Background(), scanOptions{Source: "dynatrace", DB: db, Window: 30, Config: cfg}, dynatraceEnv, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	sent := int64(len(f.hits))
+	f.mu.Unlock()
+	jsonPath, htmlPath := filepath.Join(dir, "report.json"), filepath.Join(dir, "report.html")
+	var out bytes.Buffer
+	if err := runReport(context.Background(), reportOptions{DB: db, Config: cfg, JSON: jsonPath, HTML: htmlPath, Top: 50}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	f.mu.Lock()
+	if int64(len(f.hits)) != sent {
+		t.Errorf("the report sent %d requests: it reads the database only", int64(len(f.hits))-sent)
+	}
+	f.mu.Unlock()
+	raw, err := os.ReadFile(jsonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep report.Report
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Version != 12 {
+		t.Errorf("report version %d", rep.Version)
+	}
+	// Billed usage: four rows, the dearest first, each an estimate.
+	b := rep.Billing
+	if len(b.Usage) != 4 || b.Usage[0].Key != "METRICS_INGEST" || b.Note != report.BillingEstimate || b.Cost < 0.01193 || b.Cost > 0.01195 {
+		t.Errorf("billing = %+v", b)
+	}
+	// Reconciliation: metric ingest within tolerance, the three log
+	// capabilities unattributed.
+	if len(b.Reconciliation) != 4 || b.Unreconciled != 3 {
+		t.Errorf("reconciliation = %+v", b.Reconciliation)
+	}
+	for _, r := range b.Reconciliation {
+		if (r.Key == "METRICS_INGEST") != r.Within {
+			t.Errorf("%s: within = %v", r.Capability, r.Within)
+		}
+	}
+	// Footprint: every request the tenant got, no write, no billed byte.
+	fp := rep.Footprint
+	if fp == nil || fp.Requests != sent || fp.Writes != 0 || fp.ScannedBytes != 0 || fp.LimitBytes != 1<<30 || len(fp.Skipped) != 1 || fp.Skipped[0].Source != "Workflows" {
+		t.Errorf("footprint = %+v, the tenant got %d requests", fp, sent)
+	}
+	// The named gaps are in the header.
+	gaps := map[string]bool{}
+	for _, g := range rep.Gaps {
+		for _, name := range []string{"workflows: skipped", "classic reads:"} {
+			if g.Source == scan.SourceDynatraceReaders && strings.Contains(g.Text, name) {
+				gaps[name] = true
+			}
+		}
+	}
+	if len(gaps) != 2 {
+		t.Errorf("header gaps name %v, want the workflows and classic reads gaps: %+v", gaps, rep.Gaps)
+	}
+	html, err := os.ReadFile(htmlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<h2>Billed usage</h2>", "Attributed against billed", "<h2>Footprint</h2>", "0 writes", "Skipped: Workflows"} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Errorf("HTML lacks %q", want)
+		}
+	}
+	// tvt why on an unread custom key: its cost, how it was worked out,
+	// and the gaps that stand between it and a recommendation.
+	out.Reset()
+	if err := runWhy(context.Background(), whyOptions{DB: db, Config: cfg, Signal: "tvt.seed.unused.debug_counter"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{"dt:metric:tvt.seed.unused.debug_counter", "workflows: skipped", "classic reads", "dynatrace query log"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("why lacks %q:\n%s", want, out.String())
+		}
+	}
+	// And on a built-in key: it says why it costs nothing.
+	out.Reset()
+	if err := runWhy(context.Background(), whyOptions{DB: db, Config: cfg, Signal: "dt.billing.code_monitoring.usage"}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "not billed") {
+		t.Errorf("why on a built-in key does not say it was not billed:\n%s", out.String())
 	}
 }

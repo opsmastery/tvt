@@ -414,3 +414,19 @@ CREATE TABLE IF NOT EXISTS reconciliations (
     note              TEXT NOT NULL,
     PRIMARY KEY (scan_id, capability)
 );
+
+-- What a scan cost the backend it read, per API (graph.Footprint, S23
+-- item 1). writes is counted, and 0 for a read-only scan. scanned_bytes,
+-- limit_bytes and cost are 0 for an API that runs no query. skipped says
+-- why the scan went on without this API's answer.
+CREATE TABLE IF NOT EXISTS footprint (
+    scan_id       INTEGER NOT NULL REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
+    api           TEXT NOT NULL,
+    requests      INTEGER NOT NULL CHECK (requests >= 0),
+    writes        INTEGER NOT NULL DEFAULT 0 CHECK (writes >= 0),
+    scanned_bytes INTEGER NOT NULL DEFAULT 0 CHECK (scanned_bytes >= 0),
+    limit_bytes   INTEGER NOT NULL DEFAULT 0 CHECK (limit_bytes >= 0),
+    cost          REAL NOT NULL DEFAULT 0 CHECK (cost >= 0),
+    skipped       TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (scan_id, api)
+);
