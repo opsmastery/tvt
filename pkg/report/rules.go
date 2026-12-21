@@ -31,11 +31,14 @@ type Rule struct {
 	CostUnknown string `json:"cost_unknown,omitempty"`
 	// Alerts (S8 item 5): severity, for, and the worst-case detection
 	// delay with its terms, at the scan's scrape intervals.
-	Severity          string        `json:"severity,omitempty"`
-	ForSec            float64       `json:"for_seconds,omitempty"`
-	DetectionDelaySec float64       `json:"detection_delay_seconds,omitempty"`
-	DetectionTerms    string        `json:"detection_terms,omitempty"`
-	Findings          []RuleFinding `json:"findings"`
+	Severity          string  `json:"severity,omitempty"`
+	ForSec            float64 `json:"for_seconds,omitempty"`
+	DetectionDelaySec float64 `json:"detection_delay_seconds,omitempty"`
+	DetectionTerms    string  `json:"detection_terms,omitempty"`
+	// DetectionAtLeast: a term is unknown (named in DetectionTerms), so
+	// the delay is a lower bound.
+	DetectionAtLeast bool          `json:"detection_at_least,omitempty"`
+	Findings         []RuleFinding `json:"findings"`
 }
 
 // RuleFinding is one thing wrong with a rule, with its fix.
