@@ -56,6 +56,7 @@ Still open from the MVP scope: Grafana Cloud Adaptive Metrics usage counts.
 
 Three two-day sprints right after v0.1.0, each with a done-when on the lab (`docs/tasks/`):
 
+- Production hardening from the first outside scan (issue #228): Thanos Query Frontend's log as a query-log source (done), so reads that go through Thanos count, and a Prometheus signal is only as covered as both logs.
 - Alert rules (S13): static alert lint, detection delay per alert, overlapping wildcard and specific alerts, and findings rolled up by template. Report only, with ready-to-apply snippets. Alert noise from firing and paging history (thresholds against a baseline, firing-history classes, alerts per incident, delivery failures) moved to the separate Alert Quality Analyzer, which reads tvt's `export`.
 - Agents and history (S15): a read-only MCP server over the usage graph, an agent skill, and point-in-time reports (`tvt report --as-of <scan>`).
 - Collector and conventions (S16): OpenTelemetry Collector checks and a rename-aware metric catalog for semantic-convention migrations.

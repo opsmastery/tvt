@@ -24,6 +24,8 @@ tvt scan --grafana https://grafana.example.com \
 | `--grafana-log` | | Grafana's log with `GF_SERVER_ROUTER_LOGGING=true`. Without it, no dashboard counts as viewed (OSS) |
 | `--prom-query-log` | | Prometheus query log (`query_log_file`) |
 | `--mimir-query-log` | | Mimir query-frontend log with query stats lines |
+| `--thanos` | | Thanos Query Frontend in front of `--prom`. tvt sends its probe there, and a Prometheus signal is only as covered as the Thanos log. See [query-logs.md](query-logs.md#thanos-query-frontend) |
+| `--thanos-query-log` | | Thanos Query Frontend log with slow query lines (`--query-frontend.log-queries-longer-than=-1s`) |
 | `--loki-query-log` | | Loki's own log, with its `metrics.go` query lines |
 | `--agent-telemetry` | | AI agents' own traces or logs as OTLP JSON (the Collector's `file` exporter). The queries their tool calls ran count as agent reads. See [Agent telemetry](#agent-telemetry) |
 | `--probe-wait` | `30s` | How long to wait for tvt's probe query to show up in each query log |
