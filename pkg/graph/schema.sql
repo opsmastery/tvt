@@ -371,3 +371,25 @@ CREATE TABLE IF NOT EXISTS stream_attrs (
     reader           TEXT NOT NULL,
     PRIMARY KEY (scan_id, stream, key)
 );
+
+-- What the vendor's own billing records add up to per capability in the
+-- scan's window (graph.BilledUsage, S22 item 4). Dynatrace: billing usage
+-- events, an estimate of the bill and not the invoice. key and unit are
+-- empty, and quantity 0, for a capability tvt does not price. cost is for
+-- the window at the scan's price card. method says how it was arrived at.
+CREATE TABLE IF NOT EXISTS billed_usage (
+    scan_id       INTEGER NOT NULL REFERENCES scans (id) DEFERRABLE INITIALLY DEFERRED,
+    capability    TEXT NOT NULL,
+    key           TEXT NOT NULL DEFAULT '',
+    bucket        TEXT NOT NULL DEFAULT '',
+    metric_source TEXT NOT NULL DEFAULT '',
+    host          TEXT NOT NULL DEFAULT '',
+    events        INTEGER NOT NULL CHECK (events > 0),
+    quantity      REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+    unit          TEXT NOT NULL DEFAULT '',
+    first_at      INTEGER NOT NULL,
+    last_at       INTEGER NOT NULL,
+    cost          REAL NOT NULL DEFAULT 0 CHECK (cost >= 0),
+    method        TEXT NOT NULL,
+    PRIMARY KEY (scan_id, capability, bucket, metric_source, host)
+);

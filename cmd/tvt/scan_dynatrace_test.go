@@ -18,6 +18,7 @@ import (
 
 	"github.com/opsmastery/tvt/pkg/collect/dynatrace"
 	"github.com/opsmastery/tvt/pkg/config"
+	"github.com/opsmastery/tvt/pkg/cost"
 	"github.com/opsmastery/tvt/pkg/graph"
 	"github.com/opsmastery/tvt/pkg/scan"
 	"github.com/opsmastery/tvt/pkg/score"
@@ -31,8 +32,9 @@ type fakeDynatrace struct {
 	mu     sync.Mutex
 	hits   []string
 	refuse map[string]string // path -> 403 body
-	// queryLog is the fixture answering the query log read.
-	queryLog string
+	// queryLog is the fixture answering the query log read, and billing
+	// the one answering the billing usage read (none: no billing event).
+	queryLog, billing string
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -68,6 +70,12 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+		case strings.HasPrefix(b.Query, "fetch dt.system.events, from: now()-30d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize "):
+			if f.billing == "" {
+				io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+				return
+			}
+			f.file(w, f.billing)
 		case strings.HasPrefix(b.Query, "fetch dt.system.events"):
 			f.file(w, f.queryLog)
 		case strings.HasPrefix(b.Query, "timeseries {p0 = sum(`tvt.seed.checkout.cart_value`, rollup: count), ") &&
@@ -119,7 +127,8 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newFakeDynatrace(t *testing.T) *fakeDynatrace {
 	t.Helper()
-	f := &fakeDynatrace{t: t, refuse: map[string]string{}, queryLog: "query/query_log_summary_result.json"}
+	f := &fakeDynatrace{t: t, refuse: map[string]string{}, queryLog: "query/query_log_summary_result.json",
+		billing: "query/billing_usage_summary_result.json"}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
 	u, err := url.Parse(srv.URL)
@@ -581,4 +590,140 @@ var builtInBatches = map[string]int{
 	"dt.sfm.ingest.api.request_size":                                  2,
 	"dt.sfm.server.configured_data_retention.rum_non_aggregated_data": 3,
 	"dt.sfm.server.monitored_entities.overall_generic_entity_count":   4,
+}
+
+// billedUsageOf scans the fixtures with cfg ("" for none) and returns the
+// scan's output and its stored billed usage.
+func billedUsageOf(t *testing.T, cfg string) (string, []graph.BilledUsage) {
+	t.Helper()
+	dir := t.TempDir()
+	o := scanOptions{Source: "dynatrace", DB: filepath.Join(dir, "tvt.db"), Window: 30}
+	if cfg != "" {
+		o.Config = filepath.Join(dir, "tvt.yaml")
+		if err := os.WriteFile(o.Config, []byte(cfg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := runScan(context.Background(), o, dynatraceEnv, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	st, err := store.Open(context.Background(), o.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, err := st.LatestScan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage, err := st.BilledUsage(context.Background(), info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), usage
+}
+
+// The billing usage events are stored per capability in the rate card's
+// unit, priced at the card, each with how the figure was arrived at.
+func TestScanDynatraceBilledUsage(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	out, usage := billedUsageOf(t, "pricecard: dynatrace-dps\n")
+	if want := "billing      4 capabilities billed in the last 30 days, in 4 rows by bucket, metric source and host: 0.011939 USD at dynatrace-dps. Dynatrace's estimate of the bill, not the invoice"; !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	// Each cost is the account's own booked cost for the same usage
+	// (testdata/dynatrace/account/environments_cost.json, both days).
+	want := []struct {
+		capability, key, bucket, source, unit string
+		quantity, cost                        float64
+	}{
+		{"Log Management & Analytics - Ingest & Process", "LOG_MANAGEMENT_INGEST", "default_logs", "", "GiB", 0.000778223, 0.0001464898 + 0.000009155},
+		{"Log Management & Analytics - Query", "LOG_MANAGEMENT_ANALYZE", "", "", "GiB scanned", 0.000004801, 1.68e-8},
+		{"Log Management & Analytics - Retain", "LOG_MANAGEMENT_RETAIN", "default_logs", "", "GiB-days", 0.001567719, 0.0000010979},
+		{"Metrics - Ingest & Process", "METRICS_INGEST", "default_metrics", "other", "data points", 7855, 0.0114255 + 0.000357},
+	}
+	if len(usage) != len(want) {
+		t.Fatalf("%d rows stored, want %d: %+v", len(usage), len(want), usage)
+	}
+	near := func(got, want float64) bool { return got > want*0.999 && got < want*1.001 }
+	var total float64
+	for i, w := range want {
+		u := usage[i]
+		if u.Capability != w.capability || u.Key != w.key || u.Bucket != w.bucket || u.MetricSource != w.source || u.Unit != w.unit || u.Host != "" {
+			t.Errorf("row %d = %+v, want %+v", i, u, w)
+		}
+		if !near(u.Quantity, w.quantity) || !near(u.Cost, w.cost) {
+			t.Errorf("%s: %g %s costing %g, want %g costing %g", u.Capability, u.Quantity, u.Unit, u.Cost, w.quantity, w.cost)
+		}
+		if !strings.Contains(u.Method, "billing usage event") || !strings.Contains(u.Method, "not the invoice") || !strings.Contains(u.Method, "at dynatrace-dps's "+w.key+" price") {
+			t.Errorf("%s: method = %q", u.Capability, u.Method)
+		}
+		if u.Events <= 0 || u.First.IsZero() || u.Last.Before(u.First) {
+			t.Errorf("%s: %d events from %s to %s", u.Capability, u.Events, u.First, u.Last)
+		}
+		total += u.Cost
+	}
+	// The subscription's budget shows 0.0119392595 used for these two days
+	// (account/subscription.json).
+	if !near(total, 0.0119392595) {
+		t.Errorf("billed usage costs %g in all, the account booked 0.0119392595", total)
+	}
+}
+
+// Without Dynatrace prices the usage is stored all the same, unpriced,
+// and says why.
+func TestScanDynatraceBilledUsageUnpriced(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	newFakeDynatrace(t)
+	out, usage := billedUsageOf(t, "")
+	if !strings.Contains(out, "billing      4 capabilities billed in the last 30 days, in 4 rows by bucket, metric source and host. Dynatrace's estimate") {
+		t.Errorf("output:\n%s", out)
+	}
+	if len(usage) != 4 {
+		t.Fatalf("%d rows stored, want 4", len(usage))
+	}
+	for _, u := range usage {
+		if u.Cost != 0 || u.Quantity <= 0 || !strings.Contains(u.Method, "Not priced: the scan has no price card with Dynatrace rates") {
+			t.Errorf("%s: cost %g, quantity %g, method %q", u.Capability, u.Cost, u.Quantity, u.Method)
+		}
+	}
+}
+
+// A tenant with no billing event yet (the trial on its first day) scans,
+// and says nothing can be checked against the bill.
+func TestScanDynatraceNoBillingEvents(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.billing = ""
+	out, usage := billedUsageOf(t, "pricecard: dynatrace-dps\n")
+	if len(usage) != 0 {
+		t.Errorf("stored %+v from no billing event", usage)
+	}
+	if !strings.Contains(out, "billing      no billing usage event in the last 30 days, so nothing tvt attributes can be checked against the bill") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestDynatraceBilledUsageUnknownCapability(t *testing.T) {
+	card, err := cost.Load("dynatrace-dps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	got := dynatraceBilledUsage([]dynatrace.BilledUsage{
+		{Capability: "Full-Stack Monitoring", Host: "HOST-1", Events: 4, GiBHours: 64, First: at, Last: at},
+		{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at},
+	}, &card)
+	if u := got[0]; u.Key != "" || u.Quantity != 0 || u.Cost != 0 || u.Host != "HOST-1" || !strings.Contains(u.Method, "no recorded billing event of this capability") {
+		t.Errorf("a capability tvt has no recorded event for = %+v", u)
+	}
+	if u := got[1]; u.Cost != 0.0035 || u.Unit != "GiB scanned" {
+		t.Errorf("1 GiB scanned = %+v, want 0.0035", u)
+	}
+	delete(card.Dynatrace.Capabilities, "LOG_MANAGEMENT_ANALYZE")
+	if u := dynatraceBilledUsage([]dynatrace.BilledUsage{{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at}}, &card)[0]; u.Cost != 0 || !strings.Contains(u.Method, "dynatrace-dps has no LOG_MANAGEMENT_ANALYZE price") {
+		t.Errorf("a capability the card lacks = %+v", u)
+	}
 }

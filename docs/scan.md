@@ -88,6 +88,14 @@ The query log's coverage is the share of the window since its earliest logged qu
 
 Cost: with `pricecard: dynatrace-dps` (or a card with your own `dynatrace:` rates) in `tvt.yaml`, every metric key is priced by the data points it ingested. It is an estimate, and a built-in `dt.*` key is priced like a custom one, which is too high where your contract includes it. See [pricecard.md](pricecard.md#dynatrace). Without such a card nothing is priced.
 
+Billed usage: the scan also reads Dynatrace's billing usage events for the window (one more DQL query over `dt.system.events`, which scanned 0 bytes on that tenant) and stores what they add up to per capability, bucket, metric source and host, in the unit the rate card prices: data points, GiB, GiB-days, GiB scanned. With a card, each row is priced at the card's rate for the window. The `billing` line prints the total.
+
+- These events are Dynatrace's near real-time estimate of the bill, not the invoice. Each stored row says so, and says how its figure was arrived at. On the trial tenant they matched the account's booked usage and cost for the same days.
+- They arrive late. A metric ingest event showed up about four hours after the 15 minutes it bills.
+- No event names a metric key or a log source. What a key costs is still tvt's attribution.
+- tvt prices the four capabilities it has a recorded event for: metric ingest, and log ingest, retain and query. Any other capability in the events (host monitoring, traces) is stored with its event count and not priced, and says so.
+- A token whose policy hides billing events reads none. The line then says nothing can be checked against the bill.
+
 
 ## Agent telemetry
 
@@ -115,7 +123,7 @@ Besides the probe, tvt runs two tagged Loki queries per large unlabelled stream 
 
 ## Scans from older versions
 
-Each scan records the tvt version that wrote it (schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
+Each scan records the tvt version that wrote it (since schema 33). Scans from v0.1.0 or older don't. `tvt scan` notes how many the database holds, and `tvt report`, `tvt why` and `tvt propose` print a note when the scan they read is one of them. A scan from v0.1.0-rc3 or earlier predates rc4's fix that keeps incident-critical signals dormant, so some of its drops are wrong: scan again before acting on it. The same three commands note a v0.1.1 scan: that version recommended drops whatever the logs covered. The new scan reclassifies every signal. Reads the older scans stored still count, and they only ever keep a signal.
 
 ## Coverage and gaps
 
