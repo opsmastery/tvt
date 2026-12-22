@@ -17,6 +17,7 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ### Changed
 
+- `scan` hashes each label once when it reads per-label cardinality from Prometheus, so wide metrics scan faster: a 2,000,000-series test scan that reads 1,000,000 series went from about 10.9 s to 6.1 s. Results are unchanged (#281).
 - The Dynatrace fixture scrubber is importable as `pkg/dtfixture` (it was `internal/dtfixture`), so another tool that keeps Dynatrace fixtures can run the same check. The `dtscrub` command has not moved.
 - An unread authorization-outcome counter (login, auth, permission denied and the like) or queue-age gauge is dormant, a question for its owner, not a drop candidate (#247).
 
