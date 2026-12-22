@@ -112,29 +112,33 @@ func (c *Client) LabelCardinality(ctx context.Context, metric string) ([]collect
 	var status string
 	s := map[string]string{} // reused: one map per series was most of the decode's garbage
 	var keys []string
+	var hashes []uint64
 	err = decodeEnvelopeStream(json.NewDecoder(body), &status, &warnings, func(dec *json.Decoder) error {
 		clear(s)
 		if err := dec.Decode(&s); err != nil {
 			return err
 		}
 		total++
-		keys = keys[:0]
+		keys, hashes = keys[:0], hashes[:0]
+		var full uint64
 		for k, v := range s {
 			if k == "__name__" {
 				continue
 			}
+			h := pairHash(k, v)
 			keys = append(keys, k)
+			hashes = append(hashes, h)
+			full += h
 			if values[k] == nil {
 				values[k] = map[string]struct{}{}
 			}
 			values[k][v] = struct{}{}
 			series[k]++
 		}
-		sort.Strings(keys)
 		i := len(fulls)
-		fulls = append(fulls, seriesHash(s, keys, ""))
-		for _, drop := range keys {
-			without[drop] = append(without[drop], seriesHash(s, keys, drop))
+		fulls = append(fulls, full)
+		for j, drop := range keys {
+			without[drop] = append(without[drop], full-hashes[j])
 			b := has[drop]
 			for len(b) <= i/64 {
 				b = append(b, 0)
@@ -199,26 +203,26 @@ func distinctWithout(reduced []uint64, has []uint64, fulls []uint64) int64 {
 	return n
 }
 
-// seriesHash hashes a series' labels (keys sorted) except drop, with
-// FNV-1a inline: no allocation per series.
-func seriesHash(s map[string]string, keys []string, drop string) uint64 {
+// pairHash hashes one label: FNV-1a over name and value, then a mixing step
+// so that hashes can be summed. A series hashes to the sum over its labels,
+// so dropping a label is one subtraction.
+func pairHash(name, value string) uint64 {
 	const prime = 1099511628211
 	h := uint64(14695981039346656037)
-	add := func(str string) {
-		for i := 0; i < len(str); i++ {
-			h ^= uint64(str[i])
-			h *= prime
-		}
-		h *= prime // a 0 separator: h ^= 0 changes nothing
+	for i := 0; i < len(name); i++ {
+		h ^= uint64(name[i])
+		h *= prime
 	}
-	for _, k := range keys {
-		if k == drop {
-			continue
-		}
-		add(k)
-		add(s[k])
+	h *= prime // a 0 separator: h ^= 0 changes nothing
+	for i := 0; i < len(value); i++ {
+		h ^= uint64(value[i])
+		h *= prime
 	}
-	return h
+	h ^= h >> 30
+	h *= 0xbf58476d1ce4e5b9
+	h ^= h >> 27
+	h *= 0x94d049bb133111eb
+	return h ^ h>>31
 }
 
 // decodeEnvelopeStream walks a Prometheus API envelope without buffering
