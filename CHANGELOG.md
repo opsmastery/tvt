@@ -4,26 +4,45 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [0.2.0-rc2] - 2026-12-23
+
+A release candidate. Changes since `v0.2.0-rc1`.
+
+### Added
+
+- A Dynatrace scan shows storage, hosts and query spend: what each Grail bucket holds and was billed, log records per service and status, billed host monitoring per host, and the billed queries by sender. A log bucket nothing read in the window is a question for its owner, with the levers that would lower its cost, what each leaves unchanged and what can't be undone. Setting snippets are checked against the schema your tenant serves. Nothing is recommended or applied. The report is version 13, the database schema 37 (#279).
+- The report has Dynatrace sections, the scan's own footprint and named gaps (#274).
+- A rule finding, `overlaps_specific_alert`: a wildcard alert that fires for targets a more specific alert on the same metric already covers, with the matcher to add to the wildcard (#275).
+- `pkg/collect/dynatrace`: `Options.ClientContext` lets another Go tool that imports the read-only client send its own name in the `dt-client-context`, `X-Query-Tags` and `User-Agent` headers. The default is still `tvt` (#276).
+- A Dynatrace overview page in the docs (#280).
+
+### Changed
+
+- `scan` hashes each label once when it reads per-label cardinality from Prometheus, so wide metrics scan faster: a 2,000,000-series test scan that reads 1,000,000 series went from about 10.9 s to 6.1 s. Results are unchanged (#281).
+- The Dynatrace fixture scrubber is importable as `pkg/dtfixture` (it was `internal/dtfixture`), so another tool that keeps Dynatrace fixtures can run the same check. The `dtscrub` command has not moved (#278).
+
+### Fixed
+
+- The fixture scrubber no longer treats the Dynatrace user `system` as a person. It used to replace the word everywhere after seeing it, which turned `dt.system.events` into `dt.user-1.events` in later fixtures (#278).
+
+## [0.2.0-rc1] - 2026-12-21
+
+A release candidate. Changes since `v0.1.2`.
+
 ### Added
 
 - `scan --thanos-query-log` reads Thanos Query Frontend's log, so reads that go through Thanos count. `--thanos` is where tvt sends its probe. Behind Thanos, a Prometheus signal is only as covered as the weaker of the two logs (#250).
 - Dynatrace, early. `tvt init --source dynatrace` checks that a platform token can read each source. `tvt scan --source dynatrace` reads metric keys, their readers and the query log, and prices keys by data points ingested with a `dynatrace:` price card or the `dynatrace-dps` preset. `tvt usage --source dynatrace` writes when each dashboard was last opened. It reads no logs or spans and proposes no change yet (#254 to #268).
 - `tvt pricecard import --source dynatrace` writes a price card from your negotiated Dynatrace rate card, read from the Account Management API (#270).
 - A Dynatrace scan reads the billing usage events and prints what was billed per capability (#271). With a price card, it then compares its own estimate with that bill. A difference past `reconcile_tolerance` in `tvt.yaml` (default 0.05) is shown as unattributed, never spread over the signals. When the bill holds only the custom keys, built-in `dt.*` keys cost nothing and say why (#272).
-- A Dynatrace scan shows storage, hosts and query spend: what each Grail bucket holds and was billed, log records per service and status, billed host monitoring per host, and the billed queries by sender. A log bucket nothing read in the window is a question for its owner, with the levers that would lower its cost, what each leaves unchanged and what can't be undone. Setting snippets are checked against the schema your tenant serves. Nothing is recommended or applied. The report is version 13, the database schema 37.
 - The report's rules table shows each alert's worst-case time to page and the parts that add up to it. A part tvt couldn't measure is named as unknown and the delay reads "at least", where the JSON used to count it as zero (#273).
-- A rule finding, `overlaps_specific_alert`: a wildcard alert that fires for targets a more specific alert on the same metric already covers, with the matcher to add to the wildcard (#275).
-- `pkg/collect/dynatrace`: `Options.ClientContext` lets another Go tool that imports the read-only client send its own name in the `dt-client-context`, `X-Query-Tags` and `User-Agent` headers. The default is still `tvt`.
 
 ### Changed
 
-- `scan` hashes each label once when it reads per-label cardinality from Prometheus, so wide metrics scan faster: a 2,000,000-series test scan that reads 1,000,000 series went from about 10.9 s to 6.1 s. Results are unchanged (#281).
-- The Dynatrace fixture scrubber is importable as `pkg/dtfixture` (it was `internal/dtfixture`), so another tool that keeps Dynatrace fixtures can run the same check. The `dtscrub` command has not moved.
 - An unread authorization-outcome counter (login, auth, permission denied and the like) or queue-age gauge is dormant, a question for its owner, not a drop candidate (#247).
 
 ### Fixed
 
-- The fixture scrubber no longer treats the Dynatrace user `system` as a person. It used to replace the word everywhere after seeing it, which turned `dt.system.events` into `dt.user-1.events` in later fixtures.
 - Query text over 1 MiB is treated as a query that doesn't parse, which keeps the conservative reading. This clears code scanning alert 4 (#248).
 
 ## [0.1.2] - 2026-12-15
@@ -73,7 +92,9 @@ Rescan after upgrading: several fixes change which signals are marked unread (#2
 
 The first release: `init`, `scan`, `report`, `why`, `propose`, `check` and `confirm`. It reads Prometheus, Mimir, Loki and Grafana (OSS and Grafana Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. Schema version 31.
 
-[Unreleased]: https://github.com/opsmastery/tvt/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc2...HEAD
+[0.2.0-rc2]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc1...v0.2.0-rc2
+[0.2.0-rc1]: https://github.com/opsmastery/tvt/compare/v0.1.2...v0.2.0-rc1
 [0.1.2]: https://github.com/opsmastery/tvt/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/opsmastery/tvt/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/opsmastery/tvt/releases/tag/v0.1.0
