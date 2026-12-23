@@ -81,4 +81,4 @@ What gets no row, and so is never retired:
 - Notebooks. Opening one runs no query, so the log shows no view.
 - Ready-made dashboards and notebooks that ship with a Dynatrace app. They are not yours to retire.
 
-`id` is the document ID. `opsmk prune` does not read `dynatrace:` rows yet.
+`id` is the document ID. `opsmk prune` reads `dynatrace:` rows for a snapshot written by `opsmk extract --source dynatrace`, where the same document ID names the Dashboard. Both arrive in the migration-kit release after `v0.1.0-rc.3`. A usage file from another vendor than the snapshot's is refused.
