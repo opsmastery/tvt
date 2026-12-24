@@ -22,7 +22,25 @@ type Limits struct {
 	// Records is the most records the answer may hold. An answer that
 	// reaches it is refused as possibly truncated.
 	Records int
+	// Sampled says the query asks Grail for a sample (samplingRatio above
+	// 1), so an answer marked sampled is the one asked for. Without it a
+	// sampled answer is refused.
+	Sampled bool
 }
+
+// IncompleteError is a query Grail answered in part: a scan limit was
+// reached, or the answer carries another notification. The answer is
+// never returned. ScannedBytes is what Grail read all the same, which
+// is billed on a logs, spans or events table and counts against a scan
+// budget.
+type IncompleteError struct {
+	// Type is Grail's notification type ("SCAN_LIMIT_GBYTES").
+	Type         string
+	ScannedBytes int64
+	msg          string
+}
+
+func (e *IncompleteError) Error() string { return e.msg }
 
 // QueryResult is a finished DQL query.
 type QueryResult struct {
@@ -111,9 +129,13 @@ func (c *Client) Query(ctx context.Context, dql string, lim Limits) (*QueryResul
 	g := a.Result.Metadata.Grail
 	if len(g.Notifications) > 0 {
 		n := g.Notifications[0]
-		return nil, fmt.Errorf("dynatrace: query answer is not complete: %s %s: %s", n.Severity, n.NotificationType, c.redact(n.Message))
+		return nil, &IncompleteError{Type: n.NotificationType, ScannedBytes: g.ScannedBytes,
+			msg: fmt.Sprintf("dynatrace: query answer is not complete: %s %s: %s", n.Severity, n.NotificationType, c.redact(n.Message))}
 	}
-	if g.Sampled {
+	if g.Sampled != lim.Sampled {
+		if lim.Sampled {
+			return nil, errors.New("dynatrace: query asked for a sample and the answer is not marked sampled")
+		}
 		return nil, errors.New("dynatrace: query answer is sampled")
 	}
 	if len(a.Result.Records) >= lim.Records {

@@ -50,6 +50,13 @@ type fakeDynatrace struct {
 	// skew multiplies the custom keys' recorded data points (0: as
 	// recorded), to stand in for an attribution that is off.
 	skew float64
+	// queries are the DQL queries received, in order. deep is the
+	// fixture a query over the logs is answered with, and deepRaw a
+	// whole answer to give in its place. With neither, a query over the
+	// logs fails the test: only a deep scan may send one.
+	queries       []string
+	deep, deepRaw string
+	deepStatus    int
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -134,7 +141,23 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Query string }
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &b)
+		f.mu.Lock()
+		f.queries = append(f.queries, b.Query)
+		f.mu.Unlock()
 		switch {
+		case strings.HasPrefix(b.Query, "fetch logs"):
+			switch {
+			case f.deepStatus != 0:
+				w.WriteHeader(f.deepStatus)
+				io.WriteString(w, `{"error":{"code":403,"message":"Missing scope storage:logs:read"}}`)
+			case f.deepRaw != "":
+				io.WriteString(w, f.deepRaw)
+			case f.deep != "":
+				f.file(w, f.deep)
+			default:
+				f.t.Errorf("a billed query over the logs was sent by a scan that is not deep: %s", b.Query)
+				http.Error(w, "no fixture", 400)
+			}
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
 		case billingQuery.MatchString(b.Query):

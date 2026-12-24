@@ -245,7 +245,7 @@ func dynatraceBackendUsage(in usageInputs) *graph.BackendUsage {
 	}
 
 	u.Notes = []string{
-		fmt.Sprintf("Log volume is per service and status, from Dynatrace's own count of log records over the last %d days. It names no log.source and no size, so a row's cost is its share of the bucket's records, not of its bytes. What one source inside a service costs needs a billed query over the logs, which tvt does not send.", u.VolumeDays),
+		fmt.Sprintf("Log volume is per service and status, from Dynatrace's own count of log records over the last %d days. It names no log.source and no size, so a row's cost is its share of the bucket's records, not of its bytes. What one source inside a service costs needs a billed query over the logs, which only a deep scan sends (scan --deep with a budget).", u.VolumeDays),
 		"The query log names the table a query read and masks the values it filtered on. A read of a table counts as a possible read of every bucket in it, so no bucket is called unread while its table is queried.",
 		"Metric ingest is billed per data point and shown per metric key, not per bucket. Span volume per service is not read.",
 	}

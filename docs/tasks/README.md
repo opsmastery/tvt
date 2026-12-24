@@ -21,6 +21,7 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S15 | [s15](s15-agents-and-history.md) | Agents and history | `--as-of` shows each lab state with no leakage, and MCP and CLI answers match | In progress: item 7 (scan and check); open: items 1–6, item 7's `propose` cap |
 | S16 | [s16](s16-collector-and-conventions.md) | Collector and conventions | Seeded Collector and rename cases are reported correctly | Planned |
 | S17 | [s17](s17-pipeline-safety-and-coverage.md) | Pipeline safety and coverage | Seeded pipeline changes and uninstrumented services are reported correctly; `tvt export` round-trips the lab graph | Planned |
+| S25 | [s25](s25-dynatrace-deep-scan.md) | Dynatrace deep scan | A deep scan names each seeded log source with its volume and stays under its budget; a default scan sends no billed query | In progress: item 1 done Dec 24; open: items 2 and 3 |
 
 ## How these files are written
 

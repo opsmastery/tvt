@@ -32,6 +32,8 @@ tvt scan --grafana https://grafana.example.com \
 | `--skip-probe` | | The query log and Grafana log files are archives (rebuilt from Loki, say), not live logs: send no probe, and count each file as covering only the time up to its last entry. See [query-logs.md](query-logs.md#rebuilding-a-30-day-log-from-loki-issue-228) |
 | `--label-top` | `50` | Measure per-label cardinality for this many of the largest metrics |
 | `--window` | `30` | The evidence window in days. Drops, label removals and stream reroutes wait until a scan's logs cover 90% of it (`min_coverage` in tvt.yaml) |
+| `--deep` | | Dynatrace only. Also send billed queries over the logs, for volume per log source. Refused without `--scan-budget-gib`. See [Deep scan](#deep-scan-billed-queries-under-a-budget) |
+| `--scan-budget-gib` | `0` | Dynatrace only. The most GiB the `--deep` queries may scan in all, a whole number. `0` means no billed query. `scan_budget_gib` in `tvt.yaml` sets it too, and still sends nothing without `--deep` |
 | `--config` | | `tvt.yaml` ([example](../examples/tvt.example.yaml)): external consumers, records, SLOs, runbooks and postmortems, ownership, pipelines (a Collector pipeline with `telemetry:` has its exporter rates read), and merged tvt PRs for the savings ledger |
 | `--db` | `tvt.db` | The usage graph database. Created on the first scan; each run adds a scan |
 | `--retries` | `3` | Retry a failed backend request this many times (0 to 10) before the scan fails |
@@ -58,7 +60,7 @@ What a signal costs comes from the backends: series counts and per-label cardina
 
 ## Dynatrace
 
-`--source dynatrace` scans one Dynatrace environment on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Its signals are metric keys. It also shows what buckets, hosts and queries were billed (Storage, hosts and query spend, below). It reads no log or span content, and no classic dashboards. Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
+`--source dynatrace` scans one Dynatrace environment on a platform token ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Its signals are metric keys. It also shows what buckets, hosts and queries were billed (Storage, hosts and query spend, below). It reads no log or span content, and no classic dashboards. It sends no billed query unless you ask for a [deep scan](#deep-scan-billed-queries-under-a-budget). Cost is an estimate, checked against Dynatrace's own billing events (see Cost, Billed usage and Reconciliation below).
 
 ```sh
 export DT_ENVIRONMENT=abc12345     # the abc12345 in abc12345.apps.dynatrace.com
@@ -92,7 +94,7 @@ Places tvt does not read: a reader of a metric can also live where this scan doe
 
 These gaps lower confidence. The coverage of `dynatrace readers` is the share of the places a reader can live that tvt read: anomaly detectors, SLOs, dashboards and notebooks, plus one for each gap above that names a whole surface. Each place counts the same whatever its size, and a place tvt lists counts for the share of its readers tvt read in full. On the trial tenant that was three of six, 0.5. That coverage multiplies into the confidence of every Dynatrace candidate, so a tenant with unread places ranks its candidates lower. It holds none: only a query log short of `min_coverage` does. Acknowledging a gap in `tvt.yaml` moves it in the report and does not raise the coverage.
 
-Footprint: the scan ends with a `footprint` line, and the report carries the same figures ([report.md](report.md)): requests per API, writes (0: the client refuses anything but a GET or a DQL query before it is sent), bytes scanned and their cost at the card's query price at most, the 1 GiB cap on each query, and the sources skipped.
+Footprint: the scan ends with a `footprint` line, and the report carries the same figures ([report.md](report.md)): requests per API, writes (0: the client refuses anything but a GET or a DQL query before it is sent), bytes scanned and their cost at the card's query price at most, the 1 GiB cap on each query, and the sources skipped. After a deep scan it also says how many billed queries ran, what they scanned and the budget they ran under.
 
 Before anything else, the scan checks that the token can read all five sources. If it can't, the scan stops with Dynatrace's own message, which names the missing scope, and writes nothing. A scan that couldn't list one kind of reader would call that reader's metrics unread.
 
@@ -114,10 +116,29 @@ Storage, hosts and query spend: the scan also reads what the tenant's buckets ho
 
 - **Buckets** come from the bucket definitions: table, retention, records and estimated size, with no query. The token needs `storage:bucket-definitions:read` for it. Without the scope the scan goes on, and the section says the buckets are missing. Billed ingest and retention per bucket come from the billing usage events, and billed queries per bucket from the query spend below. A bucket with no record and no bill is counted, not listed.
 - **A bucket is questioned** only when no logged query read its table in the whole window and the query log covers at least `min_coverage` of it. The query log names the table a query read and masks the values it filtered on, so one read of `logs` is a possible read of every log bucket. A billed query names its bucket, and counts as a read of it. Metric buckets and the tenant's own `dt.system.events` are never questioned.
-- **Log volume** is the count of log records per service, status and bucket, from Dynatrace's own free metric (`dt.log.status_per_entity_count`), over the 9 days Dynatrace answers metric queries for. It names no `log.source` and no size. A row's cost is its share of the bucket's records applied to the bucket's billed ingest: an estimate by count, not by bytes. What one log source inside a service costs needs a billed query over the logs, and tvt sends none.
+- **Log volume** is the count of log records per service, status and bucket, from Dynatrace's own free metric (`dt.log.status_per_entity_count`), over the 9 days Dynatrace answers metric queries for. It names no `log.source` and no size. A row's cost is its share of the bucket's records applied to the bucket's billed ingest: an estimate by count, not by bytes. What one log source inside a service costs needs a billed query over the logs, which only a deep scan sends (below).
 - **Hosts** are the billed Full-Stack memory GiB-hours and Infrastructure and Foundation & Discovery host-hours per host, from Dynatrace's billing metrics. A Full-Stack host is always a question for its owner: tvt says whether any logged query read spans, and the log doesn't say for which host. No tenant with OneAgent was recorded, so this reader is tested against a made-up answer only.
 - **Query spend** is the billed queries, joined to the query log on the query's ID and summed per query text and sender, the dearest first. The text stays in Dynatrace: tvt stores the first 12 hex digits of its SHA-256. tvt's own billed queries are in the list, marked as its own.
 - **Levers** are printed with a question, least lossy first: a shorter retention, an OpenPipeline drop processor for the largest stream below WARN, and a OneAgent log ingest rule. Each says what it lowers, what it does not (an OpenPipeline drop leaves ingest cost as it is), and what can't be undone (a retention cut deletes data). A snippet that is a settings object is checked against the schema your tenant serves, one read per schema. One that doesn't pass, or whose schema the token may not read, is withheld. The check is of structure only. tvt applies nothing.
+
+### Deep scan: billed queries under a budget
+
+A default scan cannot see a log source: Dynatrace's free views stop at service and status. `--deep` sends the one kind of query that can, DQL over the `logs` table, which Dynatrace bills by the bytes scanned. It is off unless you turn it on, and it needs a budget.
+
+```sh
+tvt scan --source dynatrace --window 30 --deep --scan-budget-gib 5
+```
+
+- **What it sends.** One query per logs bucket that holds records, in bucket name order: records and content length per `log.source` over the window. It returns counts only. No log line leaves Dynatrace or is stored.
+- **The token** needs `storage:logs:read` as well. Without it the scan fails and writes nothing.
+- **The budget** is `--scan-budget-gib`, a whole number of GiB for all deep queries of the run together. `--deep` with no budget is refused before any request. `scan_budget_gib` in `tvt.yaml` sets the budget and does not turn deep on.
+- **How the budget is held.** Each query carries a scan limit of its bucket's share of what is left, never more than what is left, and a record limit. Grail takes a scan limit in whole GiB, so a query needs at least 1 GiB of budget left. When less is left, the remaining buckets are not read.
+- **Sampling.** tvt estimates what a bucket's query would scan from the bucket's stored size and billed ingest. When that is over the bucket's share of the budget, the query reads one record in 10, 100, 1,000 or 10,000 (`samplingRatio`). Counts are then the sample's times the ratio, and a source with few records can be missing. When even one in 10,000 is too much, the bucket is not read.
+- **A bucket not read is a gap,** printed and in the report, never an empty list. A query that stops at its scan limit is a gap too, and its scanned bytes are counted: Dynatrace bills them. Any other failure fails the scan.
+- **Cost of a source** is its share of the content bytes read in its bucket, applied to the bucket's billed ingest. An estimate: Dynatrace bills a record by more than its content.
+- **What it does not change.** No source is called unread and nothing is recommended from a deep scan. tvt's own queries carry its client context and never count as a read of the bucket. Spans and events are not queried.
+
+On the trial tenant on Dec 24, 2026 the one query scanned 1.7 MB and found the three seeded sources.
 
 Reconciliation: with a price card, the scan compares what it attributes in each capability with the billed total for the same days, and prints one `reconcile` line per capability. The two reconcile when they differ by at most `reconcile_tolerance` in `tvt.yaml`, a share of the billed total (default 0.05). Outside it the difference is stored and printed as unattributed. tvt never scales a signal's cost to make the totals meet.
 

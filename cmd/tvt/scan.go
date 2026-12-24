@@ -81,6 +81,10 @@ type scanOptions struct {
 	Loki    string
 	DB      string
 	Window  int // observation window in days
+	// Deep opts a Dynatrace scan in to billed queries over the logs, and
+	// ScanBudgetGiB is the most they may scan in all (0: not set).
+	Deep          bool
+	ScanBudgetGiB int
 	// PromQueryLogs and GrafanaLogs are log files or globs on this machine;
 	// MimirQueryLogs, ThanosQueryLogs and LokiQueryLogs hold those
 	// backends' own logs (plain or in the CRI container log format).
@@ -131,6 +135,8 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Loki, "loki", "", "Loki base URL: rules and stream volume are collected")
 	fs.StringVar(&o.DB, "db", "tvt.db", "path to the usage graph database")
 	fs.IntVar(&o.Window, "window", 30, "observation window in days")
+	fs.BoolVar(&o.Deep, "deep", false, "dynatrace only: also send billed queries over the logs, for volume per log source. Needs --scan-budget-gib and the scope storage:logs:read")
+	fs.IntVar(&o.ScanBudgetGiB, "scan-budget-gib", 0, "dynatrace only: the most GiB the --deep queries may scan in all (default 0: no billed query; scan_budget_gib in tvt.yaml)")
 	fs.Var(&o.PromQueryLogs, "prom-query-log", "Prometheus query log file or glob (repeatable; .gz is read)")
 	fs.StringVar(&o.Thanos, "thanos", "", "Thanos Query Frontend base URL in front of --prom: tvt sends its probe there, and every Prometheus signal also needs --thanos-query-log's coverage")
 	fs.Var(&o.ThanosQueryLogs, "thanos-query-log", "Thanos Query Frontend log file or glob with slow query lines (--query-frontend.log-queries-longer-than=-1s; repeatable; .gz is read)")
@@ -216,6 +222,9 @@ func runScan(ctx context.Context, o scanOptions, getenv func(string) string, out
 		in.External, in.Owners, in.Clients, in.SweepShare = cfg.ExternalConsumers, cfg.Ownership.Owners, cfg.Clients, cfg.SweepShare
 		in.Records = cfg.Records
 		in.ReconcileTolerance = cfg.ReconcileTolerance
+		if o.ScanBudgetGiB == 0 {
+			o.ScanBudgetGiB = cfg.ScanBudgetGiB
+		}
 		if in.OwnerSources, err = scan.LoadOwnerSources(cfg.Ownership); err != nil {
 			return err
 		}
@@ -1243,6 +1252,9 @@ func (o scanOptions) validate() error {
 		return o.validateDynatrace()
 	default:
 		return fmt.Errorf("--source must be grafana or dynatrace, not %q", o.Source)
+	}
+	if o.Deep || o.ScanBudgetGiB != 0 {
+		return errors.New("--deep and --scan-budget-gib apply to --source dynatrace only")
 	}
 	if o.Grafana == "" {
 		return errors.New("--grafana is required")

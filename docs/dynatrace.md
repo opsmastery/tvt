@@ -37,7 +37,7 @@ tvt report
 
 ## What it costs you
 
-A default scan sends about 30 requests and no billed query. It reads no log, span or event content. On the trial tenant its queries scanned 0 bytes. Every DQL query carries a 1 GiB scan limit and a record limit, and the scan ends with a `footprint` line you can check against your own audit log: requests per API, writes (always 0), bytes scanned, and any source skipped.
+A default scan sends about 30 requests and no billed query (a deep scan does, on request and under a budget: see below). It reads no log, span or event content. On the trial tenant its queries scanned 0 bytes. Every DQL query carries a 1 GiB scan limit and a record limit, and the scan ends with a `footprint` line you can check against your own audit log: requests per API, writes (always 0), bytes scanned, and any source skipped.
 
 tvt's own queries are tagged and never count as a read of anything.
 
@@ -55,7 +55,7 @@ Each of these is named in the scan output and the report where it applies.
 - **Private documents.** A dashboard or notebook private to another user is not listed for your token.
 - **Workflows,** when the token may not list them.
 - **A short query log.** Until the log covers `min_coverage` of the window (default 90 percent), every candidate is held and no bucket is questioned.
-- **Log sources.** Log volume is per service and status, by record count. What one `log.source` costs needs a billed query over the logs, and tvt sends none.
+- **Log sources.** Log volume is per service and status, by record count. What one `log.source` costs needs a billed query over the logs. A default scan sends none. `tvt scan --source dynatrace --deep --scan-budget-gib N` sends one per logs bucket, capped by the budget, and shows volume and an estimated cost per source ([scan.md](scan.md#deep-scan-billed-queries-under-a-budget)). Span volume per service is not read, deep or not.
 - **Which bucket a query read.** The query log names the table, so one read of `logs` counts as a possible read of every log bucket.
 - **Spans.** No span volume per service.
 - **Hosts.** The host reader was built without a OneAgent tenant to record, so it is tested against a made-up answer only.

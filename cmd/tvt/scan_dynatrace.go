@@ -45,6 +45,9 @@ func (o scanOptions) validateDynatrace() error {
 	if o.DB == "" {
 		return errors.New("--db must not be empty")
 	}
+	if o.ScanBudgetGiB != 0 && !o.Deep {
+		return errors.New("--scan-budget-gib does nothing without --deep")
+	}
 	return nil
 }
 
@@ -59,8 +62,13 @@ var newDynatraceClient = dynatrace.New
 //
 // It sends two kinds of DQL query, both bounded: over the metrics table
 // and over dt.system.events. Neither scanned a byte on the tenant ADR
-// 0015 was written from. It reads no logs, spans or events.
+// 0015 was written from. It reads no logs, spans or events, unless the
+// user asked for a deep scan (--deep with a budget): then deepScan
+// sends billed queries over the logs, and nothing else changes.
 func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start time.Time, getenv func(string) string, out io.Writer) error {
+	if err := o.validateDeep(); err != nil {
+		return err
+	}
 	c, err := newDynatraceClient(dynatrace.Options{Environment: getenv("DT_ENVIRONMENT"), PlatformToken: getenv("DT_PLATFORM_TOKEN")})
 	if err != nil {
 		return fmt.Errorf("%w (set DT_ENVIRONMENT and DT_PLATFORM_TOKEN)", err)
@@ -176,8 +184,17 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	// finish stores what the scan sent, prints it, and writes the scan.
 	// It runs after the last request.
 	finish := func(more int64) error {
+		var deep *graph.DeepScan
+		if in.BackendUsage != nil {
+			deep = in.BackendUsage.Deep
+		}
 		in.Footprint = dynatraceFootprint(c, scanned+more, skipped, in.PriceCard)
-		fmt.Fprintf(out, "%-12s %s\n", "footprint", footprintLine(in.Footprint, in.PriceCard))
+		for i := range in.Footprint {
+			if deep != nil && in.Footprint[i].LimitBytes > 0 {
+				in.Footprint[i].LimitBytes = max(in.Footprint[i].LimitBytes, deep.QueryLimitBytes)
+			}
+		}
+		fmt.Fprintf(out, "%-12s %s\n", "footprint", footprintLine(in.Footprint, in.PriceCard, deep))
 		return finishScan(ctx, o, in, start, out)
 	}
 	in.BilledUsage = dynatraceBilledUsage(billed, in.PriceCard)
@@ -190,6 +207,14 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	scanned += n
 	in.BackendUsage = usage
 	fmt.Fprintf(out, "%-12s %s\n", "storage", usageLine(usage))
+	if o.Deep {
+		// The only billed queries of a scan, and only on request.
+		n, err := deepScan(ctx, c, usage, o.Window, o.ScanBudgetGiB, in.PriceCard, out)
+		if err != nil {
+			return err
+		}
+		scanned += n
+	}
 	fmt.Fprintf(out, "%-12s %d bytes scanned by tvt's queries\n", "grail", scanned)
 
 	in.DefaultIntervalReason = "Dynatrace is not priced per series interval"
@@ -493,7 +518,7 @@ func dynatraceFootprint(c *dynatrace.Client, scanned int64, skipped []dynatrace.
 }
 
 // footprintLine is the scan's line on what it sent.
-func footprintLine(fp []graph.Footprint, card *cost.PriceCard) string {
+func footprintLine(fp []graph.Footprint, card *cost.PriceCard, deep *graph.DeepScan) string {
 	var total, writes, scanned int64
 	var spent float64
 	var apis, skipped []string
@@ -512,7 +537,12 @@ func footprintLine(fp []graph.Footprint, card *cost.PriceCard) string {
 	if card != nil && card.Dynatrace != nil && card.Dynatrace.Capabilities[queryPriceKey] > 0 {
 		s += fmt.Sprintf(", at most %.6f %s at %s's query price", spent, card.Currency, card.Name)
 	}
-	s += "; each query capped at 1 GiB scanned, and none reads logs, spans or events"
+	if deep == nil {
+		s += "; each query capped at 1 GiB scanned, and none reads logs, spans or events"
+	} else {
+		s += fmt.Sprintf("; %s over logs (--deep) scanned %d of those bytes under a %d GiB budget, each capped at what was left of it; every other query capped at 1 GiB, and none reads spans or events",
+			plural(deep.Queries, "billed query", "billed queries"), deep.ScannedBytes, deep.BudgetBytes/dynatrace.GiB)
+	}
 	if len(skipped) > 0 {
 		s += "; skipped: " + strings.Join(skipped, ", ")
 	}

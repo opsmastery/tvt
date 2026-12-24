@@ -1,0 +1,1 @@
+{"query": "fetch logs, from: now()-30d, samplingRatio: 10, scanLimitGBytes: 1 | filter dt.system.bucket == \"default_logs\" | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {log.source} | limit 100000", "maxResultRecords": 100000, "defaultScanLimitGbytes": 1, "requestTimeoutMilliseconds": 30000, "fetchTimeoutSeconds": 120}
