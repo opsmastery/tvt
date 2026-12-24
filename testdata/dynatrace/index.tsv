@@ -47,3 +47,5 @@ account/subscription.json	200	2650	GET https://api.dynatrace.com/sub/v2/accounts
 account/environments_cost.json	200	1559	GET https://api.dynatrace.com/sub/v3/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/environments/cost
 account/environments_usage.json	200	1426	GET https://api.dynatrace.com/sub/v3/accounts/00000000-0000-4000-8000-000000000000/subscriptions/00000000-0000-4000-8000-000000000001/environments/usage
 query/log_volume_by_source_result.json	200	1588	POST query:execute
+query/deep_log_sources_result.json	200	1202	POST query:execute
+query/deep_log_sources_sampled_result.json	200	1165	POST query:execute

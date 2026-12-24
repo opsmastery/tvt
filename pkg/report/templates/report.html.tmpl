@@ -307,6 +307,22 @@ Risk if wrong: strongest reader evidence {{$r.RiskIfWrong.Evidence}}{{if $r.Risk
 </table>
 </div>
 {{end}}
+{{with .Deep}}
+<h3>Log sources, from billed queries</h3>
+<p class="muted">A deep scan: {{.Queries}} billed queries over the logs of the last {{.Days}} days scanned {{bytes .ScannedBytes}} of a {{bytes .BudgetBytes}} budget{{if .Cost}}, at most {{smallmoney .Cost $.Scan.Currency}} at the card's query price{{end}}. A source's share is of the content bytes read in its bucket, applied to the bucket's billed ingest: an estimate.</p>
+{{if .LogSources}}
+<div class="table-wrap">
+<table>
+<thead><tr><th>Bucket</th><th>Log source</th><th class="num">Records</th><th class="num">Content</th><th class="num">Read</th><th class="num">Share of the bucket</th><th class="num">Share of billed ingest</th></tr></thead>
+<tbody>
+{{range .LogSources}}<tr><td><code>{{.Bucket}}</code></td><td>{{if .Source}}{{.Source}}{{else}}<span class="muted">no log.source</span>{{end}}</td><td class="num">{{.Records}}</td><td class="num">{{bytes .ContentBytes}}</td><td class="num">{{if gt .SamplingRatio 1}}1 record in {{.SamplingRatio}}, scaled up{{else}}every record{{end}}</td><td class="num">{{pct .Share}}</td><td class="num">{{if .Cost}}{{smallmoney .Cost $.Scan.Currency}}{{end}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{range .Gaps}}<p><strong>Not measured.</strong> {{.}}.</p>
+{{end}}
+{{end}}
 {{if .Hosts}}
 <h3>Host monitoring</h3>
 <div class="table-wrap">

@@ -1,5 +1,5 @@
 # Example tvt config. Copy to ./tvt.yaml (git-ignored). `tvt scan --config tvt.yaml`
-# reads external_consumers, ownership, records, slos, runbooks, postmortems, seasons, gaps, pricecard, clients, storage, sweep_share, window_days, min_coverage and reconcile_tolerance; the other sections are accepted and read
+# reads external_consumers, ownership, records, slos, runbooks, postmortems, seasons, gaps, pricecard, clients, storage, sweep_share, window_days, min_coverage, reconcile_tolerance and scan_budget_gib; the other sections are accepted and read
 # by later sprints (backends still come from flags). Unknown keys are errors.
 grafana:
   url: http://localhost:3000
@@ -41,6 +41,11 @@ sweep_share: 0.5
 # total and still reconcile, as a share of the billed total (default 0.05).
 # Outside it the difference is reported as unattributed.
 reconcile_tolerance: 0.05
+
+# The most GiB the billed queries of a deep Dynatrace scan may scan in all
+# (tvt scan --source dynatrace --deep). It sends nothing on its own: no
+# billed query runs without --deep. Default 0.
+scan_budget_gib: 0
 
 clients:
   grafana: [10.0.0.6]

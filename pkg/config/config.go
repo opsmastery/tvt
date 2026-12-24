@@ -89,6 +89,11 @@ type Config struct {
 	// that tvt's attribution may differ from it by and still reconcile
 	// (Dynatrace, S22 item 5). 0 means the default, 0.05.
 	ReconcileTolerance float64 `yaml:"reconcile_tolerance"`
+	// ScanBudgetGiB is the most GiB the billed queries of a deep
+	// Dynatrace scan (scan --deep) may scan in all. It sends nothing on
+	// its own: without --deep no billed query runs. The flag
+	// --scan-budget-gib overrides it.
+	ScanBudgetGiB int `yaml:"scan_budget_gib"`
 
 	// Read by later sprints; accepted so one tvt.yaml serves every command.
 	Grafana yaml.Node `yaml:"grafana"`
@@ -634,6 +639,9 @@ func (c *Config) validate() error {
 	}
 	if c.MinCoverage < 0 || c.MinCoverage > 1 || c.MinCoverage != c.MinCoverage {
 		return fmt.Errorf("min_coverage %v: want a share between 0 and 1", c.MinCoverage)
+	}
+	if c.ScanBudgetGiB < 0 {
+		return fmt.Errorf("scan_budget_gib %d: want 0 (no billed query) or a number of GiB", c.ScanBudgetGiB)
 	}
 	if c.ReconcileTolerance < 0 || c.ReconcileTolerance > 1 || c.ReconcileTolerance != c.ReconcileTolerance {
 		return fmt.Errorf("reconcile_tolerance %v: want a share between 0 and 1", c.ReconcileTolerance)

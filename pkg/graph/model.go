@@ -592,6 +592,52 @@ type BackendUsage struct {
 	QuerySpend   []QuerySpend    `json:"query_spend"`
 	// Notes say what these figures do not show, one sentence each.
 	Notes []string `json:"notes"`
+	// Deep is what a deep scan measured with billed queries, absent when
+	// the scan was not one (scan --deep).
+	Deep *DeepScan `json:"deep_scan,omitempty"`
+}
+
+// DeepScan is the billed part of a scan: the queries over the logs that
+// the user opted in to, under a budget of scanned bytes. A bucket the
+// budget did not reach is a gap, never an empty answer.
+type DeepScan struct {
+	// Days is the window the queries read.
+	Days int `json:"days"`
+	// BudgetBytes is the most the user let the scan's billed queries
+	// scan, ScannedBytes what the backend said they did scan (a query
+	// that failed at its scan limit included), and Queries how many
+	// were sent. Cost is ScannedBytes at the price card's query price.
+	BudgetBytes int64 `json:"budget_bytes"`
+	// QueryLimitBytes is the largest scan limit one of the queries
+	// carried: never more than what was left of the budget.
+	QueryLimitBytes int64   `json:"query_limit_bytes"`
+	ScannedBytes    int64   `json:"scanned_bytes"`
+	Queries         int     `json:"queries"`
+	Cost            float64 `json:"cost"`
+	// LogSources are the log sources of each bucket that was read, by
+	// bucket, the largest first.
+	LogSources []LogSourceVolume `json:"log_sources"`
+	// Gaps name each bucket that was not read, and why.
+	Gaps []string `json:"gaps"`
+}
+
+// LogSourceVolume is what one log.source wrote into one bucket. With a
+// sampling ratio above 1 the records and bytes are estimates: the
+// sample's counts times the ratio, and a source with few records can be
+// missing from the sample.
+type LogSourceVolume struct {
+	Bucket string `json:"bucket"`
+	// Source is empty for records that name no log.source.
+	Source        string `json:"source"`
+	Records       int64  `json:"records"`
+	ContentBytes  int64  `json:"content_bytes"`
+	SamplingRatio int    `json:"sampling_ratio"`
+	// Share is the source's share of the content bytes read in its
+	// bucket (of the records when no content was counted). IngestGiB
+	// and Cost are that share of the bucket's billed ingest.
+	Share     float64 `json:"share"`
+	IngestGiB float64 `json:"ingest_gib"`
+	Cost      float64 `json:"cost"`
 }
 
 // StorageBucket is one storage bucket: what it holds, what it was billed

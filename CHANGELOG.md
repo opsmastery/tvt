@@ -4,6 +4,10 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+### Added
+
+- `tvt scan --source dynatrace --deep --scan-budget-gib N`: an opt-in deep scan that sends billed queries over the logs, one per logs bucket, for volume and an estimated cost per `log.source`. The budget is required and held: each query is capped at what is left of it, a bucket too large for its share is sampled, and a bucket that can't be read under it is a named gap. A default scan still sends no billed query. `scan_budget_gib` in `tvt.yaml` sets the budget. The report's `backend_usage` gains `deep_scan` (S25-1).
+
 ## [0.2.0-rc2] - 2026-12-23
 
 A release candidate. Changes since `v0.2.0-rc1`.

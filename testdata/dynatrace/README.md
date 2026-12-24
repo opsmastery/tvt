@@ -32,3 +32,10 @@ Captured for S22 to S24 from the same tenant a day after the seed, with the read
 Every query above but the log one read `dt.system.events` or metrics and scanned 0 bytes.
 
 Read a scrubbed file before committing it. A name inside free text, such as a dashboard title, is hidden only when you pass it with `-hide`.
+
+## Deep scan captures (Dec 24, 2026)
+
+Captured for S25 from the same tenant with the read token. Both are billed reads of `logs`, sent with the owner's word.
+
+- `query/deep_log_sources_result.json` is the read a deep scan sends for one bucket: records and content length per `log.source` in `default_logs` over 30 days. It scanned 1,744,233 bytes (5,441 records) and holds the three seeded sources.
+- `query/deep_log_sources_sampled_result.json` is the same read at `samplingRatio: 10`. It scanned 164,126 bytes (512 records), the answer is marked `sampled`, and the source with one record is not in it.

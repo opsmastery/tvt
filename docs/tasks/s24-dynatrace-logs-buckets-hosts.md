@@ -29,7 +29,7 @@ All five items, in `pkg/collect/dynatrace/buckets.go` and `schema.go`, `cmd/tvt/
 ## Not built, and why
 
 - **The benchmark's `logs:` ground truth is not scored.** It names log sources (`tvt-seed-debug`, `tvt-seed-audit`), and a default scan can't see a log source. On the trial tenant all seeded logs sit in one bucket that was queried, so the right answer there is no question, and that is what the scan gives.
-- **No `--deep` scan.** A billed query over the logs would give volume per log source. It needs a scan budget and Jason's decision first.
+- **No `--deep` scan** in this sprint. Built since as [S25](s25-dynatrace-deep-scan.md) item 1: a billed query per logs bucket, under a required scan budget.
 - **No included allotment, and no "wrong tier" comparison** between retention with and without included queries. The rate card read doesn't give allotments.
 - **No span volume per service.**
 - **The schema check is structural.** It can't tell whether a matcher is valid DQL or whether the pipeline it goes into exists.
