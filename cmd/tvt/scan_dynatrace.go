@@ -544,8 +544,11 @@ func footprintLine(fp []graph.Footprint, card *cost.PriceCard, deep *graph.DeepS
 	case deep == nil:
 		s += "; each query capped at 1 GiB scanned, and none reads logs, spans or events"
 	case deep.SpanQueries > 0:
-		if dynatracePrice(card, queryPriceKey) > 0 {
+		switch {
+		case dynatracePrice(card, queryPriceKey) > 0 && dynatracePrice(card, traceQueryPriceKey) > 0:
 			s += ", the bytes scanned over spans at its trace query price"
+		case dynatracePrice(card, queryPriceKey) > 0:
+			s += fmt.Sprintf(", the bytes scanned over spans not priced (the card has no %s price)", traceQueryPriceKey)
 		}
 		s += fmt.Sprintf("; %s over %s (--deep) scanned %d of those bytes, %d of them over spans, under a %d GiB budget, each capped at what was left of it; every other query capped at 1 GiB, and none reads events",
 			plural(deep.Queries, "billed query", "billed queries"), deepTables(deep), deep.ScannedBytes, deep.SpanScannedBytes, deep.BudgetBytes/dynatrace.GiB)

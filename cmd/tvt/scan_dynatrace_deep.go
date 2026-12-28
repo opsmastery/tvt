@@ -54,33 +54,29 @@ func queryCost(card *cost.PriceCard, scanned, overSpans int64) float64 {
 		float64(overSpans)/dynatrace.GiB*dynatracePrice(card, traceQueryPriceKey)
 }
 
-// deepBuckets are the buckets a deep scan reads, in the order it reads
-// them: the logs buckets with records by name, then the spans buckets
-// with records by name. The order decides who is served when the budget
-// runs short, so logs keep the place they had before spans were read.
-func deepBuckets(u *graph.BackendUsage) []graph.StorageBucket {
-	var out []graph.StorageBucket
-	for _, table := range []string{"logs", "spans"} {
-		var of []graph.StorageBucket
-		for _, b := range u.Buckets {
-			if b.Table == table && b.Records > 0 {
-				of = append(of, b)
-			}
+// deepBuckets are the buckets of one table that a deep scan reads, in
+// the order it reads them: those with records, by name.
+func deepBuckets(u *graph.BackendUsage, table string) []graph.StorageBucket {
+	var of []graph.StorageBucket
+	for _, b := range u.Buckets {
+		if b.Table == table && b.Records > 0 {
+			of = append(of, b)
 		}
-		sort.Slice(of, func(i, j int) bool { return of[i].Name < of[j].Name })
-		out = append(out, of...)
 	}
-	return out
+	sort.Slice(of, func(i, j int) bool { return of[i].Name < of[j].Name })
+	return of
 }
 
 // deepScan sends the billed queries of a deep scan: one per logs bucket
 // with records, for the bucket's volume per log.source, then one per
 // spans bucket with records, for its volume per service. It holds one
-// budget for all of them: each bucket's share is what is left divided
-// by the buckets still to read, no query is sent with a scan limit above
-// what is left, and a bucket that cannot be read under it is a gap in
-// the result, not an empty answer. A query that fails for any other
-// reason fails the scan.
+// budget for all of them, and the logs come first: the budget is split
+// among the logs buckets as if there were no spans (a logs bucket's
+// share is what is left divided by the logs buckets still to read), and
+// the spans buckets split what the logs reads left over in the same
+// way. No query is sent with a scan limit above what is left, and a
+// bucket that cannot be read under it is a gap in the result, not an
+// empty answer. A query that fails for any other reason fails the scan.
 //
 // billed is the scan's billing usage: a service's spans are priced only
 // when it holds billed trace ingest for the bucket to share out.
@@ -89,7 +85,15 @@ func deepBuckets(u *graph.BackendUsage) []graph.StorageBucket {
 // scan's footprint.
 func deepScan(ctx context.Context, c *dynatrace.Client, u *graph.BackendUsage, billed []dynatrace.BilledUsage, days, budgetGiB int, card *cost.PriceCard, out io.Writer) (int64, error) {
 	d := &graph.DeepScan{Days: days, BudgetBytes: int64(budgetGiB) * dynatrace.GiB, LogSources: []graph.LogSourceVolume{}, Gaps: []string{}}
-	buckets := deepBuckets(u)
+	var buckets []graph.StorageBucket
+	var after []int // per bucket: the buckets of its table still to read, itself included
+	for _, table := range []string{"logs", "spans"} {
+		of := deepBuckets(u, table)
+		for i := range of {
+			after = append(after, len(of)-i)
+		}
+		buckets = append(buckets, of...)
+	}
 	var spanNotes []string
 	for i, b := range buckets {
 		left := d.BudgetBytes - d.ScannedBytes
@@ -99,7 +103,7 @@ func deepScan(ctx context.Context, c *dynatrace.Client, u *graph.BackendUsage, b
 			d.Gaps = append(d.Gaps, fmt.Sprintf("%s: not read, less than 1 GiB of the scan budget was left and a query cannot be capped lower", b.Name))
 			continue
 		}
-		allowance := left / int64(len(buckets)-i)
+		allowance := left / int64(after[i])
 		ratio, ok := dynatrace.SamplingRatioFor(deepEstimate(b, days), allowance)
 		if !ok {
 			d.Gaps = append(d.Gaps, fmt.Sprintf("%s: not read, its share of the scan budget (%.2f GiB) is too small for the bucket even at one record in %d",

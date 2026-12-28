@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -252,12 +253,11 @@ func TestDeepScanBudget(t *testing.T) {
 		}}
 	}
 
-	// 2 GiB for two log buckets and one spans bucket with records: logs
-	// first, then spans, each in name order, and each bucket's share is
-	// what is left divided by the buckets still to read.
-	// a_big: 300 GiB in the window against a third of 2 GiB, so 1 in 1000.
-	// b_huge: 30,000 GiB against half of the 1.5 GiB left: no ratio fits.
-	// spans_x: 1 GiB against the 1.5 GiB left, read whole, capped at 1 GiB.
+	// 2 GiB for two log buckets with records, read in name order.
+	// a_big: 300 GiB in the window against a 1 GiB share, so 1 in 1000.
+	// b_huge: 30,000 GiB against the 1.5 GiB left: no ratio fits.
+	// The spans bucket gets what the logs left: 1 GiB against the 1.5 GiB
+	// left, read whole, capped at 1 GiB.
 	f.deepRaw = half
 	f.spansRaw = `{"state":"SUCCEEDED","result":{"records":[{"dt.service.name":"checkout","service.name":null,"dt.smartscape.service":"SERVICE-0000000000000007","spans":"3","sized":"3","ingest_bytes":300.0}],"metadata":{"grail":{"scannedBytes":1048576,"sampled":false,"notifications":[]}}}}`
 	u := usage()
@@ -267,19 +267,26 @@ func TestDeepScanBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sent []string
+	var sent, overSpans []string
 	for _, q := range f.queries {
-		if billedTable(q) {
+		switch {
+		case strings.HasPrefix(q, "fetch spans"):
+			overSpans = append(overSpans, q)
+		case billedTable(q):
 			sent = append(sent, q)
 		}
 	}
-	if len(sent) != 2 || sent[0] != dynatrace.DeepLogSourcesQuery("a_big", 30, 1000, 1) || sent[1] != dynatrace.DeepSpanServicesQuery("spans_x", 30, 1, 1) {
+	if len(sent) != 1 || sent[0] != dynatrace.DeepLogSourcesQuery("a_big", 30, 1000, 1) {
 		t.Fatalf("billed queries = %q", sent)
 	}
 	d := u.Deep
-	if n != 536870912+1048576 || d.ScannedBytes != n || d.Queries != 2 || d.SpanQueries != 1 || d.SpanScannedBytes != 1048576 ||
-		len(d.Gaps) != 1 || !strings.Contains(d.Gaps[0], "b_huge: not read, its share of the scan budget") {
+	if n-d.SpanScannedBytes != 536870912 || d.ScannedBytes != n || d.Queries-d.SpanQueries != 1 || len(d.Gaps) != 1 || !strings.Contains(d.Gaps[0], "b_huge: not read, its share of the scan budget") {
 		t.Fatalf("scanned %d, deep = %+v", n, d)
+	}
+	// The spans bucket is read after the logs, from what they left.
+	if len(overSpans) != 1 || overSpans[0] != dynatrace.DeepSpanServicesQuery("spans_x", 30, 1, 1) || f.queries[len(f.queries)-1] != overSpans[0] ||
+		d.SpanQueries != 1 || d.SpanScannedBytes != 1048576 {
+		t.Fatalf("queries over spans = %q, deep = %+v", overSpans, d)
 	}
 	if len(d.SpanServices) != 1 || d.SpanServices[0] != (graph.SpanServiceVolume{Bucket: "spans_x", Service: "checkout", ServiceID: "SERVICE-0000000000000007", Spans: 3, IngestBytes: 300, SamplingRatio: 1, Share: 1}) {
 		t.Errorf("span services = %+v", d.SpanServices)
@@ -343,8 +350,9 @@ func TestScanDynatraceDeepSpans(t *testing.T) {
 			billed = append(billed, q)
 		}
 	}
-	// 2 GiB for two buckets: each query is capped at 1 GiB.
-	if len(billed) != 2 || billed[0] != dynatrace.DeepLogSourcesQuery("default_logs", 30, 1, 1) || billed[1] != dynatrace.DeepSpanServicesQuery("default_spans", 30, 1, 1) {
+	// 2 GiB: the one logs bucket is capped at all of it, as on a tenant
+	// with no spans, and the spans bucket at the whole GiB that is left.
+	if len(billed) != 2 || billed[0] != dynatrace.DeepLogSourcesQuery("default_logs", 30, 1, 2) || billed[1] != dynatrace.DeepSpanServicesQuery("default_spans", 30, 1, 1) {
 		t.Fatalf("billed queries = %q", billed)
 	}
 	const logs, spans = 1744233, 25907526
@@ -362,7 +370,7 @@ func TestScanDynatraceDeepSpans(t *testing.T) {
 	}
 	d := rep.BackendUsage.Deep
 	if d == nil || d.Queries != 2 || d.SpanQueries != 1 || d.ScannedBytes != logs+spans || d.SpanScannedBytes != spans || d.BudgetBytes != 2<<30 ||
-		d.QueryLimitBytes != 1<<30 || len(d.Gaps) != 0 || len(d.LogSources) != 3 || len(d.SpanServices) != 1 {
+		d.QueryLimitBytes != 2<<30 || len(d.Gaps) != 0 || len(d.LogSources) != 3 || len(d.SpanServices) != 1 {
 		t.Fatalf("deep scan = %+v", d)
 	}
 	// The whole bucket is one service, named by dt.service.name. The
@@ -594,5 +602,143 @@ func TestSpanServiceRows(t *testing.T) {
 	// A bucket that answered with no service gives no row and no note.
 	if rows, notes = spanServiceRows(b, nil, 1, nil, 30, card); rows != nil || notes != nil {
 		t.Errorf("empty: rows %+v, notes %q", rows, notes)
+	}
+}
+
+// Spans never change what a deep scan does with the logs: on a tenant
+// with logs and spans buckets, the queries over the logs, with their
+// sampling ratios and scan limits, the log sources and the logs gaps are
+// those of the same tenant without the spans buckets.
+func TestDeepScanLogsUnchangedBySpans(t *testing.T) {
+	logsAnswer := `{"state":"SUCCEEDED","result":{"records":[{"log.source":"a","records":"2","content_bytes":30.0}],"metadata":{"grail":{"scannedBytes":SCANNED,"sampled":SAMPLED,"notifications":[]}}}}`
+	spansAnswer := `{"state":"SUCCEEDED","result":{"records":[{"dt.service.name":"cart","service.name":null,"dt.smartscape.service":"SERVICE-0000000000000002","spans":"3","sized":"3","ingest_bytes":300.0}],"metadata":{"grail":{"scannedBytes":4096,"sampled":false,"notifications":[]}}}}`
+	spans := []graph.StorageBucket{
+		{Name: "a_spans", Table: "spans", Records: 7, StoredBytes: 64 << 20, RetentionDays: 10},
+		{Name: "z_spans", Table: "spans", Records: 7, StoredBytes: 64 << 20, RetentionDays: 10},
+	}
+	for name, tc := range map[string]struct {
+		logs    []graph.StorageBucket
+		sampled bool
+		scanned int64
+	}{
+		// The case that was sampled when spans shared the split: 800 MiB
+		// of logs fit a budget of 1 GiB whole.
+		"one 800 MiB logs bucket": {logs: []graph.StorageBucket{{Name: "default_logs", Table: "logs", Records: 9, StoredBytes: 800 << 20, RetentionDays: 30}}, scanned: 800 << 20},
+		"two small logs buckets": {logs: []graph.StorageBucket{
+			{Name: "b_logs", Table: "logs", Records: 9, StoredBytes: 900 << 20, RetentionDays: 30},
+			{Name: "a_logs", Table: "logs", Records: 9, StoredBytes: 100 << 20, RetentionDays: 30}}, scanned: 100 << 20},
+		"a logs bucket that is sampled": {logs: []graph.StorageBucket{{Name: "big_logs", Table: "logs", Records: 9, StoredBytes: 5 << 30, RetentionDays: 30}}, sampled: true, scanned: 512 << 20},
+	} {
+		for _, budget := range []int{1, 2} {
+			run := func(withSpans bool) (logQueries []string, spanQueries int, d *graph.DeepScan) {
+				f := newFakeDynatrace(t)
+				c, err := newDynatraceClient(dynatrace.Options{Environment: "abc12345", PlatformToken: "a-platform-token"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.deepRaw = strings.NewReplacer("SCANNED", strconv.FormatInt(tc.scanned, 10), "SAMPLED", strconv.FormatBool(tc.sampled)).Replace(logsAnswer)
+				f.spansRaw = spansAnswer
+				u := &graph.BackendUsage{Buckets: append([]graph.StorageBucket(nil), tc.logs...)}
+				if withSpans {
+					// Spans buckets first in the list: the order they
+					// are listed in must not matter either.
+					u.Buckets = append(append([]graph.StorageBucket(nil), spans...), u.Buckets...)
+				}
+				if _, err := deepScan(context.Background(), c, u, nil, 30, budget, nil, io.Discard); err != nil {
+					t.Fatalf("%s, budget %d: %v", name, budget, err)
+				}
+				for _, q := range f.queries {
+					if strings.HasPrefix(q, "fetch spans") {
+						spanQueries++
+						continue
+					}
+					if spanQueries > 0 {
+						t.Errorf("%s, budget %d: a query over the logs was sent after one over the spans", name, budget)
+					}
+					logQueries = append(logQueries, q)
+				}
+				return logQueries, spanQueries, u.Deep
+			}
+			alone, n, a := run(false)
+			with, spanQueries, b := run(true)
+			if n != 0 || len(alone) == 0 {
+				t.Fatalf("%s, budget %d: without spans, %d log and %d span queries", name, budget, len(alone), n)
+			}
+			if strings.Join(alone, "\n") != strings.Join(with, "\n") {
+				t.Errorf("%s, budget %d: queries over the logs differ.\nwithout spans: %q\nwith spans:    %q", name, budget, alone, with)
+			}
+			aj, _ := json.Marshal(a.LogSources)
+			bj, _ := json.Marshal(b.LogSources)
+			if !bytes.Equal(aj, bj) {
+				t.Errorf("%s, budget %d: log sources differ:\n%s\n%s", name, budget, aj, bj)
+			}
+			var logGaps []string
+			for _, g := range b.Gaps {
+				if !strings.Contains(g, "_spans: ") {
+					logGaps = append(logGaps, g)
+				}
+			}
+			if strings.Join(a.Gaps, "\n") != strings.Join(logGaps, "\n") || b.Queries-b.SpanQueries != a.Queries || b.ScannedBytes-b.SpanScannedBytes != a.ScannedBytes {
+				t.Errorf("%s, budget %d: the logs side differs: %+v against %+v", name, budget, a, b)
+			}
+			// Each spans bucket is read or is a named gap.
+			if spanQueries != b.SpanQueries || b.SpanQueries+len(b.Gaps)-len(logGaps) != len(spans) {
+				t.Errorf("%s, budget %d: %d span queries and gaps %q for %d spans buckets", name, budget, b.SpanQueries, b.Gaps, len(spans))
+			}
+		}
+	}
+
+	// The first case in figures: read whole under a 1 GiB limit, and the
+	// spans bucket is a gap because 224 MiB cannot cap a query.
+	f := newFakeDynatrace(t)
+	c, err := newDynatraceClient(dynatrace.Options{Environment: "abc12345", PlatformToken: "a-platform-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.deepRaw = strings.NewReplacer("SCANNED", "838860800", "SAMPLED", "false").Replace(logsAnswer)
+	u := &graph.BackendUsage{Buckets: []graph.StorageBucket{spans[0], {Name: "default_logs", Table: "logs", Records: 9, StoredBytes: 800 << 20, RetentionDays: 30}}}
+	if _, err := deepScan(context.Background(), c, u, nil, 30, 1, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.queries) != 1 || f.queries[0] != dynatrace.DeepLogSourcesQuery("default_logs", 30, 1, 1) ||
+		len(u.Deep.Gaps) != 1 || u.Deep.Gaps[0] != "a_spans: not read, less than 1 GiB of the scan budget was left and a query cannot be capped lower" {
+		t.Errorf("queries %q, gaps %q", f.queries, u.Deep.Gaps)
+	}
+	// At 2 GiB the logs query is capped at 2, as without spans, and the
+	// spans bucket is read from the whole GiB that is left.
+	f.queries, f.spansRaw = nil, spansAnswer
+	u.Deep = nil
+	if _, err := deepScan(context.Background(), c, u, nil, 30, 2, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.queries) != 2 || f.queries[0] != dynatrace.DeepLogSourcesQuery("default_logs", 30, 1, 2) || f.queries[1] != dynatrace.DeepSpanServicesQuery("a_spans", 30, 1, 1) || len(u.Deep.Gaps) != 0 {
+		t.Errorf("queries %q, gaps %q", f.queries, u.Deep.Gaps)
+	}
+}
+
+// The footprint line says the span bytes are at the trace query price
+// only when the card has one.
+func TestFootprintLineTraceQueryPrice(t *testing.T) {
+	deep := &graph.DeepScan{Queries: 2, SpanQueries: 1, ScannedBytes: 3 << 30, SpanScannedBytes: 2 << 30, BudgetBytes: 4 << 30}
+	card := func(prices map[string]float64) *cost.PriceCard {
+		return &cost.PriceCard{Name: "mine", Currency: "USD", Dynatrace: &cost.DynatracePricing{Capabilities: prices}}
+	}
+	line := func(c *cost.PriceCard) string {
+		fp := []graph.Footprint{{API: dynatrace.APIGrailQuery, Requests: 5, ScannedBytes: 3 << 30, LimitBytes: 1 << 30, Cost: queryCost(c, 3<<30, 2<<30)}}
+		return footprintLine(fp, c, deep)
+	}
+	both := line(card(map[string]float64{queryPriceKey: 0.5, traceQueryPriceKey: 0.25}))
+	if !strings.Contains(both, "at most 1.000000 USD at mine's query price, the bytes scanned over spans at its trace query price;") {
+		t.Errorf("a card with both prices: %s", both)
+	}
+	// No TRACE_QUERY price: the span bytes add nothing, and the line
+	// says they are not priced.
+	logOnly := line(card(map[string]float64{queryPriceKey: 0.5}))
+	if strings.Contains(logOnly, "trace query price") || !strings.Contains(logOnly, "at most 0.500000 USD at mine's query price, the bytes scanned over spans not priced (the card has no TRACE_QUERY price);") {
+		t.Errorf("a card with no trace query price: %s", logOnly)
+	}
+	// No price at all: no word on price.
+	if none := line(nil); strings.Contains(none, "price") {
+		t.Errorf("no card: %s", none)
 	}
 }
