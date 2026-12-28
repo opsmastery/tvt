@@ -117,11 +117,12 @@ func TestScrubKeepsSystemUser(t *testing.T) {
 var hostRaw = `{"records": [
  {"metric.key": "dt.host.cpu.usage", "host.name": "shop-vm-07", "dt.smartscape.host": "HOST-A1B2C3D4E5F60718", "dt.source_entity": "HOST-A1B2C3D4E5F60718", "dt.source_entity.type": "host"},
  {"metric.key": "dt.host.disk.used", "host.name": "shop-vm-07", "dt.smartscape.host": "HOST-A1B2C3D4E5F60718", "dt.entity.disk": "DISK-0F1E2D3C4B5A6978", "dt.smartscape.disk": "DISK-0F1E2D3C4B5A6978"},
- {"metric.key": "dt.host.net.nic.bytes_rx", "dt.smartscape.network_interface": "NETWORK_INTERFACE-99AA88BB77CC66DD", "mac": "0A:1B:2C:3D:4E:5F", "mac.dashed": "0a-1b-2c-3d-4e-5f"},
+ {"metric.key": "dt.host.net.nic.bytes_rx", "dt.smartscape.network_interface": "NETWORK_INTERFACE-99AA88BB77CC66DD", "mac": "0A:1B:2C:3D:4E:5F", "mac.dashed": "0a-1b-2c-3d-4e-5f", "mac.dotted": "0a1b.2c3d.4e5f"},
  {"metric.key": "dt.host.dns.query_count", "dnsServerIp": "10.20.30.1"},
  {"metric.key": "dt.host.dns.query_count", "dnsServerIp": "fe80::a1b2:c3ff:fed4:e5f6"},
  {"metric.key": "dt.host.dns.errors", "dnsServerIp": "FE80:0:0:0:A1B2:C3FF:FED4:E5F6", "errorType": "NXDomain(3)"},
- {"note": "shop-vm-07 (fdb2:2c26:f4e4::7, mapped ::ffff:10.20.30.7) resolves through 10.20.30.1 and [fd3c:9a1b:22:2::3]:53."}
+ {"note": "shop-vm-07 (fe80::7, mapped ::ffff:192.0.2.7) resolves through 10.20.30.1 and [fe80::2:3]:53."},
+ {"labels": "ipv6:fe80::9 on eth0:fe80::a, arch x86:fe80::b"}
  ],
  "kept": {"first": "2026-12-27T23:05:54.950000000Z", "window": "11:15:00 to 11:30:00", "loopback": "::1", "any": "::", "frame": "std::add at tvt::scan::bad",
   "pipelines": ["system.events:default"], "null": "00:00:00:00:00:00", "broadcast": "ff:ff:ff:ff:ff:ff", "schema": "builtin:host.monitoring.mode", "version": "1.329.73.20261201"}
@@ -134,7 +135,7 @@ func TestScrubHostData(t *testing.T) {
 	got := string(s.Scrub([]byte(hostRaw)))
 	for _, gone := range []string{
 		"shop-vm-07", "A1B2C3D4E5F60718", "0F1E2D3C4B5A6978", "99AA88BB77CC66DD",
-		"10.20.30", "fe80", "FE80", "a1b2:c3ff", "A1B2:C3FF", "fdb2", "fd3c", "0A:1B:2C", "0a-1b-2c",
+		"10.20.30", "fe80", "FE80", "a1b2:c3ff", "A1B2:C3FF", "ffff:192", "0A:1B:2C", "0a-1b-2c", "0a1b.2c3d",
 	} {
 		if strings.Contains(got, gone) {
 			t.Errorf("%q is still there", gone)
@@ -146,13 +147,15 @@ func TestScrubHostData(t *testing.T) {
 		`"dt.entity.disk": "DISK-0000000000000001", "dt.smartscape.disk": "DISK-0000000000000001"`,
 		`"dt.smartscape.network_interface": "NETWORK_INTERFACE-0000000000000001"`,
 		// A MAC address keeps the way it was written.
-		`"mac": "00:00:5e:00:53:00", "mac.dashed": "00-00-5e-00-53-00"`,
+		`"mac": "00:00:5e:00:53:00", "mac.dashed": "00-00-5e-00-53-00", "mac.dotted": "0000.5e00.5300"`,
 		`"dnsServerIp": "192.0.2.1"`,
 		// One IPv6 address written two ways is one fake.
 		`"dnsServerIp": "2001:db8::1"}`, `"dnsServerIp": "2001:db8::1", "errorType": "NXDomain(3)"`,
 		// In free text: the name, an address before a comma, one that ends
 		// in an IPv4 address, and one in brackets with a port.
 		"host-1 (2001:db8::2, mapped 2001:db8::3) resolves through 192.0.2.1 and [2001:db8::4]:53.",
+		// After a label that ends in a letter and a digit: the label stays.
+		"ipv6:2001:db8::5 on eth0:2001:db8::6, arch x86:2001:db8::7",
 		// Not addresses: times, the loopback and unspecified addresses,
 		// code, a pipeline name, the null and broadcast MAC, a version.
 		`"first": "2026-12-27T23:05:54.950000000Z"`, `"window": "11:15:00 to 11:30:00"`, `"loopback": "::1"`, `"any": "::"`,
@@ -191,8 +194,9 @@ func TestCheckHostData(t *testing.T) {
 		"host name: host.name = shop-vm-07",
 		"entity ID: HOST-A1B2C3D4E5F60718", "entity ID: DISK-0F1E2D3C4B5A6978", "entity ID: NETWORK_INTERFACE-99AA88BB77CC66DD",
 		"IP address: 10.20.30.1", "IP address: fe80::a1b2:c3ff:fed4:e5f6", "IP address: FE80:0:0:0:A1B2:C3FF:FED4:E5F6",
-		"IP address: fdb2:2c26:f4e4::7", "IP address: ::ffff:10.20.30.7", "IP address: fd3c:9a1b:22:2::3",
-		"MAC address: 0A:1B:2C:3D:4E:5F", "MAC address: 0a-1b-2c-3d-4e-5f",
+		"IP address: fe80::7", "IP address: ::ffff:192.0.2.7", "IP address: fe80::2:3",
+		"IP address: fe80::9", "IP address: fe80::a", "IP address: fe80::b",
+		"MAC address: 0A:1B:2C:3D:4E:5F", "MAC address: 0a-1b-2c-3d-4e-5f", "MAC address: 0a1b.2c3d.4e5f",
 	} {
 		if !strings.Contains(leaks, want) {
 			t.Errorf("Check missed %q in:\n%s", want, leaks)
@@ -206,7 +210,11 @@ func TestCheckHostData(t *testing.T) {
 	// One leak of each kind is enough to fail, wherever it sits.
 	for _, tc := range []struct{ what, text string }{
 		{"IP address", `{"content":"connect to 172.16.4.9:8443 refused"}`},
-		{"IP address", `{"content":"peer fd00:1234:5678:80a::200e closed"}`},
+		{"IP address", `{"content":"peer fe80::80a:200e closed"}`},
+		{"IP address", `{"content":"ipv6:fe80::80a:200e"}`},
+		{"IP address", `{"content":"eth0:fe80::80a:200e"}`},
+		{"IP address", `{"content":"x86:fe80::80a:200e"}`},
+		{"MAC address", `{"content":"learned 5254.00ab.cdef on port 3"}`},
 		{"IP address", `{"ip":"203.0.114.7"}`},
 		{"MAC address", `{"content":"link up on 52:54:00:ab:cd:ef"}`},
 		{"entity ID", `{"query":"filter dt.entity.host == \"HOST-00000001A2B3C4D5\""}`},
@@ -219,7 +227,7 @@ func TestCheckHostData(t *testing.T) {
 	}
 	fakes := `{"host.name":"host-12","hostname":"","dt.entity.host":"HOST-000000000000000C","dt.smartscape.disk":"DISK-00000000000000FF",` +
 		`"a":"192.0.2.254","b":"198.51.100.1","c":"203.0.113.9","d":"127.0.0.1","e":"0.0.0.0","f":"2001:db8::ab","g":"2001:DB8:1::1","h":"::1",` +
-		`"mac":"00:00:5E:00:53:0a","host":"SCRUBBED","user.id":"system"}`
+		`"mac":"00:00:5E:00:53:0a","mac2":"0000.5e00.530a","i":"ipv6:2001:db8::5","j":"eth0:2001:db8::6","host":"SCRUBBED","user.id":"system"}`
 	if got := Check([]byte(fakes), "", ""); len(got) != 0 {
 		t.Errorf("fakes reported: %v", got)
 	}
