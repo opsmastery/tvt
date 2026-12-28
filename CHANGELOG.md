@@ -6,6 +6,7 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ### Added
 
+- `dql.ParseTree` and `dtselector.ParseTree`: the Dynatrace parsers export a syntax tree for other Go tools, with a source span on every node and an `opaque` node for anything they do not understand. `Parse` is unchanged. The JSON form is `tvt.syntaxtree/v1`, and `pkg/parse/syntaxtree` holds the golden file both sides test against ([syntax-tree.md](docs/syntax-tree.md), S27-1).
 - `tvt scan --source dynatrace --deep --scan-budget-gib N`: an opt-in deep scan that sends billed queries over the logs, one per logs bucket, for volume and an estimated cost per `log.source`. The budget is required and held: each query is capped at what is left of it, a bucket too large for its share is sampled, and a bucket that can't be read under it is a named gap. A default scan still sends no billed query. `scan_budget_gib` in `tvt.yaml` sets the budget. The report's `backend_usage` gains `deep_scan` (S25-1).
 
 ## [0.2.0-rc2] - 2026-12-23

@@ -22,6 +22,7 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S16 | [s16](s16-collector-and-conventions.md) | Collector and conventions | Seeded Collector and rename cases are reported correctly | Planned |
 | S17 | [s17](s17-pipeline-safety-and-coverage.md) | Pipeline safety and coverage | Seeded pipeline changes and uninstrumented services are reported correctly; `tvt export` round-trips the lab graph | Planned |
 | S25 | [s25](s25-dynatrace-deep-scan.md) | Dynatrace deep scan | A deep scan names each seeded log source with its volume and stays under its budget; a default scan sends no billed query | In progress: item 1 done Dec 24; open: items 2 and 3 |
+| S27 | [s27](s27-syntax-tree-export.md) | Syntax tree export | Another Go module decodes the golden file and walks the trees of the seeded Dynatrace queries, and the parsers return those trees | Done Dec 28 (item 1) |
 
 ## How these files are written
 
