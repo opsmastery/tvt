@@ -4,8 +4,6 @@
 
 **Done when:** the host reader, the host question and its lever are tested against what a tenant with a OneAgent host returned, and nothing that names that host is in the repo.
 
-**Demand:** Jason's direct ask, Dec 27, 2026.
-
 ## Before you start
 
 Read `docs/tasks/README.md`, [ADR 0015](../adr/0015-dynatrace-on-a-platform-only-tenant.md) and `testdata/dynatrace/README.md`. The invariants in S18's "Rules for every Dynatrace sprint" apply. A capture is read-only, sends no billed query, and its raw files stay out of the repo. A host's answers name it in more ways than a tenant's: count what is left of every real value before a scrubbed file is committed.

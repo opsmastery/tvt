@@ -63,8 +63,9 @@ var (
 	// colons at least: what an IPv6 address is written with. Most runs are
 	// times of day. ip6Spans keeps the ones that parse as an address.
 	ip6RunRE = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*`)
-	// macRE matches a MAC address written with colons or with dashes.
-	macRE = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b`)
+	// macRE matches a MAC address written with colons, with dashes, or
+	// as three groups of four digits with full stops (aabb.ccdd.eeff).
+	macRE = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b|\b[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}\b`)
 	// envHostRE matches an environment's host names, whatever the ID.
 	envHostRE = regexp.MustCompile(`\b([a-z]{3}[0-9]{5})\.((?:apps|live|sprint|dev)\.dynatrace(?:labs)?\.com)\b`)
 	// hostKeyRE matches the JSON fields that hold a host or user name.
@@ -156,8 +157,12 @@ func (s *Scrubber) Scrub(b []byte) []byte {
 			return m
 		}
 		f := s.fake("mac", normalMAC(m), func(n int) string { return fmt.Sprintf("%s%02x", fakeMACPrefix, (n-1)%256) })
-		if strings.Contains(m, "-") {
+		switch {
+		case strings.Contains(m, "-"):
 			f = strings.ReplaceAll(f, ":", "-")
+		case strings.Contains(m, "."):
+			h := strings.ReplaceAll(f, ":", "")
+			f = h[:4] + "." + h[4:8] + "." + h[8:]
 		}
 		return f
 	})
@@ -230,9 +235,14 @@ func keptIPv6(a netip.Addr) bool {
 	return a.IsUnspecified() || a.IsLoopback() || fakeIPv6Net.Contains(a)
 }
 
-// normalMAC is a MAC address in lower case with colons.
+// normalMAC is a MAC address in lower case with colons, however it was
+// written.
 func normalMAC(m string) string {
-	return strings.ReplaceAll(strings.ToLower(m), "-", ":")
+	h := strings.NewReplacer("-", "", ":", "", ".", "").Replace(strings.ToLower(m))
+	if len(h) != 12 {
+		return strings.ToLower(m)
+	}
+	return h[0:2] + ":" + h[2:4] + ":" + h[4:6] + ":" + h[6:8] + ":" + h[8:10] + ":" + h[10:12]
 }
 
 // keptMAC reports whether the scrubber leaves a MAC address as it is: all
@@ -254,8 +264,11 @@ func isWordByte(c byte) bool {
 
 // ip6Spans returns where the IPv6 addresses in t are, with each address.
 // A candidate run may carry a separator before the address ("addr:fe80::1")
-// or a colon or full stop after it. A run next to a letter is a word that
-// happens to end in hex digits ("std::add"), not an address.
+// or a colon or full stop after it. A label before the address can end in
+// hex digits that the run takes in ("ipv6:fe80::1", "eth0:fe80::1",
+// "x86:fe80::1"): the run then starts inside a word, and the address is
+// what follows the label's colon. A run next to a letter is otherwise a
+// word that happens to end in hex digits ("std::add"), not an address.
 func ip6Spans(t string) (spans [][2]int, addrs []netip.Addr) {
 	for _, loc := range ip6RunRE.FindAllStringIndex(t, -1) {
 		lo, hi := loc[0], loc[1]
@@ -268,7 +281,16 @@ func ip6Spans(t string) (spans [][2]int, addrs []netip.Addr) {
 		if hi-lo > 2 && t[lo] == ':' && t[lo+1] != ':' {
 			lo++
 		}
-		if lo > 0 && isWordByte(t[lo-1]) || hi < len(t) && isWordByte(t[hi]) {
+		if lo > 0 && isWordByte(t[lo-1]) {
+			// The run starts inside a word: skip the rest of that word
+			// and the single colon that ends it.
+			i := strings.IndexByte(t[lo:hi], ':')
+			if i < 0 || lo+i+1 >= hi || t[lo+i+1] == ':' {
+				continue
+			}
+			lo += i + 1
+		}
+		if hi < len(t) && isWordByte(t[hi]) {
 			continue
 		}
 		a, err := netip.ParseAddr(t[lo:hi])
