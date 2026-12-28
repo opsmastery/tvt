@@ -1,0 +1,7 @@
+{
+  "query": "fetch dt.system.events, from: now()-9d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | sort timestamp desc | limit 3",
+  "maxResultRecords": 1000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

@@ -1,6 +1,6 @@
 # 0015. Dynatrace: what a platform-only tenant gives a read-only token
 
-Date: 2026-12-19 · Status: accepted (Dec 19, with #258)
+Date: 2026-12-19 · Status: accepted (Dec 19, with #258). The host rows were added Dec 28, 2026 (S26).
 
 ## Context
 
@@ -29,8 +29,13 @@ Facts, each with its fixture:
 | Unit price file? | 404 at `/platform/storage/files/v1/files/dt/dps-cost-control/unit-prices`. | `platform/unit_prices.json` |
 | Account API with an OAuth client (`account-uac-read`, `account-env-read`)? | Subscriptions and rate cards load. Cost and usage load but are empty on a new trial. The rate card prices metric ingest per data point and log ingest, retention and query per gibibyte. | `account/*.json` |
 | Buckets? | `/platform/storage/management/v1/bucket-definitions` with the read token (the seed token, which lacks the bucket definition scope, got 403): name, table, `retentionDays`, records and estimated bytes. | `platform/bucket_definitions.json` |
+| Does the host billing metric name the host? (Dec 28, after one OneAgent host in Full-Stack mode was added) | No. `dt.billing.full_stack_monitoring.usage` and its Infrastructure and Foundation & Discovery siblings carry no dimension. Grouped by `dt.entity.host`, the read answers one row: the tenant's 52.0 GiB-hours under a null host, with the flag `CLASSIC_ENTITY_MIGRATION_ADVISED`. 0 bytes scanned. | `query/oneagent_host_billing_result.json`, `query/oneagent_metric_dimensions_result.json` |
+| What names the host then? | The Full-Stack Monitoring billing events in `dt.system.events`: `dt.smartscape.host` (type `smartscape_id`), with `billed_gibibyte_hours` per 15 minute window. Summed per host they give one host, 52 events and 52.0 GiB-hours, the metric's total. 0 bytes scanned. | `query/oneagent_host_billing_events_result.json`, `query/oneagent_billing_event_sample_result.json` |
+| How do a host's own metrics name it? | Every `dt.host.*` series (63 series of 48 keys) carries `dt.smartscape.host` and `host.name`, and none carries `dt.entity.host`. | `query/oneagent_metric_dimensions_result.json` |
+| What do the host monitoring settings hold? | No object: `builtin:host.monitoring.mode` and `builtin:host.monitoring` list none in the tenant. The value in effect for the host is the default: `{"monitoringMode":"FULL_STACK"}` (schema 1.3) and `{"enabled":true}` (schema 1.4), origin `default`. | `platform/oneagent_settings_*.json`, `platform/oneagent_effective_*.json` |
+| What does a host add to the billing events? | Full-Stack Monitoring per host, Traces - Ingest & Process per bucket (zero billed bytes here), and metric ingest with `monitoring_source` `fullstack` beside `other`. | `query/oneagent_billing_usage_summary_result.json` |
 
-Not measured: record, concurrency and timeout limits (no query came near them), hosts and OneAgent modes (the trial has no agent), anything on a tenant with classic apps, and Managed.
+Not measured: record, concurrency and timeout limits (no query came near them), a host in Infrastructure or Foundation & Discovery mode (the trial's one host runs Full-Stack), a tenant whose billing metric names its hosts, more than one host, anything on a tenant with classic apps, and Managed.
 
 ## Decision
 
@@ -51,3 +56,4 @@ Not measured: record, concurrency and timeout limits (no query came near them), 
 - S22 cannot rely on billing events for metrics.
 - `scripts/capture-dynatrace-fixtures.sh` now takes the tenant's own documents first, reads settings through the passthrough and captures the metric inventory query.
 - The seed's logs are not judged yet: no fixture shows a log reader, and reading logs back is billed.
+- Since Dec 28 (S26), the host reader takes a Full-Stack host from the billing events when the billing metric names none: one more query over `dt.system.events`, sent only then. Billed host usage that neither names fails the scan, as it did before: Infrastructure or Foundation & Discovery usage with no host, and a metric that names some hosts and not others.

@@ -3,7 +3,10 @@ package dynatrace
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -85,7 +88,13 @@ func TestHostBilling(t *testing.T) {
 	if got, want := m.bodies[0]["query"], recordedQuery(t, "query/host_billing_request.json"); got != want {
 		t.Errorf("query sent:\n%s\nrecorded with the fixture:\n%s", got, want)
 	}
-	// A made-up answer with hosts: no tenant with OneAgent was recorded.
+	// Nothing is billed, so the billing events are not asked for a host.
+	if len(m.bodies) != 1 {
+		t.Errorf("%d queries sent to a tenant with no host, want the one metric read", len(m.bodies))
+	}
+	// A made-up answer in which the metric names each host: no tenant
+	// answered so. The one recorded with a host names none
+	// (TestHostBillingOneAgent).
 	m.override[QueryExecutePath] = func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"state":"SUCCEEDED","result":{"records":[` +
 			`{"dt.entity.host":"HOST-B","full_stack":0.0,"infrastructure":24.0,"foundation":0.0},` +
@@ -102,12 +111,213 @@ func TestHostBilling(t *testing.T) {
 		got[1].Mode() != "Infrastructure" || got[2].Mode() != "Foundation & Discovery" {
 		t.Errorf("hosts = %+v", got)
 	}
-	// Billed usage that names no host cannot be shown per host: it fails.
-	m.override[QueryExecutePath] = func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"state":"SUCCEEDED","result":{"records":[{"dt.entity.host":null,"full_stack":2.0,"infrastructure":0.0,"foundation":0.0}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`))
+}
+
+// The tenant with one OneAgent host in Full-Stack mode, as recorded on
+// Dec 28, 2026. Its billing metric names no host, and its Full-Stack
+// billing events do.
+func TestHostBillingOneAgent(t *testing.T) {
+	// What the tenant answered, read from the fixtures themselves: one
+	// metric row with the usage and a null host, and one events row with
+	// the host and the same usage.
+	var metric, events struct {
+		Result struct {
+			Records []map[string]any
+		}
 	}
-	if _, _, err := c.HostBilling(context.Background(), 30); err == nil || !strings.Contains(err.Error(), "names no host") {
-		t.Errorf("err = %v", err)
+	for name, dst := range map[string]any{"query/oneagent_host_billing_result.json": &metric, "query/oneagent_host_billing_events_result.json": &events} {
+		b, err := os.ReadFile(filepath.Join(fixtures, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, dst); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if r := metric.Result.Records; len(r) != 1 || r[0]["dt.entity.host"] != nil || r[0]["full_stack"] != 52.0 || r[0]["infrastructure"] != 0.0 || r[0]["foundation"] != 0.0 {
+		t.Fatalf("the metric fixture is not the answer this test is about: %+v", r)
+	}
+	if r := events.Result.Records; len(r) != 1 || r[0]["dt.smartscape.host"] != "HOST-0000000000000001" || r[0]["gibibyte_hours"] != 52.0 || r[0]["events"] != "52" {
+		t.Fatalf("the events fixture is not the answer this test is about: %+v", r)
+	}
+
+	m, c := newMock(t)
+	m.oneagent = true
+	got, scanned, err := c.HostBilling(context.Background(), 30)
+	if err != nil {
+		t.Fatalf("the recorded answer of a tenant with a host was refused: %v", err)
+	}
+	if len(got) != 1 || got[0] != (HostUsage{Host: "HOST-0000000000000001", FullStack: 52}) || got[0].Mode() != "Full-Stack" {
+		t.Errorf("hosts = %+v, want the one host with its 52 GiB-hours", got)
+	}
+	if scanned != 0 {
+		t.Errorf("scanned %d bytes: neither recorded read scanned any", scanned)
+	}
+	// Two reads, each the query its fixture was recorded with, word for
+	// word, under the scan limit and with tvt's client context.
+	if len(m.bodies) != 2 {
+		t.Fatalf("%d queries sent, want the metric read and the events read", len(m.bodies))
+	}
+	for i, name := range []string{"query/oneagent_host_billing_request.json", "query/oneagent_host_billing_events_request.json"} {
+		if got, want := m.bodies[i]["query"], recordedQuery(t, name); got != want {
+			t.Errorf("query %d sent:\n%s\nrecorded with the fixture:\n%s", i, got, want)
+		}
+		if b := m.bodies[i]; b["defaultScanLimitGbytes"] != float64(HostLimits.ScanGiB) || b["maxResultRecords"] != float64(HostLimits.Records) {
+			t.Errorf("query %d limits = %v GiB, %v records", i, b["defaultScanLimitGbytes"], b["maxResultRecords"])
+		}
+		if m.contexts[i] != ClientContext {
+			t.Errorf("query %d client context = %q", i, m.contexts[i])
+		}
+	}
+	// The events read is on dt.system.events, which is not billed, and
+	// names its own scan limit.
+	if q, _ := m.bodies[1]["query"].(string); !strings.HasPrefix(q, "fetch dt.system.events, from: now()-9d, scanLimitGBytes: 1 | ") {
+		t.Errorf("events query = %s", q)
+	}
+}
+
+// hostAnswers answers the metric read with one records array and the
+// Full-Stack billing events read with another, and counts the second.
+// Every answer given through it is made up.
+func hostAnswers(t *testing.T, m *mock, metric, events string, eventReads *int) {
+	t.Helper()
+	wrap := func(records string) string {
+		return `{"state":"SUCCEEDED","result":{"records":` + records + `,"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`
+	}
+	m.override[QueryExecutePath] = func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var b struct{ Query string }
+		_ = json.Unmarshal(raw, &b)
+		switch {
+		case strings.HasPrefix(b.Query, "timeseries {full_stack = "):
+			w.Write([]byte(wrap(metric)))
+		case strings.HasPrefix(b.Query, "fetch dt.system.events") && strings.Contains(b.Query, `event.type == "Full-Stack Monitoring"`):
+			*eventReads++
+			if strings.HasPrefix(events, "{") {
+				w.Write([]byte(events)) // a whole answer
+				return
+			}
+			w.Write([]byte(wrap(events)))
+		default:
+			t.Errorf("unexpected query: %s", b.Query)
+			http.Error(w, "no fixture", 400)
+		}
+	}
+}
+
+// What the events read does with answers no tenant gave. Billed usage
+// that cannot be put on a host fails the read: it is never dropped, and
+// never shown under a host it may not belong to.
+func TestHostBillingUnnamed(t *testing.T) {
+	const unnamedFullStack = `[{"dt.entity.host":null,"full_stack":8.0,"infrastructure":0.0,"foundation":0.0}]`
+	// Two hosts in the events: each keeps its own sum, sorted by host,
+	// and a group of events that bills nothing is no host.
+	m, c := newMock(t)
+	var reads int
+	hostAnswers(t, m, unnamedFullStack, `[{"dt.smartscape.host":"HOST-B","events":"12","gibibyte_hours":3.0},`+
+		`{"dt.smartscape.host":"HOST-A","events":"20","gibibyte_hours":5.0},{"dt.smartscape.host":null,"events":"1","gibibyte_hours":0.0}]`, &reads)
+	got, _, err := c.HostBilling(context.Background(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != (HostUsage{Host: "HOST-A", FullStack: 5}) || got[1] != (HostUsage{Host: "HOST-B", FullStack: 3}) || reads != 1 {
+		t.Errorf("hosts = %+v after %d events reads", got, reads)
+	}
+
+	for name, tc := range map[string]struct {
+		metric, events string
+		wantReads      int
+		wantErr        string
+	}{
+		"no event at all":          {unnamedFullStack, `[]`, 1, "no Full-Stack billing event names one"},
+		"an event with no host":    {unnamedFullStack, `[{"dt.smartscape.host":null,"events":"4","gibibyte_hours":8.0}]`, 1, "host billing events: record 0 is billed and names no host"},
+		"hours that are no number": {unnamedFullStack, `[{"dt.smartscape.host":"HOST-A","events":"4","gibibyte_hours":"8"}]`, 1, "gibibyte_hours is not a number"},
+		"hours below zero":         {unnamedFullStack, `[{"dt.smartscape.host":"HOST-A","events":"4","gibibyte_hours":-8.0}]`, 1, "gibibyte_hours is below zero"},
+		"a partial events answer":  {unnamedFullStack, `{"state":"SUCCEEDED","result":{"records":[{"dt.smartscape.host":"HOST-A","events":"4","gibibyte_hours":8.0}],"metadata":{"grail":{"scannedBytes":0,"notifications":[{"severity":"WARNING","notificationType":"SCAN_LIMIT_GBYTES","message":"Your result has been limited"}]}}}}`, 1, "host billing events"},
+		// No billing event of these modes was recorded, so nothing names
+		// their host: the events are not read for them.
+		"infrastructure, unnamed": {`[{"dt.entity.host":null,"full_stack":0.0,"infrastructure":24.0,"foundation":0.0}]`, `[]`, 0, "record 0 is billed and names no host"},
+		"foundation, unnamed":     {`[{"dt.entity.host":null,"full_stack":0.0,"infrastructure":0.0,"foundation":24.0}]`, `[]`, 0, "record 0 is billed and names no host"},
+		"full-stack and more":     {`[{"dt.entity.host":null,"full_stack":8.0,"infrastructure":24.0,"foundation":0.0}]`, `[{"dt.smartscape.host":"HOST-A","events":"4","gibibyte_hours":8.0}]`, 0, "record 0 is billed and names no host"},
+		// Some hosts named and some not: the events would name them all,
+		// and a host would be counted twice.
+		"named and unnamed together": {`[{"dt.entity.host":"HOST-A","full_stack":8.0,"infrastructure":0.0,"foundation":0.0},{"dt.entity.host":null,"full_stack":8.0,"infrastructure":0.0,"foundation":0.0}]`,
+			`[{"dt.smartscape.host":"HOST-A","events":"4","gibibyte_hours":8.0}]`, 0, "record 1 is billed and names no host"},
+	} {
+		m, c := newMock(t)
+		var reads int
+		hostAnswers(t, m, tc.metric, tc.events, &reads)
+		got, _, err := c.HostBilling(context.Background(), 30)
+		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s: hosts %+v, err = %v, want an error with %q", name, got, err, tc.wantErr)
+		}
+		if got != nil {
+			t.Errorf("%s: hosts returned with the error: %+v", name, got)
+		}
+		if reads != tc.wantReads {
+			t.Errorf("%s: %d events reads, want %d", name, reads, tc.wantReads)
+		}
+	}
+}
+
+// The settings a host's lever is about, as the tenant holds them for its
+// one host: no object of either schema, and the effective values the
+// defaults. The lever's value is of the kind the effective value is.
+func TestHostModeSettingsAsRecorded(t *testing.T) {
+	_, c := newMock(t)
+	type effective struct {
+		Items []struct {
+			Origin, SchemaID, SchemaVersion string
+			Value                           map[string]any
+		}
+		TotalCount int
+	}
+	read := func(name string, dst any) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(fixtures, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, dst); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for _, f := range []string{"platform/oneagent_settings_builtin_host_monitoring_mode.json", "platform/oneagent_settings_builtin_host_monitoring.json"} {
+		var objects struct {
+			Items      []any
+			TotalCount int
+		}
+		read(f, &objects)
+		if len(objects.Items) != 0 || objects.TotalCount != 0 {
+			t.Errorf("%s holds %d objects: the tenant set nothing on its host", f, objects.TotalCount)
+		}
+	}
+	var mode, enabled effective
+	read("platform/oneagent_effective_builtin_host_monitoring_mode.json", &mode)
+	read("platform/oneagent_effective_builtin_host_monitoring.json", &enabled)
+	if len(mode.Items) != 1 || mode.Items[0].Origin != "default" || mode.Items[0].SchemaID != "builtin:host.monitoring.mode" ||
+		len(mode.Items[0].Value) != 1 || mode.Items[0].Value["monitoringMode"] != "FULL_STACK" {
+		t.Fatalf("effective monitoring mode = %+v", mode.Items)
+	}
+	if len(enabled.Items) != 1 || enabled.Items[0].Origin != "default" || len(enabled.Items[0].Value) != 1 || enabled.Items[0].Value["enabled"] != true {
+		t.Errorf("effective host monitoring = %+v", enabled.Items)
+	}
+	// The recorded schema is the version the effective value was served
+	// under, and both the value in force and the lever's value pass it.
+	s, err := c.SettingsSchema(context.Background(), "builtin:host.monitoring.mode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded struct{ Version string }
+	read("platform/schema_builtin_host_monitoring_mode.json", &recorded)
+	if recorded.Version != mode.Items[0].SchemaVersion {
+		t.Errorf("the schema fixture is version %s, the effective value's %s", recorded.Version, mode.Items[0].SchemaVersion)
+	}
+	if err := s.Check("", map[string]any(mode.Items[0].Value)); err != nil {
+		t.Errorf("the value in force does not pass the schema: %v", err)
+	}
+	if err := s.Check("", map[string]any{"monitoringMode": "INFRA_ONLY"}); err != nil {
+		t.Errorf("the lever's value does not pass the schema: %v", err)
 	}
 }
 
