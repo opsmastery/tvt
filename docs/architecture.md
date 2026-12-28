@@ -96,8 +96,8 @@ See `docs/adr/` for the decisions behind these.
 
 ## Vendor parity rule
 
-The opsmastery tools share one list of supported observability vendors. When an adapter in any opsmastery tool gets a new vendor, every other opsmastery tool with vendor adapters is updated in the same pass: code, specs, docs, tests, vendor lists, and README or support matrices.
+The opsmastery tools in active development share one list of supported observability vendors. When an adapter in one of them gets a new vendor, the others with vendor adapters are updated in the same pass: code, specs, docs, tests, vendor lists, and README or support matrices. Tools that are not in active development are not part of the pass.
 
 - In tvt, vendor adapters live in `pkg/collect/<vendor>/`, one subpackage per backend. A new vendor also touches the source flag in `cmd/tvt/scan.go` (and `cmd/tvt/usage.go` for usage exports), the price presets in `pkg/cost/presets/`, `docs/scan.md`, the README, and the lab in `opsmastery/tvt-lab` where the backend can be self-hosted.
-- If a vendor does not apply to this tool, the docs say so, with the reason, in the same pass. "Not yet" is not a reason.
-- A PR that adds a vendor links the matching PRs in the other opsmastery repos.
+- If a vendor does not apply to a tool in the pass, its docs say so, with the reason. "Not yet" is not a reason.
+- A PR that adds a vendor links the matching PRs in the other repos in the pass.
