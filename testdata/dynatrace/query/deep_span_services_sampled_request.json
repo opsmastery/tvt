@@ -1,0 +1,7 @@
+{
+  "query": "fetch spans, from: now()-30d, samplingRatio: 10, scanLimitGBytes: 1 | filter dt.system.bucket == \"default_spans\" | summarize {spans = count(), sized = countIf(isNotNull(dt.ingest.size)), ingest_bytes = sum(dt.ingest.size)}, by: {dt.service.name, service.name, dt.smartscape.service} | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

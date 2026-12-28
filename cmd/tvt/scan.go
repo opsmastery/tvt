@@ -135,7 +135,7 @@ func cmdScan(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Loki, "loki", "", "Loki base URL: rules and stream volume are collected")
 	fs.StringVar(&o.DB, "db", "tvt.db", "path to the usage graph database")
 	fs.IntVar(&o.Window, "window", 30, "observation window in days")
-	fs.BoolVar(&o.Deep, "deep", false, "dynatrace only: also send billed queries over the logs, for volume per log source. Needs --scan-budget-gib and the scope storage:logs:read")
+	fs.BoolVar(&o.Deep, "deep", false, "dynatrace only: also send billed queries over the logs and the spans, for volume per log source and per service. Needs --scan-budget-gib and the scopes storage:logs:read and storage:spans:read")
 	fs.IntVar(&o.ScanBudgetGiB, "scan-budget-gib", 0, "dynatrace only: the most GiB the --deep queries may scan in all (default 0: no billed query; scan_budget_gib in tvt.yaml)")
 	fs.Var(&o.PromQueryLogs, "prom-query-log", "Prometheus query log file or glob (repeatable; .gz is read)")
 	fs.StringVar(&o.Thanos, "thanos", "", "Thanos Query Frontend base URL in front of --prom: tvt sends its probe there, and every Prometheus signal also needs --thanos-query-log's coverage")

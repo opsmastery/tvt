@@ -63,6 +63,13 @@ type fakeDynatrace struct {
 	queries       []string
 	deep, deepRaw string
 	deepStatus    int
+	// spans, spansRaw and spansStatus do the same for a query over the
+	// spans: without one, such a query fails the test.
+	spans, spansRaw string
+	spansStatus     int
+	// buckets is the bucket definitions fixture (empty: the Dec 20 one,
+	// whose spans bucket holds no record).
+	buckets string
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -168,6 +175,19 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				f.t.Errorf("a billed query over the logs was sent by a scan that is not deep: %s", b.Query)
 				http.Error(w, "no fixture", 400)
 			}
+		case strings.HasPrefix(b.Query, "fetch spans"):
+			switch {
+			case f.spansStatus != 0:
+				w.WriteHeader(f.spansStatus)
+				io.WriteString(w, `{"error":{"code":403,"message":"Missing scope storage:spans:read"}}`)
+			case f.spansRaw != "":
+				io.WriteString(w, f.spansRaw)
+			case f.spans != "":
+				f.file(w, f.spans)
+			default:
+				f.t.Errorf("a billed query over the spans was sent by a scan that may not send one: %s", b.Query)
+				http.Error(w, "no fixture", 400)
+			}
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
 		case strings.HasPrefix(b.Query, hostEventsQuery):
@@ -250,6 +270,10 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/platform/storage/management/v1/bucket-definitions":
 		if got := r.URL.Query().Get("add-fields"); got != "estimatedUncompressedBytes,records" {
 			f.t.Errorf("bucket definitions asked with add-fields=%q", got)
+		}
+		if f.buckets != "" {
+			f.file(w, f.buckets)
+			return
 		}
 		f.file(w, "platform/bucket_definitions.json")
 	case strings.HasPrefix(p, "/platform/classic/environment-api/v2/settings/schemas/"):

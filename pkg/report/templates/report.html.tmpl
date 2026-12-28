@@ -309,13 +309,25 @@ Risk if wrong: strongest reader evidence {{$r.RiskIfWrong.Evidence}}{{if $r.Risk
 {{end}}
 {{with .Deep}}
 <h3>Log sources, from billed queries</h3>
-<p class="muted">A deep scan: {{.Queries}} billed queries over the logs of the last {{.Days}} days scanned {{bytes .ScannedBytes}} of a {{bytes .BudgetBytes}} budget{{if .Cost}}, at most {{smallmoney .Cost $.Scan.Currency}} at the card's query price{{end}}. A source's share is of the content bytes read in its bucket, applied to the bucket's billed ingest: an estimate.</p>
+<p class="muted">A deep scan: {{.Queries}} billed queries over the logs{{if .SpanQueries}} and the spans{{end}} of the last {{.Days}} days scanned {{bytes .ScannedBytes}} of a {{bytes .BudgetBytes}} budget{{if .SpanQueries}} ({{.SpanQueries}} of them over spans, {{bytes .SpanScannedBytes}}){{end}}{{if .Cost}}, at most {{smallmoney .Cost $.Scan.Currency}} at the card's query price{{if .SpanQueries}}s{{end}}{{end}}. A source's share is of the content bytes read in its bucket, applied to the bucket's billed ingest: an estimate.</p>
 {{if .LogSources}}
 <div class="table-wrap">
 <table>
 <thead><tr><th>Bucket</th><th>Log source</th><th class="num">Records</th><th class="num">Content</th><th class="num">Read</th><th class="num">Share of the bucket</th><th class="num">Share of billed ingest</th></tr></thead>
 <tbody>
 {{range .LogSources}}<tr><td><code>{{.Bucket}}</code></td><td>{{if .Source}}{{.Source}}{{else}}<span class="muted">no log.source</span>{{end}}</td><td class="num">{{.Records}}</td><td class="num">{{bytes .ContentBytes}}</td><td class="num">{{if gt .SamplingRatio 1}}1 record in {{.SamplingRatio}}, scaled up{{else}}every record{{end}}</td><td class="num">{{pct .Share}}</td><td class="num">{{if .Cost}}{{smallmoney .Cost $.Scan.Currency}}{{end}}</td></tr>
+{{end}}</tbody>
+</table>
+</div>
+{{end}}
+{{if .SpanServices}}
+<h3>Span volume by service, from billed queries</h3>
+<p class="muted">Counts and ingest sizes per service, as the backend counts a span on ingest. No span, attribute value or trace ID is read. A cost is shown only where the backend's billing records bill trace ingest for the bucket: see the notes below.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Bucket</th><th>Service</th><th class="num">Spans</th><th class="num">Ingest size</th><th class="num">Read</th><th class="num">Share of the bucket</th><th class="num">Share of billed ingest</th></tr></thead>
+<tbody>
+{{range .SpanServices}}<tr><td><code>{{.Bucket}}</code></td><td>{{if .Service}}{{.Service}}{{else if .ServiceID}}<span class="muted">not named</span>{{else}}<span class="muted">no service</span>{{end}}{{if .ServiceID}}<br><span class="muted"><code>{{.ServiceID}}</code></span>{{end}}</td><td class="num">{{.Spans}}</td><td class="num">{{if .IngestBytes}}{{bytes .IngestBytes}}{{else}}<span class="muted">no size</span>{{end}}</td><td class="num">{{if gt .SamplingRatio 1}}1 span in {{.SamplingRatio}}, scaled up{{else}}every span{{end}}</td><td class="num">{{pct .Share}}</td><td class="num">{{if .Cost}}{{smallmoney .Cost $.Scan.Currency}}{{else}}<span class="muted">not priced</span>{{end}}</td></tr>
 {{end}}</tbody>
 </table>
 </div>

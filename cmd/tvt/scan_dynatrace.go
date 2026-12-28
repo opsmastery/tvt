@@ -188,7 +188,11 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		if in.BackendUsage != nil {
 			deep = in.BackendUsage.Deep
 		}
-		in.Footprint = dynatraceFootprint(c, scanned+more, skipped, in.PriceCard)
+		var overSpans int64
+		if deep != nil {
+			overSpans = deep.SpanScannedBytes
+		}
+		in.Footprint = dynatraceFootprint(c, scanned+more, overSpans, skipped, in.PriceCard)
 		for i := range in.Footprint {
 			if deep != nil && in.Footprint[i].LimitBytes > 0 {
 				in.Footprint[i].LimitBytes = max(in.Footprint[i].LimitBytes, deep.QueryLimitBytes)
@@ -209,7 +213,7 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 	fmt.Fprintf(out, "%-12s %s\n", "storage", usageLine(usage))
 	if o.Deep {
 		// The only billed queries of a scan, and only on request.
-		n, err := deepScan(ctx, c, usage, o.Window, o.ScanBudgetGiB, in.PriceCard, out)
+		n, err := deepScan(ctx, c, usage, billed, o.Window, o.ScanBudgetGiB, in.PriceCard, out)
 		if err != nil {
 			return err
 		}
@@ -488,9 +492,10 @@ const queryPriceKey = "LOG_MANAGEMENT_ANALYZE"
 
 // dynatraceFootprint is what the scan sent the tenant: requests by API
 // as the client counted them, the bytes Grail said its queries scanned
-// with their cost at the card's query price, and the sources it was
-// refused.
-func dynatraceFootprint(c *dynatrace.Client, scanned int64, skipped []dynatrace.Skipped, card *cost.PriceCard) []graph.Footprint {
+// with their cost at the card's query prices (overSpans of the bytes
+// were scanned over spans, and are priced as a trace query), and the
+// sources it was refused.
+func dynatraceFootprint(c *dynatrace.Client, scanned, overSpans int64, skipped []dynatrace.Skipped, card *cost.PriceCard) []graph.Footprint {
 	skip := map[string]string{}
 	for _, s := range skipped {
 		if s.Source == dynatrace.SurfaceWorkflows {
@@ -503,9 +508,7 @@ func dynatraceFootprint(c *dynatrace.Client, scanned int64, skipped []dynatrace.
 		f := graph.Footprint{API: a.API, Requests: a.Requests, Skipped: skip[a.API]}
 		if a.API == dynatrace.APIGrailQuery {
 			f.ScannedBytes, f.LimitBytes = scanned, queryScanLimit
-			if card != nil && card.Dynatrace != nil {
-				f.Cost = float64(scanned) / (1 << 30) * card.Dynatrace.Capabilities[queryPriceKey]
-			}
+			f.Cost = queryCost(card, scanned, overSpans)
 		}
 		out = append(out, f)
 	}
@@ -537,9 +540,16 @@ func footprintLine(fp []graph.Footprint, card *cost.PriceCard, deep *graph.DeepS
 	if card != nil && card.Dynatrace != nil && card.Dynatrace.Capabilities[queryPriceKey] > 0 {
 		s += fmt.Sprintf(", at most %.6f %s at %s's query price", spent, card.Currency, card.Name)
 	}
-	if deep == nil {
+	switch {
+	case deep == nil:
 		s += "; each query capped at 1 GiB scanned, and none reads logs, spans or events"
-	} else {
+	case deep.SpanQueries > 0:
+		if dynatracePrice(card, queryPriceKey) > 0 {
+			s += ", the bytes scanned over spans at its trace query price"
+		}
+		s += fmt.Sprintf("; %s over %s (--deep) scanned %d of those bytes, %d of them over spans, under a %d GiB budget, each capped at what was left of it; every other query capped at 1 GiB, and none reads events",
+			plural(deep.Queries, "billed query", "billed queries"), deepTables(deep), deep.ScannedBytes, deep.SpanScannedBytes, deep.BudgetBytes/dynatrace.GiB)
+	default:
 		s += fmt.Sprintf("; %s over logs (--deep) scanned %d of those bytes under a %d GiB budget, each capped at what was left of it; every other query capped at 1 GiB, and none reads spans or events",
 			plural(deep.Queries, "billed query", "billed queries"), deep.ScannedBytes, deep.BudgetBytes/dynatrace.GiB)
 	}

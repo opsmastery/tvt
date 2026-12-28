@@ -33,6 +33,9 @@ type mock struct {
 	// deep is the fixture a query over the logs is answered with. Empty:
 	// there is none, as for any query a default scan must not send.
 	deep string
+	// spans is the fixture a query over the spans is answered with.
+	// Empty: there is none.
+	spans string
 	// oneagent answers the billing reads as the tenant did on Dec 28,
 	// 2026, with one OneAgent host in Full-Stack mode (S26). Unset, they
 	// are answered as on Dec 20 to 24, with no host.
@@ -74,6 +77,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		q, _ := body["query"].(string)
 		if strings.HasPrefix(q, "fetch logs,") && m.deep != "" {
 			m.file(w, m.deep)
+			return
+		}
+		if strings.HasPrefix(q, "fetch spans,") && m.spans != "" {
+			m.file(w, m.spans)
 			return
 		}
 		if strings.HasPrefix(q, "fetch dt.system.events") && strings.Contains(q, `event.type == "Full-Stack Monitoring" | dedup event.id | summarize`) {
