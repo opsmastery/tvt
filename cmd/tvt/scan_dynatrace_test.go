@@ -43,8 +43,14 @@ type fakeDynatrace struct {
 	// held both, and each recorded file is a cut of it.
 	queryLogMore string
 	// hosts, when set, is the records array the host billing read is
-	// answered with: the tenant recorded none, so a host row is made up.
+	// answered with: a made-up answer in which the metric names the host,
+	// which no tenant gave.
 	hosts string
+	// oneagent answers the host billing read as the tenant did with one
+	// OneAgent host (Dec 28, 2026, S26): a metric row that names no host,
+	// and the Full-Stack billing events that do. Without it the events
+	// read fails the test: a tenant with no host is not asked.
+	oneagent bool
 	// billingDays are the windows the billing usage read was asked for.
 	billingDays []string
 	// skew multiplies the custom keys' recorded data points (0: as
@@ -57,6 +63,13 @@ type fakeDynatrace struct {
 	queries       []string
 	deep, deepRaw string
 	deepStatus    int
+	// spans, spansRaw and spansStatus do the same for a query over the
+	// spans: without one, such a query fails the test.
+	spans, spansRaw string
+	spansStatus     int
+	// buckets is the bucket definitions fixture (empty: the Dec 20 one,
+	// whose spans bucket holds no record).
+	buckets string
 }
 
 func (f *fakeDynatrace) file(w http.ResponseWriter, name string) {
@@ -100,6 +113,10 @@ func (f *fakeDynatrace) joined(w http.ResponseWriter, first, second string) {
 
 // billingQuery is the billing usage read, whatever its window.
 var billingQuery = regexp.MustCompile(`^fetch dt\.system\.events, from: now\(\)-(\d+)d, scanLimitGBytes: 1 \| filter event\.kind == "BILLING_USAGE_EVENT" \| dedup event\.id \| summarize `)
+
+// hostEventsQuery is the read of the Full-Stack billing events per host,
+// over the days the host billing metric is read for.
+const hostEventsQuery = `fetch dt.system.events, from: now()-9d, scanLimitGBytes: 1 | filter event.kind == "BILLING_USAGE_EVENT" and event.type == "Full-Stack Monitoring" | dedup event.id | summarize `
 
 // skewed serves a recorded data point answer with every count multiplied
 // by f.skew.
@@ -158,8 +175,28 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				f.t.Errorf("a billed query over the logs was sent by a scan that is not deep: %s", b.Query)
 				http.Error(w, "no fixture", 400)
 			}
+		case strings.HasPrefix(b.Query, "fetch spans"):
+			switch {
+			case f.spansStatus != 0:
+				w.WriteHeader(f.spansStatus)
+				io.WriteString(w, `{"error":{"code":403,"message":"Missing scope storage:spans:read"}}`)
+			case f.spansRaw != "":
+				io.WriteString(w, f.spansRaw)
+			case f.spans != "":
+				f.file(w, f.spans)
+			default:
+				f.t.Errorf("a billed query over the spans was sent by a scan that may not send one: %s", b.Query)
+				http.Error(w, "no fixture", 400)
+			}
 		case strings.HasSuffix(b.Query, "| limit 1"): // a preflight probe
 			io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":[{"a":"1"}],"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+		case strings.HasPrefix(b.Query, hostEventsQuery):
+			if !f.oneagent {
+				f.t.Errorf("the Full-Stack billing events were read on a tenant whose metric bills no unnamed host: %s", b.Query)
+				http.Error(w, "no fixture", 400)
+				return
+			}
+			f.file(w, "query/oneagent_host_billing_events_result.json")
 		case billingQuery.MatchString(b.Query):
 			f.mu.Lock()
 			f.billingDays = append(f.billingDays, billingQuery.FindStringSubmatch(b.Query)[1])
@@ -178,6 +215,10 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			strings.Contains(b.Query, "by: {dt.entity.host}, union: true, from: now()-9d, interval: 24h"):
 			if f.hosts != "" {
 				io.WriteString(w, `{"state":"SUCCEEDED","result":{"records":`+f.hosts+`,"metadata":{"grail":{"scannedBytes":0,"notifications":[]}}}}`)
+				return
+			}
+			if f.oneagent {
+				f.file(w, "query/oneagent_host_billing_result.json")
 				return
 			}
 			f.file(w, "query/host_billing_result.json")
@@ -229,6 +270,10 @@ func (f *fakeDynatrace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/platform/storage/management/v1/bucket-definitions":
 		if got := r.URL.Query().Get("add-fields"); got != "estimatedUncompressedBytes,records" {
 			f.t.Errorf("bucket definitions asked with add-fields=%q", got)
+		}
+		if f.buckets != "" {
+			f.file(w, f.buckets)
+			return
 		}
 		f.file(w, "platform/bucket_definitions.json")
 	case strings.HasPrefix(p, "/platform/classic/environment-api/v2/settings/schemas/"):

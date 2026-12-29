@@ -33,6 +33,13 @@ type mock struct {
 	// deep is the fixture a query over the logs is answered with. Empty:
 	// there is none, as for any query a default scan must not send.
 	deep string
+	// spans is the fixture a query over the spans is answered with.
+	// Empty: there is none.
+	spans string
+	// oneagent answers the billing reads as the tenant did on Dec 28,
+	// 2026, with one OneAgent host in Full-Stack mode (S26). Unset, they
+	// are answered as on Dec 20 to 24, with no host.
+	oneagent bool
 }
 
 func (m *mock) file(w http.ResponseWriter, name string) {
@@ -72,7 +79,25 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.file(w, m.deep)
 			return
 		}
+		if strings.HasPrefix(q, "fetch spans,") && m.spans != "" {
+			m.file(w, m.spans)
+			return
+		}
+		if strings.HasPrefix(q, "fetch dt.system.events") && strings.Contains(q, `event.type == "Full-Stack Monitoring" | dedup event.id | summarize`) {
+			// The Full-Stack billing events per host. A tenant with no
+			// host is never asked: no such answer was recorded.
+			if m.oneagent {
+				m.file(w, "query/oneagent_host_billing_events_result.json")
+				return
+			}
+			http.Error(w, `{"error":{"code":400,"message":"no fixture for this query"}}`, 400)
+			return
+		}
 		if strings.HasPrefix(q, "fetch dt.system.events") && strings.Contains(q, `event.kind == "BILLING_USAGE_EVENT" | dedup event.id | summarize`) {
+			if m.oneagent {
+				m.file(w, "query/oneagent_billing_usage_summary_result.json")
+				return
+			}
 			m.file(w, "query/billing_usage_summary_result.json")
 			return
 		}
@@ -85,6 +110,10 @@ func (m *mock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.HasPrefix(q, "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage)") {
+			if m.oneagent {
+				m.file(w, "query/oneagent_host_billing_result.json")
+				return
+			}
 			m.file(w, "query/host_billing_result.json")
 			return
 		}

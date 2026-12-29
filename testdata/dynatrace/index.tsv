@@ -49,3 +49,16 @@ account/environments_usage.json	200	1426	GET https://api.dynatrace.com/sub/v3/ac
 query/log_volume_by_source_result.json	200	1588	POST query:execute
 query/deep_log_sources_result.json	200	1202	POST query:execute
 query/deep_log_sources_sampled_result.json	200	1165	POST query:execute
+query/oneagent_host_billing_result.json	200	1901	POST query:execute
+query/oneagent_host_billing_events_result.json	200	1319	POST query:execute
+query/oneagent_billing_event_sample_result.json	200	2898	POST query:execute
+query/oneagent_billing_usage_summary_result.json	200	5713	POST query:execute
+query/oneagent_metric_dimensions_result.json	200	28699	POST query:execute
+platform/oneagent_settings_builtin_host_monitoring_mode.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/oneagent_effective_builtin_host_monitoring_mode.json	200	166	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/effectiveValues
+platform/oneagent_settings_builtin_host_monitoring.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
+platform/oneagent_effective_builtin_host_monitoring.json	200	146	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/effectiveValues
+platform/deep_span_bucket_definitions.json	200	8624	GET https://abc12345.apps.dynatrace.com/platform/storage/management/v1/bucket-definitions
+query/deep_span_trace_billing_result.json	200	1864	POST query:execute
+query/deep_span_services_result.json	200	1421	POST query:execute
+query/deep_span_services_sampled_result.json	200	1451	POST query:execute

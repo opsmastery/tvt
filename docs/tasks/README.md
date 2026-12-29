@@ -23,6 +23,9 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S17 | [s17](s17-pipeline-safety-and-coverage.md) | Pipeline safety and coverage | Seeded pipeline changes and uninstrumented services are reported correctly; `tvt export` round-trips the lab graph | Planned |
 | S25 | [s25](s25-dynatrace-deep-scan.md) | Dynatrace deep scan | A deep scan names each seeded log source with its volume and stays under its budget; a default scan sends no billed query | In progress: item 1 done Dec 24; open: items 2 and 3 |
 | S28 | [s28](s28-usage-csv-contract.md) | Usage CSV contract | A change to what `tvt usage` writes fails a test in tvt, and the copy in the Observability Migration Kit fails its reader test once refreshed | Done Dec 28, 2026 for item 1 (Datadog and Dynatrace) |
+| S25 | [s25](s25-dynatrace-deep-scan.md) | Dynatrace deep scan | A deep scan names each seeded log source with its volume and stays under its budget; a default scan sends no billed query | In progress: items 1 and 2 done (Dec 24, Dec 28); open: item 3 |
+| S26 | [s26](s26-dynatrace-oneagent-host.md) | Dynatrace OneAgent host | The host reader, question and lever are tested against what a tenant with a OneAgent host returned, and nothing that names that host is in the repo | Done Dec 28 (item 1); open: the should-have items |
+| S27 | [s27](s27-syntax-tree-export.md) | Syntax tree export | Another Go module decodes the golden file and walks the trees of the seeded Dynatrace queries, and the parsers return those trees | Done Dec 28 (item 1) |
 
 ## How these files are written
 

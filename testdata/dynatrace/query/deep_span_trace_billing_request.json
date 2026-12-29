@@ -1,0 +1,7 @@
+{
+  "query": "fetch dt.system.events, from: now()-35d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Traces - Ingest & Process\" | dedup event.id | summarize {events = count(), ingested_bytes = sum(toLong(ingested_bytes)), ingested_spans = sum(toLong(ingested_spans)), billed_bytes = sum(toLong(billed_bytes)), with_billed_bytes = countIf(isNotNull(billed_bytes))}, by: {usage.bucket, licensing_type} | sort usage.bucket asc, licensing_type asc | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

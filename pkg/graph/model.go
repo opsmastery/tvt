@@ -597,16 +597,20 @@ type BackendUsage struct {
 	Deep *DeepScan `json:"deep_scan,omitempty"`
 }
 
-// DeepScan is the billed part of a scan: the queries over the logs that
-// the user opted in to, under a budget of scanned bytes. A bucket the
-// budget did not reach is a gap, never an empty answer.
+// DeepScan is the billed part of a scan: the queries over the logs and
+// the spans that the user opted in to, under one budget of scanned
+// bytes. A bucket the budget did not reach is a gap, never an empty
+// answer.
 type DeepScan struct {
 	// Days is the window the queries read.
 	Days int `json:"days"`
 	// BudgetBytes is the most the user let the scan's billed queries
 	// scan, ScannedBytes what the backend said they did scan (a query
 	// that failed at its scan limit included), and Queries how many
-	// were sent. Cost is ScannedBytes at the price card's query price.
+	// were sent, over logs and spans together. Cost is the scanned bytes
+	// at the price card's query prices: the log query price for the
+	// bytes scanned over logs, the trace query price for those scanned
+	// over spans.
 	BudgetBytes int64 `json:"budget_bytes"`
 	// QueryLimitBytes is the largest scan limit one of the queries
 	// carried: never more than what was left of the budget.
@@ -619,6 +623,39 @@ type DeepScan struct {
 	LogSources []LogSourceVolume `json:"log_sources"`
 	// Gaps name each bucket that was not read, and why.
 	Gaps []string `json:"gaps"`
+	// SpanQueries is how many of Queries read spans, and
+	// SpanScannedBytes how many of ScannedBytes they scanned. Both are
+	// absent when no query over spans was sent.
+	SpanQueries      int   `json:"span_queries,omitempty"`
+	SpanScannedBytes int64 `json:"span_scanned_bytes,omitempty"`
+	// SpanServices are the services of each spans bucket that was read,
+	// by bucket, the largest first. Absent when none came back.
+	SpanServices []SpanServiceVolume `json:"span_services,omitempty"`
+}
+
+// SpanServiceVolume is what one service wrote into one spans bucket.
+// With a sampling ratio above 1 the spans and bytes are estimates: the
+// sample's counts times the ratio, and a service with few spans can be
+// missing from the sample.
+type SpanServiceVolume struct {
+	Bucket string `json:"bucket"`
+	// Service is the service's name and ServiceID its entity ID. Both
+	// are empty for spans that name no service.
+	Service   string `json:"service"`
+	ServiceID string `json:"service_id"`
+	Spans     int64  `json:"spans"`
+	// IngestBytes is the sum of the spans' ingest sizes as the backend
+	// counts them. Zero when the spans carry none.
+	IngestBytes   int64 `json:"ingest_bytes"`
+	SamplingRatio int   `json:"sampling_ratio"`
+	// Share is the service's share of the ingest bytes read in its
+	// bucket, or of the spans when not every span carried a size.
+	// BilledGiB and Cost are that share of the bucket's billed trace
+	// ingest: both are zero when the backend's billing records bill no
+	// trace ingest for the bucket, or the price card has no price for it.
+	Share     float64 `json:"share"`
+	BilledGiB float64 `json:"billed_gib"`
+	Cost      float64 `json:"cost"`
 }
 
 // LogSourceVolume is what one log.source wrote into one bucket. With a

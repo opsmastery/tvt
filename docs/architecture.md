@@ -9,7 +9,7 @@
 ```
 
 1. **collect** reads cardinality, rules, dashboards, query logs and stream volumes through read-only interfaces (`pkg/collect`).
-2. **parse** resolves each query to the metric names, labels and stream selectors it touches, including transitively through recording rules.
+2. **parse** resolves each query to the metric names, labels and stream selectors it touches, including transitively through recording rules. The Dynatrace parsers (`pkg/parse/dql`, `pkg/parse/dtselector`) also export the query as a syntax tree for other tools ([syntax-tree.md](syntax-tree.md)).
 3. **graph** stores signals, consumers, the references between them, and costs.
 4. **cost** prices each signal with the customer's price card.
 5. **score** classifies every signal (below), then ranks the candidates by `cost / (1 + usage weight) × confidence`.
