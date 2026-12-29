@@ -75,12 +75,15 @@ Flags:`)
 // newDatadogClient builds the client; tests point it at a local server.
 var newDatadogClient = datadog.New
 
+// usageNow is the time of the read; tests fix it.
+var usageNow = time.Now
+
 func runUsage(ctx context.Context, o usageOptions, getenv func(string) string, stdout, stderr io.Writer) error {
 	c, err := newDatadogClient(getenv("DD_SITE"), getenv("DD_API_KEY"), getenv("DD_APP_KEY"))
 	if err != nil {
 		return err
 	}
-	r, err := c.Usage(ctx, datadog.Options{})
+	r, err := c.Usage(ctx, datadog.Options{Now: usageNow().UTC()})
 	if err != nil {
 		if datadog.Forbidden(err) {
 			return fmt.Errorf("%w (the application key needs monitors_read, dashboards_read and slos_read)", err)
