@@ -120,12 +120,17 @@ type node struct {
 	quoted bool
 	call   bool
 	args   []node
+	// pos and end are the argument's byte offsets in the selector.
+	pos, end int
 }
 
 // transform is one :name or :name(args) step of a chain.
 type transform struct {
 	name string
 	args []node
+	// pos is the offset of the colon, end the offset just past the name
+	// or its closing parenthesis.
+	pos, end int
 }
 
 type set map[string]struct{}
@@ -172,6 +177,11 @@ type parser struct {
 	occs []*occurrence
 	// loose are the parts of a hyphenated bare key (see key).
 	loose set
+	// tree is set by ParseTree: the parser then also keeps the syntax
+	// tree of what it reads, in frames (see tree.go). It reads a selector
+	// the same way with or without it.
+	tree   bool
+	frames []frame
 }
 
 func (p *parser) errorf(format string, args ...any) error {
@@ -182,6 +192,7 @@ func (p *parser) errorf(format string, args ...any) error {
 // parentheses, so expression nesting never grows the Go stack.
 func (p *parser) parse() error {
 	var stack []group
+	p.treeOpen(-1)
 	wantOperand := true
 	for {
 		p.skipSpace()
@@ -196,20 +207,26 @@ func (p *parser) parse() error {
 					return p.errorf("parentheses nested deeper than %d", maxDepth)
 				}
 				stack = append(stack, group{start: len(p.occs)})
+				p.treeOpen(p.i)
 				p.i++
 			case c == '-':
 				// negation
+				p.treeNegate(p.i)
 				p.i++
 			case isDigit(c) || c == '.':
+				start := p.i
 				if err := p.number(); err != nil {
 					return err
 				}
+				p.treeNumber(start)
 				wantOperand = false
 			case isLetter(c) || c == '"':
-				keys, err := p.key()
+				start := p.i
+				keys, parts, err := p.key()
 				if err != nil {
 					return err
 				}
+				end := p.i
 				chain, err := p.chain()
 				if err != nil {
 					return err
@@ -219,6 +236,7 @@ func (p *parser) parse() error {
 					return err
 				}
 				p.occs = append(p.occs, o)
+				p.treeMetric(start, end, keys, parts, chain)
 				wantOperand = false
 			default:
 				return p.errorf("expected a metric key, a number or '(', got %q", c)
@@ -230,9 +248,11 @@ func (p *parser) parse() error {
 			if len(stack) > 0 {
 				stack[len(stack)-1].arith = true
 			}
+			p.treeOperator(c)
 			p.i++
 			wantOperand = true
 		case ',':
+			p.treeComma()
 			p.i++
 			wantOperand = true
 		case ')':
@@ -242,6 +262,7 @@ func (p *parser) parse() error {
 			g := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 			p.i++
+			end := p.i
 			chain, err := p.chain()
 			if err != nil {
 				return err
@@ -258,6 +279,7 @@ func (p *parser) parse() error {
 					return err
 				}
 			}
+			p.treeClose(end, chain)
 		default:
 			return p.errorf("expected an operator, ',' or ')', got %q", c)
 		}
@@ -379,8 +401,9 @@ func (p *parser) number() error {
 // A hyphen is part of a bare section when a letter, digit or underscore
 // follows it. That makes a-b one key, though it could also be a
 // subtraction written without spaces, so the parts (a and b) are recorded
-// as loose keys and reported as reading every dimension.
-func (p *parser) key() ([]string, error) {
+// as loose keys and reported as reading every dimension. key returns them
+// as its second value, in the order written.
+func (p *parser) key() (keys, parts []string, err error) {
 	start := p.i
 	var prefix string
 	if j := p.wordEnd(p.i); j < len(p.s) && p.s[j] == ':' && keyPrefixes[p.s[p.i:j]] {
@@ -389,25 +412,24 @@ func (p *parser) key() ([]string, error) {
 	}
 	path, quoted, err := p.path()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if p.i < len(p.s) && p.s[p.i] == '(' && strings.HasSuffix(path, ".") {
 		// key group
 		p.i++
-		var keys []string
 		for {
 			p.skipSpace()
 			tail, _, err := p.path()
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if strings.HasSuffix(tail, ".") {
-				return nil, p.errorf("metric key ends with '.'")
+				return nil, nil, p.errorf("metric key ends with '.'")
 			}
 			keys = append(keys, prefix+path+tail)
 			p.skipSpace()
 			if p.i >= len(p.s) {
-				return nil, p.errorf("unclosed '(' in a metric key group")
+				return nil, nil, p.errorf("unclosed '(' in a metric key group")
 			}
 			switch p.s[p.i] {
 			case ',':
@@ -415,22 +437,27 @@ func (p *parser) key() ([]string, error) {
 				continue
 			case ')':
 				p.i++
-				return keys, nil
+				return keys, nil, nil
 			}
-			return nil, p.errorf("expected ',' or ')' in a metric key group, got %q", p.s[p.i])
+			return nil, nil, p.errorf("expected ',' or ')' in a metric key group, got %q", p.s[p.i])
 		}
 	}
 	if strings.HasSuffix(path, ".") {
-		return nil, p.errorf("metric key ends with '.'")
+		return nil, nil, p.errorf("metric key ends with '.'")
 	}
 	if raw := p.s[start:p.i]; !quoted && strings.Contains(raw, "-") {
+		var seen set
 		for _, part := range strings.Split(raw, "-") {
 			if part = strings.Trim(part, "."); part != "" && isLetter(part[0]) {
 				p.loose.add(part)
+				if _, dup := seen[part]; p.tree && !dup {
+					seen.add(part)
+					parts = append(parts, part)
+				}
 			}
 		}
 	}
-	return []string{prefix + path}, nil
+	return []string{prefix + path}, parts, nil
 }
 
 // path reads dot-separated key sections and returns them with quoting
@@ -530,6 +557,7 @@ func (p *parser) chain() ([]transform, error) {
 		if p.i >= len(p.s) || p.s[p.i] != ':' {
 			return out, nil
 		}
+		colon := p.i
 		p.i++
 		p.skipSpace()
 		start := p.i
@@ -541,7 +569,7 @@ func (p *parser) chain() ([]transform, error) {
 			p.i = start
 			return nil, p.errorf("unknown transformation %q", name)
 		}
-		t := transform{name: name}
+		t := transform{name: name, pos: colon}
 		if p.i < len(p.s) && p.s[p.i] == '(' {
 			args, err := p.args(1)
 			if err != nil {
@@ -549,6 +577,7 @@ func (p *parser) chain() ([]transform, error) {
 			}
 			t.args = args
 		}
+		t.end = p.i
 		out = append(out, t)
 	}
 }
@@ -590,24 +619,24 @@ func (p *parser) args(depth int) ([]node, error) {
 }
 
 func (p *parser) arg(depth int) (node, error) {
+	start := p.i
 	if p.i < len(p.s) && p.s[p.i] == '"' {
 		s, err := p.str()
-		return node{text: s, quoted: true}, err
+		return node{text: s, quoted: true, pos: start, end: p.i}, err
 	}
-	start := p.i
 	for p.i < len(p.s) && !strings.ContainsRune("(),\" \t\r\n", rune(p.s[p.i])) {
 		p.i++
 	}
 	if p.i == start {
 		return node{}, p.errorf("expected an argument")
 	}
-	n := node{text: p.s[start:p.i]}
+	n := node{text: p.s[start:p.i], pos: start, end: p.i}
 	if p.i < len(p.s) && p.s[p.i] == '(' {
 		args, err := p.args(depth + 1)
 		if err != nil {
 			return node{}, err
 		}
-		n.call, n.args = true, args
+		n.call, n.args, n.end = true, args, p.i
 	}
 	return n, nil
 }

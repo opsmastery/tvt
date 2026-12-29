@@ -1,0 +1,3493 @@
+{
+  "format": "tvt.syntaxtree/v1",
+  "cases": [
+    {
+      "name": "dql-seed-detector",
+      "language": "dql",
+      "origin": "testdata/dynatrace/platform/settings_builtin_davis_anomaly-detectors.json",
+      "input": "timeseries sum(tvt.seed.checkout.errors), by: {region}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 54, "args": [
+          {"kind": "call", "pos": 11, "end": 40, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 39, "name": "tvt.seed.checkout.errors"}
+          ]},
+          {"kind": "param", "pos": 42, "end": 54, "name": "by", "x": {"kind": "list", "pos": 46, "end": 54, "args": [
+            {"kind": "field", "pos": 47, "end": 53, "name": "region"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-slo",
+      "language": "dql",
+      "origin": "testdata/dynatrace/platform/slos.json",
+      "input": "timeseries {total = sum(tvt.seed.checkout.requests), errors = sum(tvt.seed.checkout.errors)} | fieldsAdd sli = ((total[] - errors[]) / total[]) * 100 | fieldsRemove total, errors",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 92, "args": [
+          {"kind": "list", "pos": 11, "end": 92, "args": [
+            {"kind": "alias", "pos": 12, "end": 51, "name": "total", "x": {"kind": "call", "pos": 20, "end": 51, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 24, "end": 50, "name": "tvt.seed.checkout.requests"}
+            ]}},
+            {"kind": "alias", "pos": 53, "end": 91, "name": "errors", "x": {"kind": "call", "pos": 62, "end": 91, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 66, "end": 90, "name": "tvt.seed.checkout.errors"}
+            ]}}
+          ]}
+        ]},
+        {"name": "fieldsAdd", "pos": 95, "end": 149, "args": [
+          {"kind": "alias", "pos": 105, "end": 149, "name": "sli", "x": {"kind": "binary", "pos": 111, "end": 149, "ops": ["*"], "args": [
+            {"kind": "group", "pos": 111, "end": 143, "x": {"kind": "binary", "pos": 112, "end": 142, "ops": ["/"], "args": [
+              {"kind": "group", "pos": 112, "end": 132, "x": {"kind": "binary", "pos": 113, "end": 131, "ops": ["-"], "args": [
+                {"kind": "index", "pos": 113, "end": 120, "x": {"kind": "field", "pos": 113, "end": 118, "name": "total"}},
+                {"kind": "index", "pos": 123, "end": 131, "x": {"kind": "field", "pos": 123, "end": 129, "name": "errors"}}
+              ]}},
+              {"kind": "index", "pos": 135, "end": 142, "x": {"kind": "field", "pos": 135, "end": 140, "name": "total"}}
+            ]}},
+            {"kind": "number", "pos": 146, "end": 149, "text": "100"}
+          ]}}
+        ]},
+        {"name": "fieldsRemove", "pos": 152, "end": 178, "args": [
+          {"kind": "field", "pos": 165, "end": 170, "name": "total"},
+          {"kind": "field", "pos": 172, "end": 178, "name": "errors"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-dashboard-tile-requests",
+      "language": "dql",
+      "origin": "testdata/dynatrace/platform/document_1_content.json",
+      "input": "timeseries sum(tvt.seed.checkout.requests), by: {region}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 56, "args": [
+          {"kind": "call", "pos": 11, "end": 42, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 41, "name": "tvt.seed.checkout.requests"}
+          ]},
+          {"kind": "param", "pos": 44, "end": 56, "name": "by", "x": {"kind": "list", "pos": 48, "end": 56, "args": [
+            {"kind": "field", "pos": 49, "end": 55, "name": "region"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-dashboard-tile-cart-value",
+      "language": "dql",
+      "origin": "testdata/dynatrace/platform/document_1_content.json",
+      "input": "timeseries avg(tvt.seed.checkout.cart_value), by: {region}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 58, "args": [
+          {"kind": "call", "pos": 11, "end": 44, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 43, "name": "tvt.seed.checkout.cart_value"}
+          ]},
+          {"kind": "param", "pos": 46, "end": 58, "name": "by", "x": {"kind": "list", "pos": 50, "end": 58, "args": [
+            {"kind": "field", "pos": 51, "end": 57, "name": "region"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-notebook-latency",
+      "language": "dql",
+      "origin": "testdata/dynatrace/platform/document_2_content.json",
+      "input": "timeseries avg(tvt.seed.notebook_only.latency_ms), by: {region}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 63, "args": [
+          {"kind": "call", "pos": 11, "end": 49, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 48, "name": "tvt.seed.notebook_only.latency_ms"}
+          ]},
+          {"kind": "param", "pos": 51, "end": 63, "name": "by", "x": {"kind": "list", "pos": 55, "end": 63, "args": [
+            {"kind": "field", "pos": 56, "end": 62, "name": "region"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-queried-only",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "timeseries sum(tvt.seed.queried_only.cache_hits), by: {region}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 62, "args": [
+          {"kind": "call", "pos": 11, "end": 48, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 47, "name": "tvt.seed.queried_only.cache_hits"}
+          ]},
+          {"kind": "param", "pos": 50, "end": 62, "name": "by", "x": {"kind": "list", "pos": 54, "end": 62, "args": [
+            {"kind": "field", "pos": 55, "end": 61, "name": "region"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-seed-probe",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_log_summary_result.json",
+      "input": "timeseries sum(tvt.seed.probe)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 30, "args": [
+          {"kind": "call", "pos": 11, "end": 30, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 29, "name": "tvt.seed.probe"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-billing-usage-events",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/billing_usage_events_request.json",
+      "input": "fetch dt.system.events, from: now()-35d, scanLimitGBytes:1 | filter event.kind == \"BILLING_USAGE_EVENT\" | sort timestamp desc | limit 1000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 58, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 39, "name": "from", "x": {"kind": "binary", "pos": 30, "end": 39, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 30, "end": 35, "name": "now"},
+            {"kind": "duration", "pos": 36, "end": 39, "text": "35d"}
+          ]}},
+          {"kind": "param", "pos": 41, "end": 58, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 57, "end": 58, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 61, "end": 103, "args": [
+          {"kind": "binary", "pos": 68, "end": 103, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 68, "end": 78, "name": "event.kind"},
+            {"kind": "string", "pos": 82, "end": 103, "text": "\"BILLING_USAGE_EVENT\"", "value": "BILLING_USAGE_EVENT"}
+          ]}
+        ]},
+        {"name": "sort", "pos": 106, "end": 125, "args": [
+          {"kind": "order", "pos": 111, "end": 125, "dir": "desc", "x": {"kind": "field", "pos": 111, "end": 120, "name": "timestamp"}}
+        ]},
+        {"name": "limit", "pos": 128, "end": 138, "args": [
+          {"kind": "number", "pos": 134, "end": 138, "text": "1000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-billing-usage-summary",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/billing_usage_summary_request.json",
+      "input": "fetch dt.system.events, from: now()-35d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}, by: {event.type, usage.bucket, monitoring_source, dt.smartscape.host} | sort event.type asc, usage.bucket asc | limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 59, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 39, "name": "from", "x": {"kind": "binary", "pos": 30, "end": 39, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 30, "end": 35, "name": "now"},
+            {"kind": "duration", "pos": 36, "end": 39, "text": "35d"}
+          ]}},
+          {"kind": "param", "pos": 41, "end": 59, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 58, "end": 59, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 62, "end": 104, "args": [
+          {"kind": "binary", "pos": 69, "end": 104, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 69, "end": 79, "name": "event.kind"},
+            {"kind": "string", "pos": 83, "end": 104, "text": "\"BILLING_USAGE_EVENT\"", "value": "BILLING_USAGE_EVENT"}
+          ]}
+        ]},
+        {"name": "dedup", "pos": 107, "end": 121, "args": [
+          {"kind": "field", "pos": 113, "end": 121, "name": "event.id"}
+        ]},
+        {"name": "summarize", "pos": 124, "end": 407, "args": [
+          {"kind": "list", "pos": 134, "end": 336, "args": [
+            {"kind": "alias", "pos": 135, "end": 151, "name": "events", "x": {"kind": "call", "pos": 144, "end": 151, "name": "count"}},
+            {"kind": "alias", "pos": 153, "end": 193, "name": "billed_bytes", "x": {"kind": "call", "pos": 168, "end": 193, "name": "sum", "args": [
+              {"kind": "call", "pos": 172, "end": 192, "name": "toLong", "args": [
+                {"kind": "field", "pos": 179, "end": 191, "name": "billed_bytes"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 195, "end": 233, "name": "data_points", "x": {"kind": "call", "pos": 209, "end": 233, "name": "sum", "args": [
+              {"kind": "call", "pos": 213, "end": 232, "name": "toLong", "args": [
+                {"kind": "field", "pos": 220, "end": 231, "name": "data_points"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 235, "end": 288, "name": "gibibyte_hours", "x": {"kind": "call", "pos": 252, "end": 288, "name": "sum", "args": [
+              {"kind": "call", "pos": 256, "end": 287, "name": "toDouble", "args": [
+                {"kind": "field", "pos": 265, "end": 286, "name": "billed_gibibyte_hours"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 290, "end": 312, "name": "first", "x": {"kind": "call", "pos": 298, "end": 312, "name": "min", "args": [
+              {"kind": "field", "pos": 302, "end": 311, "name": "timestamp"}
+            ]}},
+            {"kind": "alias", "pos": 314, "end": 335, "name": "last", "x": {"kind": "call", "pos": 321, "end": 335, "name": "max", "args": [
+              {"kind": "field", "pos": 325, "end": 334, "name": "timestamp"}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 338, "end": 407, "name": "by", "x": {"kind": "list", "pos": 342, "end": 407, "args": [
+            {"kind": "field", "pos": 343, "end": 353, "name": "event.type"},
+            {"kind": "field", "pos": 355, "end": 367, "name": "usage.bucket"},
+            {"kind": "field", "pos": 369, "end": 386, "name": "monitoring_source"},
+            {"kind": "field", "pos": 388, "end": 406, "name": "dt.smartscape.host"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 410, "end": 447, "args": [
+          {"kind": "order", "pos": 415, "end": 429, "dir": "asc", "x": {"kind": "field", "pos": 415, "end": 425, "name": "event.type"}},
+          {"kind": "order", "pos": 431, "end": 447, "dir": "asc", "x": {"kind": "field", "pos": 431, "end": 443, "name": "usage.bucket"}}
+        ]},
+        {"name": "limit", "pos": 450, "end": 462, "args": [
+          {"kind": "number", "pos": 456, "end": 462, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-deep-log-sources",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/deep_log_sources_request.json",
+      "input": "fetch logs, from: now()-30d, scanLimitGBytes: 1 | filter dt.system.bucket == \"default_logs\" | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {log.source} | limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 47, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 27, "name": "from", "x": {"kind": "binary", "pos": 18, "end": 27, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 18, "end": 23, "name": "now"},
+            {"kind": "duration", "pos": 24, "end": 27, "text": "30d"}
+          ]}},
+          {"kind": "param", "pos": 29, "end": 47, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 46, "end": 47, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 50, "end": 91, "args": [
+          {"kind": "binary", "pos": 57, "end": 91, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 57, "end": 73, "name": "dt.system.bucket"},
+            {"kind": "string", "pos": 77, "end": 91, "text": "\"default_logs\"", "value": "default_logs"}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 94, "end": 185, "args": [
+          {"kind": "list", "pos": 104, "end": 167, "args": [
+            {"kind": "alias", "pos": 105, "end": 122, "name": "records", "x": {"kind": "call", "pos": 115, "end": 122, "name": "count"}},
+            {"kind": "alias", "pos": 124, "end": 166, "name": "content_bytes", "x": {"kind": "call", "pos": 140, "end": 166, "name": "sum", "args": [
+              {"kind": "call", "pos": 144, "end": 165, "name": "stringLength", "args": [
+                {"kind": "field", "pos": 157, "end": 164, "name": "content"}
+              ]}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 169, "end": 185, "name": "by", "x": {"kind": "list", "pos": 173, "end": 185, "args": [
+            {"kind": "field", "pos": 174, "end": 184, "name": "log.source"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 188, "end": 200, "args": [
+          {"kind": "number", "pos": 194, "end": 200, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-deep-log-sources-sampled",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/deep_log_sources_sampled_request.json",
+      "input": "fetch logs, from: now()-30d, samplingRatio: 10, scanLimitGBytes: 1 | filter dt.system.bucket == \"default_logs\" | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {log.source} | limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 66, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 27, "name": "from", "x": {"kind": "binary", "pos": 18, "end": 27, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 18, "end": 23, "name": "now"},
+            {"kind": "duration", "pos": 24, "end": 27, "text": "30d"}
+          ]}},
+          {"kind": "param", "pos": 29, "end": 46, "name": "samplingRatio", "x": {"kind": "number", "pos": 44, "end": 46, "text": "10"}},
+          {"kind": "param", "pos": 48, "end": 66, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 65, "end": 66, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 69, "end": 110, "args": [
+          {"kind": "binary", "pos": 76, "end": 110, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 76, "end": 92, "name": "dt.system.bucket"},
+            {"kind": "string", "pos": 96, "end": 110, "text": "\"default_logs\"", "value": "default_logs"}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 113, "end": 204, "args": [
+          {"kind": "list", "pos": 123, "end": 186, "args": [
+            {"kind": "alias", "pos": 124, "end": 141, "name": "records", "x": {"kind": "call", "pos": 134, "end": 141, "name": "count"}},
+            {"kind": "alias", "pos": 143, "end": 185, "name": "content_bytes", "x": {"kind": "call", "pos": 159, "end": 185, "name": "sum", "args": [
+              {"kind": "call", "pos": 163, "end": 184, "name": "stringLength", "args": [
+                {"kind": "field", "pos": 176, "end": 183, "name": "content"}
+              ]}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 188, "end": 204, "name": "by", "x": {"kind": "list", "pos": 192, "end": 204, "args": [
+            {"kind": "field", "pos": 193, "end": 203, "name": "log.source"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 207, "end": 219, "args": [
+          {"kind": "number", "pos": 213, "end": 219, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-host-billing",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/host_billing_request.json",
+      "input": "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-9d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit 100000",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 262, "args": [
+          {"kind": "list", "pos": 11, "end": 196, "args": [
+            {"kind": "alias", "pos": 12, "end": 68, "name": "full_stack", "x": {"kind": "call", "pos": 25, "end": 68, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 29, "end": 67, "name": "dt.billing.full_stack_monitoring.usage"}
+            ]}},
+            {"kind": "alias", "pos": 70, "end": 134, "name": "infrastructure", "x": {"kind": "call", "pos": 87, "end": 134, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 91, "end": 133, "name": "dt.billing.infrastructure_monitoring.usage"}
+            ]}},
+            {"kind": "alias", "pos": 136, "end": 195, "name": "foundation", "x": {"kind": "call", "pos": 149, "end": 195, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 153, "end": 194, "name": "dt.billing.foundation_and_discovery.usage"}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 198, "end": 218, "name": "by", "x": {"kind": "list", "pos": 202, "end": 218, "args": [
+            {"kind": "field", "pos": 203, "end": 217, "name": "dt.entity.host"}
+          ]}},
+          {"kind": "param", "pos": 220, "end": 231, "name": "union", "x": {"kind": "boolean", "pos": 227, "end": 231, "text": "true", "value": "true"}},
+          {"kind": "param", "pos": 233, "end": 247, "name": "from", "x": {"kind": "binary", "pos": 239, "end": 247, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 239, "end": 244, "name": "now"},
+            {"kind": "duration", "pos": 245, "end": 247, "text": "9d"}
+          ]}},
+          {"kind": "param", "pos": 249, "end": 262, "name": "interval", "x": {"kind": "duration", "pos": 259, "end": 262, "text": "24h"}}
+        ]},
+        {"name": "fields", "pos": 265, "end": 399, "args": [
+          {"kind": "field", "pos": 272, "end": 286, "name": "dt.entity.host"},
+          {"kind": "alias", "pos": 288, "end": 321, "name": "full_stack", "x": {"kind": "call", "pos": 301, "end": 321, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 310, "end": 320, "name": "full_stack"}
+          ]}},
+          {"kind": "alias", "pos": 323, "end": 364, "name": "infrastructure", "x": {"kind": "call", "pos": 340, "end": 364, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 349, "end": 363, "name": "infrastructure"}
+          ]}},
+          {"kind": "alias", "pos": 366, "end": 399, "name": "foundation", "x": {"kind": "call", "pos": 379, "end": 399, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 388, "end": 398, "name": "foundation"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 402, "end": 414, "args": [
+          {"kind": "number", "pos": 408, "end": 414, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-log-pipeline-records",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/log_pipeline_records_request.json",
+      "input": "timeseries records = sum(dt.sfm.openpipeline.pipelines_out.records), by: {configuration, bucket_name, pipeline_id, dt.openpipeline.source}, from: now()-9d, interval: 24h | filter configuration == \"logs\" | fields configuration, bucket_name, pipeline_id, dt.openpipeline.source, records = arraySum(records) | limit 100000",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 169, "args": [
+          {"kind": "alias", "pos": 11, "end": 67, "name": "records", "x": {"kind": "call", "pos": 21, "end": 67, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 25, "end": 66, "name": "dt.sfm.openpipeline.pipelines_out.records"}
+          ]}},
+          {"kind": "param", "pos": 69, "end": 138, "name": "by", "x": {"kind": "list", "pos": 73, "end": 138, "args": [
+            {"kind": "field", "pos": 74, "end": 87, "name": "configuration"},
+            {"kind": "field", "pos": 89, "end": 100, "name": "bucket_name"},
+            {"kind": "field", "pos": 102, "end": 113, "name": "pipeline_id"},
+            {"kind": "field", "pos": 115, "end": 137, "name": "dt.openpipeline.source"}
+          ]}},
+          {"kind": "param", "pos": 140, "end": 154, "name": "from", "x": {"kind": "binary", "pos": 146, "end": 154, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 146, "end": 151, "name": "now"},
+            {"kind": "duration", "pos": 152, "end": 154, "text": "9d"}
+          ]}},
+          {"kind": "param", "pos": 156, "end": 169, "name": "interval", "x": {"kind": "duration", "pos": 166, "end": 169, "text": "24h"}}
+        ]},
+        {"name": "filter", "pos": 172, "end": 202, "args": [
+          {"kind": "binary", "pos": 179, "end": 202, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 179, "end": 192, "name": "configuration"},
+            {"kind": "string", "pos": 196, "end": 202, "text": "\"logs\"", "value": "logs"}
+          ]}
+        ]},
+        {"name": "fields", "pos": 205, "end": 304, "args": [
+          {"kind": "field", "pos": 212, "end": 225, "name": "configuration"},
+          {"kind": "field", "pos": 227, "end": 238, "name": "bucket_name"},
+          {"kind": "field", "pos": 240, "end": 251, "name": "pipeline_id"},
+          {"kind": "field", "pos": 253, "end": 275, "name": "dt.openpipeline.source"},
+          {"kind": "alias", "pos": 277, "end": 304, "name": "records", "x": {"kind": "call", "pos": 287, "end": 304, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 296, "end": 303, "name": "records"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 307, "end": 319, "args": [
+          {"kind": "number", "pos": 313, "end": 319, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-log-records-by-service",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/log_records_by_service_request.json",
+      "input": "timeseries records = sum(dt.log.status_per_entity_count), by: {service.name, status, orig.dt.system.bucket, dt.openpipeline.source}, from: now()-9d, interval: 24h | fields service.name, status, orig.dt.system.bucket, dt.openpipeline.source, records = arraySum(records) | limit 100000",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 162, "args": [
+          {"kind": "alias", "pos": 11, "end": 56, "name": "records", "x": {"kind": "call", "pos": 21, "end": 56, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 25, "end": 55, "name": "dt.log.status_per_entity_count"}
+          ]}},
+          {"kind": "param", "pos": 58, "end": 131, "name": "by", "x": {"kind": "list", "pos": 62, "end": 131, "args": [
+            {"kind": "field", "pos": 63, "end": 75, "name": "service.name"},
+            {"kind": "field", "pos": 77, "end": 83, "name": "status"},
+            {"kind": "field", "pos": 85, "end": 106, "name": "orig.dt.system.bucket"},
+            {"kind": "field", "pos": 108, "end": 130, "name": "dt.openpipeline.source"}
+          ]}},
+          {"kind": "param", "pos": 133, "end": 147, "name": "from", "x": {"kind": "binary", "pos": 139, "end": 147, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 139, "end": 144, "name": "now"},
+            {"kind": "duration", "pos": 145, "end": 147, "text": "9d"}
+          ]}},
+          {"kind": "param", "pos": 149, "end": 162, "name": "interval", "x": {"kind": "duration", "pos": 159, "end": 162, "text": "24h"}}
+        ]},
+        {"name": "fields", "pos": 165, "end": 268, "args": [
+          {"kind": "field", "pos": 172, "end": 184, "name": "service.name"},
+          {"kind": "field", "pos": 186, "end": 192, "name": "status"},
+          {"kind": "field", "pos": 194, "end": 215, "name": "orig.dt.system.bucket"},
+          {"kind": "field", "pos": 217, "end": 239, "name": "dt.openpipeline.source"},
+          {"kind": "alias", "pos": 241, "end": 268, "name": "records", "x": {"kind": "call", "pos": 251, "end": 268, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 260, "end": 267, "name": "records"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 271, "end": 283, "args": [
+          {"kind": "number", "pos": 277, "end": 283, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-log-volume-by-source",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/log_volume_by_source_request.json",
+      "input": "fetch logs, from: \"2026-12-20T15:15:00Z\", to: \"2026-12-20T15:30:00Z\", scanLimitGBytes: 1 | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {dt.system.bucket, log.source, service.name, loglevel, status} | sort records desc | limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 88, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 40, "name": "from", "x": {"kind": "string", "pos": 18, "end": 40, "text": "\"2026-12-20T15:15:00Z\"", "value": "2026-12-20T15:15:00Z"}},
+          {"kind": "param", "pos": 42, "end": 68, "name": "to", "x": {"kind": "string", "pos": 46, "end": 68, "text": "\"2026-12-20T15:30:00Z\"", "value": "2026-12-20T15:30:00Z"}},
+          {"kind": "param", "pos": 70, "end": 88, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 87, "end": 88, "text": "1"}}
+        ]},
+        {"name": "summarize", "pos": 91, "end": 232, "args": [
+          {"kind": "list", "pos": 101, "end": 164, "args": [
+            {"kind": "alias", "pos": 102, "end": 119, "name": "records", "x": {"kind": "call", "pos": 112, "end": 119, "name": "count"}},
+            {"kind": "alias", "pos": 121, "end": 163, "name": "content_bytes", "x": {"kind": "call", "pos": 137, "end": 163, "name": "sum", "args": [
+              {"kind": "call", "pos": 141, "end": 162, "name": "stringLength", "args": [
+                {"kind": "field", "pos": 154, "end": 161, "name": "content"}
+              ]}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 166, "end": 232, "name": "by", "x": {"kind": "list", "pos": 170, "end": 232, "args": [
+            {"kind": "field", "pos": 171, "end": 187, "name": "dt.system.bucket"},
+            {"kind": "field", "pos": 189, "end": 199, "name": "log.source"},
+            {"kind": "field", "pos": 201, "end": 213, "name": "service.name"},
+            {"kind": "field", "pos": 215, "end": 223, "name": "loglevel"},
+            {"kind": "field", "pos": 225, "end": 231, "name": "status"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 235, "end": 252, "args": [
+          {"kind": "order", "pos": 240, "end": 252, "dir": "desc", "x": {"kind": "field", "pos": 240, "end": 247, "name": "records"}}
+        ]},
+        {"name": "limit", "pos": 255, "end": 267, "args": [
+          {"kind": "number", "pos": 261, "end": 267, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-metric-series",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/metric_series_request.json",
+      "input": "metrics | summarize series = count(), by: {metric.key} | sort metric.key asc | limit 1000",
+      "dql": {"commands": [
+        {"name": "metrics", "pos": 0, "end": 7},
+        {"name": "summarize", "pos": 10, "end": 54, "args": [
+          {"kind": "alias", "pos": 20, "end": 36, "name": "series", "x": {"kind": "call", "pos": 29, "end": 36, "name": "count"}},
+          {"kind": "param", "pos": 38, "end": 54, "name": "by", "x": {"kind": "list", "pos": 42, "end": 54, "args": [
+            {"kind": "field", "pos": 43, "end": 53, "name": "metric.key"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 57, "end": 76, "args": [
+          {"kind": "order", "pos": 62, "end": 76, "dir": "asc", "x": {"kind": "field", "pos": 62, "end": 72, "name": "metric.key"}}
+        ]},
+        {"name": "limit", "pos": 79, "end": 89, "args": [
+          {"kind": "number", "pos": 85, "end": 89, "text": "1000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-query-execution-events",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_request.json",
+      "input": "fetch dt.system.events, scanLimitGBytes:1 | filter event.kind == \"QUERY_EXECUTION_EVENT\" | sort timestamp desc | limit 1000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 41, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 41, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 40, "end": 41, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 44, "end": 88, "args": [
+          {"kind": "binary", "pos": 51, "end": 88, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 51, "end": 61, "name": "event.kind"},
+            {"kind": "string", "pos": 65, "end": 88, "text": "\"QUERY_EXECUTION_EVENT\"", "value": "QUERY_EXECUTION_EVENT"}
+          ]}
+        ]},
+        {"name": "sort", "pos": 91, "end": 110, "args": [
+          {"kind": "order", "pos": 96, "end": 110, "dir": "desc", "x": {"kind": "field", "pos": 96, "end": 105, "name": "timestamp"}}
+        ]},
+        {"name": "limit", "pos": 113, "end": 123, "args": [
+          {"kind": "number", "pos": 119, "end": 123, "text": "1000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-query-spend-summary",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_spend_summary_request.json",
+      "input": "fetch dt.system.events, from: now()-35d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" and isNotNull(query_id) | dedup event.id | fields query_id, capability = event.type, billed_bytes = toLong(billed_bytes) | join [fetch dt.system.events, from: now()-35d | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fields query_id, query_string, table, bucket, source = client.source, app = client.application_context, context = client.client_context], on: {query_id}, kind: leftOuter, prefix: \"q.\" | summarize {queries = count(), billed_bytes = sum(billed_bytes)}, by: {capability, q.query_string, q.table, q.bucket, q.source, q.app, q.context} | sort billed_bytes desc | limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 59, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 39, "name": "from", "x": {"kind": "binary", "pos": 30, "end": 39, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 30, "end": 35, "name": "now"},
+            {"kind": "duration", "pos": 36, "end": 39, "text": "35d"}
+          ]}},
+          {"kind": "param", "pos": 41, "end": 59, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 58, "end": 59, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 62, "end": 128, "args": [
+          {"kind": "binary", "pos": 69, "end": 128, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 69, "end": 104, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 69, "end": 79, "name": "event.kind"},
+              {"kind": "string", "pos": 83, "end": 104, "text": "\"BILLING_USAGE_EVENT\"", "value": "BILLING_USAGE_EVENT"}
+            ]},
+            {"kind": "call", "pos": 109, "end": 128, "name": "isNotNull", "args": [
+              {"kind": "field", "pos": 119, "end": 127, "name": "query_id"}
+            ]}
+          ]}
+        ]},
+        {"name": "dedup", "pos": 131, "end": 145, "args": [
+          {"kind": "field", "pos": 137, "end": 145, "name": "event.id"}
+        ]},
+        {"name": "fields", "pos": 148, "end": 225, "args": [
+          {"kind": "field", "pos": 155, "end": 163, "name": "query_id"},
+          {"kind": "alias", "pos": 165, "end": 188, "name": "capability", "x": {"kind": "field", "pos": 178, "end": 188, "name": "event.type"}},
+          {"kind": "alias", "pos": 190, "end": 225, "name": "billed_bytes", "x": {"kind": "call", "pos": 205, "end": 225, "name": "toLong", "args": [
+            {"kind": "field", "pos": 212, "end": 224, "name": "billed_bytes"}
+          ]}}
+        ]},
+        {"name": "join", "pos": 228, "end": 506, "args": [
+          {"kind": "subquery", "pos": 233, "end": 459, "commands": [
+            {"name": "fetch", "pos": 234, "end": 273, "args": [
+              {"kind": "dataObject", "pos": 240, "end": 256, "name": "dt.system.events"},
+              {"kind": "param", "pos": 258, "end": 273, "name": "from", "x": {"kind": "binary", "pos": 264, "end": 273, "ops": ["-"], "args": [
+                {"kind": "call", "pos": 264, "end": 269, "name": "now"},
+                {"kind": "duration", "pos": 270, "end": 273, "text": "35d"}
+              ]}}
+            ]},
+            {"name": "filter", "pos": 276, "end": 320, "args": [
+              {"kind": "binary", "pos": 283, "end": 320, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 283, "end": 293, "name": "event.kind"},
+                {"kind": "string", "pos": 297, "end": 320, "text": "\"QUERY_EXECUTION_EVENT\"", "value": "QUERY_EXECUTION_EVENT"}
+              ]}
+            ]},
+            {"name": "fields", "pos": 323, "end": 458, "args": [
+              {"kind": "field", "pos": 330, "end": 338, "name": "query_id"},
+              {"kind": "field", "pos": 340, "end": 352, "name": "query_string"},
+              {"kind": "field", "pos": 354, "end": 359, "name": "table"},
+              {"kind": "field", "pos": 361, "end": 367, "name": "bucket"},
+              {"kind": "alias", "pos": 369, "end": 391, "name": "source", "x": {"kind": "field", "pos": 378, "end": 391, "name": "client.source"}},
+              {"kind": "alias", "pos": 393, "end": 425, "name": "app", "x": {"kind": "field", "pos": 399, "end": 425, "name": "client.application_context"}},
+              {"kind": "alias", "pos": 427, "end": 458, "name": "context", "x": {"kind": "field", "pos": 437, "end": 458, "name": "client.client_context"}}
+            ]}
+          ]},
+          {"kind": "param", "pos": 461, "end": 475, "name": "on", "x": {"kind": "list", "pos": 465, "end": 475, "args": [
+            {"kind": "field", "pos": 466, "end": 474, "name": "query_id"}
+          ]}},
+          {"kind": "param", "pos": 477, "end": 492, "name": "kind", "x": {"kind": "identifier", "pos": 483, "end": 492, "name": "leftOuter"}},
+          {"kind": "param", "pos": 494, "end": 506, "name": "prefix", "x": {"kind": "string", "pos": 502, "end": 506, "text": "\"q.\"", "value": "q."}}
+        ]},
+        {"name": "summarize", "pos": 509, "end": 653, "args": [
+          {"kind": "list", "pos": 519, "end": 572, "args": [
+            {"kind": "alias", "pos": 520, "end": 537, "name": "queries", "x": {"kind": "call", "pos": 530, "end": 537, "name": "count"}},
+            {"kind": "alias", "pos": 539, "end": 571, "name": "billed_bytes", "x": {"kind": "call", "pos": 554, "end": 571, "name": "sum", "args": [
+              {"kind": "field", "pos": 558, "end": 570, "name": "billed_bytes"}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 574, "end": 653, "name": "by", "x": {"kind": "list", "pos": 578, "end": 653, "args": [
+            {"kind": "field", "pos": 579, "end": 589, "name": "capability"},
+            {"kind": "field", "pos": 591, "end": 605, "name": "q.query_string"},
+            {"kind": "field", "pos": 607, "end": 614, "name": "q.table"},
+            {"kind": "field", "pos": 616, "end": 624, "name": "q.bucket"},
+            {"kind": "field", "pos": 626, "end": 634, "name": "q.source"},
+            {"kind": "field", "pos": 636, "end": 641, "name": "q.app"},
+            {"kind": "field", "pos": 643, "end": 652, "name": "q.context"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 656, "end": 678, "args": [
+          {"kind": "order", "pos": 661, "end": 678, "dir": "desc", "x": {"kind": "field", "pos": 661, "end": 673, "name": "billed_bytes"}}
+        ]},
+        {"name": "limit", "pos": 681, "end": 693, "args": [
+          {"kind": "number", "pos": 687, "end": 693, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-tvt-query-log-summary",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_log_summary_result.json",
+      "input": "fetch dt.system.events, from: now()-7d, scanLimitGBytes: 1 | filter event.kind == \"QUERY_EXECUTION_EVENT\" | fieldsAdd tvt_context = if(client.client_context == \"tvt\" or client.client_context == \"tvt-capture\", client.client_context) | summarize {runs = count(), first = min(timestamp), last = max(timestamp), users = countDistinct(user), failed = countIf(status != \"SUCCEEDED\"), scanned_bytes = sum(scanned_bytes)}, by: {query_string, table, client.source, client.application_context, tvt_context} | sort runs desc | limit 5000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 58, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 38, "name": "from", "x": {"kind": "binary", "pos": 30, "end": 38, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 30, "end": 35, "name": "now"},
+            {"kind": "duration", "pos": 36, "end": 38, "text": "7d"}
+          ]}},
+          {"kind": "param", "pos": 40, "end": 58, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 57, "end": 58, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 61, "end": 105, "args": [
+          {"kind": "binary", "pos": 68, "end": 105, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 68, "end": 78, "name": "event.kind"},
+            {"kind": "string", "pos": 82, "end": 105, "text": "\"QUERY_EXECUTION_EVENT\"", "value": "QUERY_EXECUTION_EVENT"}
+          ]}
+        ]},
+        {"name": "fieldsAdd", "pos": 108, "end": 231, "args": [
+          {"kind": "alias", "pos": 118, "end": 231, "name": "tvt_context", "x": {"kind": "call", "pos": 132, "end": 231, "name": "if", "args": [
+            {"kind": "binary", "pos": 135, "end": 207, "ops": ["or"], "args": [
+              {"kind": "binary", "pos": 135, "end": 165, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 135, "end": 156, "name": "client.client_context"},
+                {"kind": "string", "pos": 160, "end": 165, "text": "\"tvt\"", "value": "tvt"}
+              ]},
+              {"kind": "binary", "pos": 169, "end": 207, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 169, "end": 190, "name": "client.client_context"},
+                {"kind": "string", "pos": 194, "end": 207, "text": "\"tvt-capture\"", "value": "tvt-capture"}
+              ]}
+            ]},
+            {"kind": "field", "pos": 209, "end": 230, "name": "client.client_context"}
+          ]}}
+        ]},
+        {"name": "summarize", "pos": 234, "end": 496, "args": [
+          {"kind": "list", "pos": 244, "end": 413, "args": [
+            {"kind": "alias", "pos": 245, "end": 259, "name": "runs", "x": {"kind": "call", "pos": 252, "end": 259, "name": "count"}},
+            {"kind": "alias", "pos": 261, "end": 283, "name": "first", "x": {"kind": "call", "pos": 269, "end": 283, "name": "min", "args": [
+              {"kind": "field", "pos": 273, "end": 282, "name": "timestamp"}
+            ]}},
+            {"kind": "alias", "pos": 285, "end": 306, "name": "last", "x": {"kind": "call", "pos": 292, "end": 306, "name": "max", "args": [
+              {"kind": "field", "pos": 296, "end": 305, "name": "timestamp"}
+            ]}},
+            {"kind": "alias", "pos": 308, "end": 335, "name": "users", "x": {"kind": "call", "pos": 316, "end": 335, "name": "countDistinct", "args": [
+              {"kind": "field", "pos": 330, "end": 334, "name": "user"}
+            ]}},
+            {"kind": "alias", "pos": 337, "end": 376, "name": "failed", "x": {"kind": "call", "pos": 346, "end": 376, "name": "countIf", "args": [
+              {"kind": "binary", "pos": 354, "end": 375, "ops": ["!="], "args": [
+                {"kind": "field", "pos": 354, "end": 360, "name": "status"},
+                {"kind": "string", "pos": 364, "end": 375, "text": "\"SUCCEEDED\"", "value": "SUCCEEDED"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 378, "end": 412, "name": "scanned_bytes", "x": {"kind": "call", "pos": 394, "end": 412, "name": "sum", "args": [
+              {"kind": "field", "pos": 398, "end": 411, "name": "scanned_bytes"}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 415, "end": 496, "name": "by", "x": {"kind": "list", "pos": 419, "end": 496, "args": [
+            {"kind": "field", "pos": 420, "end": 432, "name": "query_string"},
+            {"kind": "field", "pos": 434, "end": 439, "name": "table"},
+            {"kind": "field", "pos": 441, "end": 454, "name": "client.source"},
+            {"kind": "field", "pos": 456, "end": 482, "name": "client.application_context"},
+            {"kind": "field", "pos": 484, "end": 495, "name": "tvt_context"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 499, "end": 513, "args": [
+          {"kind": "order", "pos": 504, "end": 513, "dir": "desc", "x": {"kind": "field", "pos": 504, "end": 508, "name": "runs"}}
+        ]},
+        {"name": "limit", "pos": 516, "end": 526, "args": [
+          {"kind": "number", "pos": 522, "end": 526, "text": "5000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-canonical-host-billing",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/host_billing_result.json",
+      "input": "timeseries from:now() - 9d, by:{dt.entity.host}, interval:24h, union:TRUE, {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}\n| fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation)\n| limit 100000",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 260, "args": [
+          {"kind": "param", "pos": 11, "end": 26, "name": "from", "x": {"kind": "binary", "pos": 16, "end": 26, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 16, "end": 21, "name": "now"},
+            {"kind": "duration", "pos": 24, "end": 26, "text": "9d"}
+          ]}},
+          {"kind": "param", "pos": 28, "end": 47, "name": "by", "x": {"kind": "list", "pos": 31, "end": 47, "args": [
+            {"kind": "field", "pos": 32, "end": 46, "name": "dt.entity.host"}
+          ]}},
+          {"kind": "param", "pos": 49, "end": 61, "name": "interval", "x": {"kind": "duration", "pos": 58, "end": 61, "text": "24h"}},
+          {"kind": "param", "pos": 63, "end": 73, "name": "union", "x": {"kind": "boolean", "pos": 69, "end": 73, "text": "TRUE", "value": "true"}},
+          {"kind": "list", "pos": 75, "end": 260, "args": [
+            {"kind": "alias", "pos": 76, "end": 132, "name": "full_stack", "x": {"kind": "call", "pos": 89, "end": 132, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 93, "end": 131, "name": "dt.billing.full_stack_monitoring.usage"}
+            ]}},
+            {"kind": "alias", "pos": 134, "end": 198, "name": "infrastructure", "x": {"kind": "call", "pos": 151, "end": 198, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 155, "end": 197, "name": "dt.billing.infrastructure_monitoring.usage"}
+            ]}},
+            {"kind": "alias", "pos": 200, "end": 259, "name": "foundation", "x": {"kind": "call", "pos": 213, "end": 259, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 217, "end": 258, "name": "dt.billing.foundation_and_discovery.usage"}
+            ]}}
+          ]}
+        ]},
+        {"name": "fields", "pos": 263, "end": 397, "args": [
+          {"kind": "field", "pos": 270, "end": 284, "name": "dt.entity.host"},
+          {"kind": "alias", "pos": 286, "end": 319, "name": "full_stack", "x": {"kind": "call", "pos": 299, "end": 319, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 308, "end": 318, "name": "full_stack"}
+          ]}},
+          {"kind": "alias", "pos": 321, "end": 362, "name": "infrastructure", "x": {"kind": "call", "pos": 338, "end": 362, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 347, "end": 361, "name": "infrastructure"}
+          ]}},
+          {"kind": "alias", "pos": 364, "end": 397, "name": "foundation", "x": {"kind": "call", "pos": 377, "end": 397, "name": "arraySum", "args": [
+            {"kind": "field", "pos": 386, "end": 396, "name": "foundation"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 400, "end": 412, "args": [
+          {"kind": "number", "pos": 406, "end": 412, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-canonical-query-spend-summary",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_spend_summary_result.json",
+      "input": "fetch dt.system.events, from:now() - 35d, scanLimitGBytes:1\n| filter event.kind == \"BILLING_USAGE_EVENT\" AND isNotNull(query_id)\n| dedup event.id\n| fields query_id, capability = event.type, billed_bytes = toLong(billed_bytes)\n| join \n\t[\n\t\tfetch dt.system.events, from:now() - 35d\n\t\t| filter event.kind == \"QUERY_EXECUTION_EVENT\"\n\t\t| fields query_id, query_string, table, bucket, source = client.source, app = client.application_context, context = client.client_context\n\t], kind:leftOuter, on:{query_id}, prefix:\"q.\"\n| summarize by:{capability, q.query_string, q.table, q.bucket, q.source, q.app, q.context}, {queries = count(), billed_bytes = sum(billed_bytes)}\n| sort billed_bytes desc\n| limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 59, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 40, "name": "from", "x": {"kind": "binary", "pos": 29, "end": 40, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 29, "end": 34, "name": "now"},
+            {"kind": "duration", "pos": 37, "end": 40, "text": "35d"}
+          ]}},
+          {"kind": "param", "pos": 42, "end": 59, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 58, "end": 59, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 62, "end": 128, "args": [
+          {"kind": "binary", "pos": 69, "end": 128, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 69, "end": 104, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 69, "end": 79, "name": "event.kind"},
+              {"kind": "string", "pos": 83, "end": 104, "text": "\"BILLING_USAGE_EVENT\"", "value": "BILLING_USAGE_EVENT"}
+            ]},
+            {"kind": "call", "pos": 109, "end": 128, "name": "isNotNull", "args": [
+              {"kind": "field", "pos": 119, "end": 127, "name": "query_id"}
+            ]}
+          ]}
+        ]},
+        {"name": "dedup", "pos": 131, "end": 145, "args": [
+          {"kind": "field", "pos": 137, "end": 145, "name": "event.id"}
+        ]},
+        {"name": "fields", "pos": 148, "end": 225, "args": [
+          {"kind": "field", "pos": 155, "end": 163, "name": "query_id"},
+          {"kind": "alias", "pos": 165, "end": 188, "name": "capability", "x": {"kind": "field", "pos": 178, "end": 188, "name": "event.type"}},
+          {"kind": "alias", "pos": 190, "end": 225, "name": "billed_bytes", "x": {"kind": "call", "pos": 205, "end": 225, "name": "toLong", "args": [
+            {"kind": "field", "pos": 212, "end": 224, "name": "billed_bytes"}
+          ]}}
+        ]},
+        {"name": "join", "pos": 228, "end": 515, "args": [
+          {"kind": "subquery", "pos": 235, "end": 471, "commands": [
+            {"name": "fetch", "pos": 239, "end": 279, "args": [
+              {"kind": "dataObject", "pos": 245, "end": 261, "name": "dt.system.events"},
+              {"kind": "param", "pos": 263, "end": 279, "name": "from", "x": {"kind": "binary", "pos": 268, "end": 279, "ops": ["-"], "args": [
+                {"kind": "call", "pos": 268, "end": 273, "name": "now"},
+                {"kind": "duration", "pos": 276, "end": 279, "text": "35d"}
+              ]}}
+            ]},
+            {"name": "filter", "pos": 284, "end": 328, "args": [
+              {"kind": "binary", "pos": 291, "end": 328, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 291, "end": 301, "name": "event.kind"},
+                {"kind": "string", "pos": 305, "end": 328, "text": "\"QUERY_EXECUTION_EVENT\"", "value": "QUERY_EXECUTION_EVENT"}
+              ]}
+            ]},
+            {"name": "fields", "pos": 333, "end": 468, "args": [
+              {"kind": "field", "pos": 340, "end": 348, "name": "query_id"},
+              {"kind": "field", "pos": 350, "end": 362, "name": "query_string"},
+              {"kind": "field", "pos": 364, "end": 369, "name": "table"},
+              {"kind": "field", "pos": 371, "end": 377, "name": "bucket"},
+              {"kind": "alias", "pos": 379, "end": 401, "name": "source", "x": {"kind": "field", "pos": 388, "end": 401, "name": "client.source"}},
+              {"kind": "alias", "pos": 403, "end": 435, "name": "app", "x": {"kind": "field", "pos": 409, "end": 435, "name": "client.application_context"}},
+              {"kind": "alias", "pos": 437, "end": 468, "name": "context", "x": {"kind": "field", "pos": 447, "end": 468, "name": "client.client_context"}}
+            ]}
+          ]},
+          {"kind": "param", "pos": 473, "end": 487, "name": "kind", "x": {"kind": "identifier", "pos": 478, "end": 487, "name": "leftOuter"}},
+          {"kind": "param", "pos": 489, "end": 502, "name": "on", "x": {"kind": "list", "pos": 492, "end": 502, "args": [
+            {"kind": "field", "pos": 493, "end": 501, "name": "query_id"}
+          ]}},
+          {"kind": "param", "pos": 504, "end": 515, "name": "prefix", "x": {"kind": "string", "pos": 511, "end": 515, "text": "\"q.\"", "value": "q."}}
+        ]},
+        {"name": "summarize", "pos": 518, "end": 661, "args": [
+          {"kind": "param", "pos": 528, "end": 606, "name": "by", "x": {"kind": "list", "pos": 531, "end": 606, "args": [
+            {"kind": "field", "pos": 532, "end": 542, "name": "capability"},
+            {"kind": "field", "pos": 544, "end": 558, "name": "q.query_string"},
+            {"kind": "field", "pos": 560, "end": 567, "name": "q.table"},
+            {"kind": "field", "pos": 569, "end": 577, "name": "q.bucket"},
+            {"kind": "field", "pos": 579, "end": 587, "name": "q.source"},
+            {"kind": "field", "pos": 589, "end": 594, "name": "q.app"},
+            {"kind": "field", "pos": 596, "end": 605, "name": "q.context"}
+          ]}},
+          {"kind": "list", "pos": 608, "end": 661, "args": [
+            {"kind": "alias", "pos": 609, "end": 626, "name": "queries", "x": {"kind": "call", "pos": 619, "end": 626, "name": "count"}},
+            {"kind": "alias", "pos": 628, "end": 660, "name": "billed_bytes", "x": {"kind": "call", "pos": 643, "end": 660, "name": "sum", "args": [
+              {"kind": "field", "pos": 647, "end": 659, "name": "billed_bytes"}
+            ]}}
+          ]}
+        ]},
+        {"name": "sort", "pos": 664, "end": 686, "args": [
+          {"kind": "order", "pos": 669, "end": 686, "dir": "desc", "x": {"kind": "field", "pos": 669, "end": 681, "name": "billed_bytes"}}
+        ]},
+        {"name": "limit", "pos": 689, "end": 701, "args": [
+          {"kind": "number", "pos": 695, "end": 701, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-canonical-metric-series",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/metric_series_result.json",
+      "input": "metrics\n| summarize by:{metric.key}, series = count()\n| sort metric.key\n| limit 1000",
+      "dql": {"commands": [
+        {"name": "metrics", "pos": 0, "end": 7},
+        {"name": "summarize", "pos": 10, "end": 53, "args": [
+          {"kind": "param", "pos": 20, "end": 35, "name": "by", "x": {"kind": "list", "pos": 23, "end": 35, "args": [
+            {"kind": "field", "pos": 24, "end": 34, "name": "metric.key"}
+          ]}},
+          {"kind": "alias", "pos": 37, "end": 53, "name": "series", "x": {"kind": "call", "pos": 46, "end": 53, "name": "count"}}
+        ]},
+        {"name": "sort", "pos": 56, "end": 71, "args": [
+          {"kind": "field", "pos": 61, "end": 71, "name": "metric.key"}
+        ]},
+        {"name": "limit", "pos": 74, "end": 84, "args": [
+          {"kind": "number", "pos": 80, "end": 84, "text": "1000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-canonical-billing-usage-summary",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/billing_usage_summary_result.json",
+      "input": "fetch dt.system.events, from:now() - 35d, scanLimitGBytes:1\n| filter event.kind == \"BILLING_USAGE_EVENT\"\n| dedup event.id\n| summarize by:{event.type, usage.bucket, monitoring_source, dt.smartscape.host}, {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}\n| sort event.type, usage.bucket\n| limit 100000",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 59, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 40, "name": "from", "x": {"kind": "binary", "pos": 29, "end": 40, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 29, "end": 34, "name": "now"},
+            {"kind": "duration", "pos": 37, "end": 40, "text": "35d"}
+          ]}},
+          {"kind": "param", "pos": 42, "end": 59, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 58, "end": 59, "text": "1"}}
+        ]},
+        {"name": "filter", "pos": 62, "end": 104, "args": [
+          {"kind": "binary", "pos": 69, "end": 104, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 69, "end": 79, "name": "event.kind"},
+            {"kind": "string", "pos": 83, "end": 104, "text": "\"BILLING_USAGE_EVENT\"", "value": "BILLING_USAGE_EVENT"}
+          ]}
+        ]},
+        {"name": "dedup", "pos": 107, "end": 121, "args": [
+          {"kind": "field", "pos": 113, "end": 121, "name": "event.id"}
+        ]},
+        {"name": "summarize", "pos": 124, "end": 406, "args": [
+          {"kind": "param", "pos": 134, "end": 202, "name": "by", "x": {"kind": "list", "pos": 137, "end": 202, "args": [
+            {"kind": "field", "pos": 138, "end": 148, "name": "event.type"},
+            {"kind": "field", "pos": 150, "end": 162, "name": "usage.bucket"},
+            {"kind": "field", "pos": 164, "end": 181, "name": "monitoring_source"},
+            {"kind": "field", "pos": 183, "end": 201, "name": "dt.smartscape.host"}
+          ]}},
+          {"kind": "list", "pos": 204, "end": 406, "args": [
+            {"kind": "alias", "pos": 205, "end": 221, "name": "events", "x": {"kind": "call", "pos": 214, "end": 221, "name": "count"}},
+            {"kind": "alias", "pos": 223, "end": 263, "name": "billed_bytes", "x": {"kind": "call", "pos": 238, "end": 263, "name": "sum", "args": [
+              {"kind": "call", "pos": 242, "end": 262, "name": "toLong", "args": [
+                {"kind": "field", "pos": 249, "end": 261, "name": "billed_bytes"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 265, "end": 303, "name": "data_points", "x": {"kind": "call", "pos": 279, "end": 303, "name": "sum", "args": [
+              {"kind": "call", "pos": 283, "end": 302, "name": "toLong", "args": [
+                {"kind": "field", "pos": 290, "end": 301, "name": "data_points"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 305, "end": 358, "name": "gibibyte_hours", "x": {"kind": "call", "pos": 322, "end": 358, "name": "sum", "args": [
+              {"kind": "call", "pos": 326, "end": 357, "name": "toDouble", "args": [
+                {"kind": "field", "pos": 335, "end": 356, "name": "billed_gibibyte_hours"}
+              ]}
+            ]}},
+            {"kind": "alias", "pos": 360, "end": 382, "name": "first", "x": {"kind": "call", "pos": 368, "end": 382, "name": "min", "args": [
+              {"kind": "field", "pos": 372, "end": 381, "name": "timestamp"}
+            ]}},
+            {"kind": "alias", "pos": 384, "end": 405, "name": "last", "x": {"kind": "call", "pos": 391, "end": 405, "name": "max", "args": [
+              {"kind": "field", "pos": 395, "end": 404, "name": "timestamp"}
+            ]}}
+          ]}
+        ]},
+        {"name": "sort", "pos": 409, "end": 438, "args": [
+          {"kind": "field", "pos": 414, "end": 424, "name": "event.type"},
+          {"kind": "field", "pos": 426, "end": 438, "name": "usage.bucket"}
+        ]},
+        {"name": "limit", "pos": 441, "end": 453, "args": [
+          {"kind": "number", "pos": 447, "end": 453, "text": "100000"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-span-ingest",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "timeseries ingest_size=sum(dt.sfm.spans.ingest.size), interval:1m, filter:in(licensing_type, \"*\", \"*\")| fields res= arrayAvg(ingest_size)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 102, "args": [
+          {"kind": "alias", "pos": 11, "end": 52, "name": "ingest_size", "x": {"kind": "call", "pos": 23, "end": 52, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 27, "end": 51, "name": "dt.sfm.spans.ingest.size"}
+          ]}},
+          {"kind": "param", "pos": 54, "end": 65, "name": "interval", "x": {"kind": "duration", "pos": 63, "end": 65, "text": "1m"}},
+          {"kind": "param", "pos": 67, "end": 102, "name": "filter", "x": {"kind": "call", "pos": 74, "end": 102, "name": "in", "args": [
+            {"kind": "field", "pos": 77, "end": 91, "name": "licensing_type"},
+            {"kind": "string", "pos": 93, "end": 96, "text": "\"*\"", "value": "*"},
+            {"kind": "string", "pos": 98, "end": 101, "text": "\"*\"", "value": "*"}
+          ]}}
+        ]},
+        {"name": "fields", "pos": 104, "end": 137, "args": [
+          {"kind": "alias", "pos": 111, "end": 137, "name": "res", "x": {"kind": "call", "pos": 116, "end": 137, "name": "arrayAvg", "args": [
+            {"kind": "field", "pos": 125, "end": 136, "name": "ingest_size"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-logs-startswith",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "fetch logs, from:now()-30m | filter startsWith(log.source, \"*\") | summarize n=count(), by:{log.source}",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 26, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 26, "name": "from", "x": {"kind": "binary", "pos": 17, "end": 26, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 17, "end": 22, "name": "now"},
+            {"kind": "duration", "pos": 23, "end": 26, "text": "30m"}
+          ]}}
+        ]},
+        {"name": "filter", "pos": 29, "end": 63, "args": [
+          {"kind": "call", "pos": 36, "end": 63, "name": "startsWith", "args": [
+            {"kind": "field", "pos": 47, "end": 57, "name": "log.source"},
+            {"kind": "string", "pos": 59, "end": 62, "text": "\"*\"", "value": "*"}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 66, "end": 102, "args": [
+          {"kind": "alias", "pos": 76, "end": 85, "name": "n", "x": {"kind": "call", "pos": 78, "end": 85, "name": "count"}},
+          {"kind": "param", "pos": 87, "end": 102, "name": "by", "x": {"kind": "list", "pos": 90, "end": 102, "args": [
+            {"kind": "field", "pos": 91, "end": 101, "name": "log.source"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-metrics-startswith",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "metrics | filter startsWith(metric.key, \"*\") | summarize series=count(), by:{metric.key} | sort metric.key asc",
+      "dql": {"commands": [
+        {"name": "metrics", "pos": 0, "end": 7},
+        {"name": "filter", "pos": 10, "end": 44, "args": [
+          {"kind": "call", "pos": 17, "end": 44, "name": "startsWith", "args": [
+            {"kind": "field", "pos": 28, "end": 38, "name": "metric.key"},
+            {"kind": "string", "pos": 40, "end": 43, "text": "\"*\"", "value": "*"}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 47, "end": 88, "args": [
+          {"kind": "alias", "pos": 57, "end": 71, "name": "series", "x": {"kind": "call", "pos": 64, "end": 71, "name": "count"}},
+          {"kind": "param", "pos": 73, "end": 88, "name": "by", "x": {"kind": "list", "pos": 76, "end": 88, "args": [
+            {"kind": "field", "pos": 77, "end": 87, "name": "metric.key"}
+          ]}}
+        ]},
+        {"name": "sort", "pos": 91, "end": 110, "args": [
+          {"kind": "order", "pos": 96, "end": 110, "dir": "asc", "x": {"kind": "field", "pos": 96, "end": 106, "name": "metric.key"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-billing-or-and",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "FETCH dt.system.events, scanLimitGBytes: -1, samplingRatio: 1, timeframe:\"2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z\" | filter event.kind == \"*\" | filter event.type == \"*\" OR (event.type == \"*\" AND event.billing.category == \"*\") | summarize billed_bytes_deduplicated = takeAny(billed_bytes), by:{event.id, event.type} | summarize totalBytes=toLong(sum(billed_bytes_deduplicated)), by:{event.type}",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 124, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 43, "name": "scanLimitGBytes", "x": {"kind": "unary", "pos": 41, "end": 43, "ops": ["-"], "x": {"kind": "number", "pos": 42, "end": 43, "text": "1"}}},
+          {"kind": "param", "pos": 45, "end": 61, "name": "samplingRatio", "x": {"kind": "number", "pos": 60, "end": 61, "text": "1"}},
+          {"kind": "param", "pos": 63, "end": 124, "name": "timeframe", "x": {"kind": "string", "pos": 73, "end": 124, "text": "\"2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z\"", "value": "2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z"}}
+        ]},
+        {"name": "filter", "pos": 127, "end": 151, "args": [
+          {"kind": "binary", "pos": 134, "end": 151, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 134, "end": 144, "name": "event.kind"},
+            {"kind": "string", "pos": 148, "end": 151, "text": "\"*\"", "value": "*"}
+          ]}
+        ]},
+        {"name": "filter", "pos": 154, "end": 235, "args": [
+          {"kind": "binary", "pos": 161, "end": 235, "ops": ["or"], "args": [
+            {"kind": "binary", "pos": 161, "end": 178, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 161, "end": 171, "name": "event.type"},
+              {"kind": "string", "pos": 175, "end": 178, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "group", "pos": 182, "end": 235, "x": {"kind": "binary", "pos": 183, "end": 234, "ops": ["and"], "args": [
+              {"kind": "binary", "pos": 183, "end": 200, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 183, "end": 193, "name": "event.type"},
+                {"kind": "string", "pos": 197, "end": 200, "text": "\"*\"", "value": "*"}
+              ]},
+              {"kind": "binary", "pos": 205, "end": 234, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 205, "end": 227, "name": "event.billing.category"},
+                {"kind": "string", "pos": 231, "end": 234, "text": "\"*\"", "value": "*"}
+              ]}
+            ]}}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 238, "end": 324, "args": [
+          {"kind": "alias", "pos": 248, "end": 297, "name": "billed_bytes_deduplicated", "x": {"kind": "call", "pos": 276, "end": 297, "name": "takeAny", "args": [
+            {"kind": "field", "pos": 284, "end": 296, "name": "billed_bytes"}
+          ]}},
+          {"kind": "param", "pos": 299, "end": 324, "name": "by", "x": {"kind": "list", "pos": 302, "end": 324, "args": [
+            {"kind": "field", "pos": 303, "end": 311, "name": "event.id"},
+            {"kind": "field", "pos": 313, "end": 323, "name": "event.type"}
+          ]}}
+        ]},
+        {"name": "summarize", "pos": 327, "end": 403, "args": [
+          {"kind": "alias", "pos": 337, "end": 386, "name": "totalBytes", "x": {"kind": "call", "pos": 348, "end": 386, "name": "toLong", "args": [
+            {"kind": "call", "pos": 355, "end": 385, "name": "sum", "args": [
+              {"kind": "field", "pos": 359, "end": 384, "name": "billed_bytes_deduplicated"}
+            ]}
+          ]}},
+          {"kind": "param", "pos": 388, "end": 403, "name": "by", "x": {"kind": "list", "pos": 391, "end": 403, "args": [
+            {"kind": "field", "pos": 392, "end": 402, "name": "event.type"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-billing-join",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "FETCH dt.system.events, scanLimitGBytes: -1, samplingRatio: 1, timeframe:\"2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z\" | filter event.kind == \"*\" | filter event.type == \"*\" OR event.type == \"*\" | join [fetch dt.system.buckets], kind:leftOuter, on: left[usage.event_bucket] == right[name] | filter (right.dt.system.table == \"*\") OR right.dt.system.table == \"*\" OR isNull(usage.event_bucket) | summarize billed_bytes_deduplicated = takeAny(billed_bytes), by:{event.id, event.type} | summarize totalBytes=toLong(sum(billed_bytes_deduplicated)), by:{event.type}",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 124, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"},
+          {"kind": "param", "pos": 24, "end": 43, "name": "scanLimitGBytes", "x": {"kind": "unary", "pos": 41, "end": 43, "ops": ["-"], "x": {"kind": "number", "pos": 42, "end": 43, "text": "1"}}},
+          {"kind": "param", "pos": 45, "end": 61, "name": "samplingRatio", "x": {"kind": "number", "pos": 60, "end": 61, "text": "1"}},
+          {"kind": "param", "pos": 63, "end": 124, "name": "timeframe", "x": {"kind": "string", "pos": 73, "end": 124, "text": "\"2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z\"", "value": "2026-12-19T21:00:00.000Z/2026-12-19T22:00:00.000Z"}}
+        ]},
+        {"name": "filter", "pos": 127, "end": 151, "args": [
+          {"kind": "binary", "pos": 134, "end": 151, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 134, "end": 144, "name": "event.kind"},
+            {"kind": "string", "pos": 148, "end": 151, "text": "\"*\"", "value": "*"}
+          ]}
+        ]},
+        {"name": "filter", "pos": 154, "end": 199, "args": [
+          {"kind": "binary", "pos": 161, "end": 199, "ops": ["or"], "args": [
+            {"kind": "binary", "pos": 161, "end": 178, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 161, "end": 171, "name": "event.type"},
+              {"kind": "string", "pos": 175, "end": 178, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "binary", "pos": 182, "end": 199, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 182, "end": 192, "name": "event.type"},
+              {"kind": "string", "pos": 196, "end": 199, "text": "\"*\"", "value": "*"}
+            ]}
+          ]}
+        ]},
+        {"name": "join", "pos": 202, "end": 293, "args": [
+          {"kind": "subquery", "pos": 207, "end": 232, "commands": [
+            {"name": "fetch", "pos": 208, "end": 231, "args": [
+              {"kind": "dataObject", "pos": 214, "end": 231, "name": "dt.system.buckets"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 234, "end": 248, "name": "kind", "x": {"kind": "identifier", "pos": 239, "end": 248, "name": "leftOuter"}},
+          {"kind": "param", "pos": 250, "end": 293, "name": "on", "x": {"kind": "binary", "pos": 254, "end": 293, "ops": ["=="], "args": [
+            {"kind": "index", "pos": 254, "end": 278, "x": {"kind": "identifier", "pos": 254, "end": 258, "name": "left"}, "args": [
+              {"kind": "field", "pos": 259, "end": 277, "name": "usage.event_bucket"}
+            ]},
+            {"kind": "index", "pos": 282, "end": 293, "x": {"kind": "identifier", "pos": 282, "end": 287, "name": "right"}, "args": [
+              {"kind": "field", "pos": 288, "end": 292, "name": "name"}
+            ]}
+          ]}}
+        ]},
+        {"name": "filter", "pos": 296, "end": 395, "args": [
+          {"kind": "binary", "pos": 303, "end": 395, "ops": ["or", "or"], "args": [
+            {"kind": "group", "pos": 303, "end": 333, "x": {"kind": "binary", "pos": 304, "end": 332, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 304, "end": 325, "name": "right.dt.system.table"},
+              {"kind": "string", "pos": 329, "end": 332, "text": "\"*\"", "value": "*"}
+            ]}},
+            {"kind": "binary", "pos": 337, "end": 365, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 337, "end": 358, "name": "right.dt.system.table"},
+              {"kind": "string", "pos": 362, "end": 365, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "call", "pos": 369, "end": 395, "name": "isNull", "args": [
+              {"kind": "field", "pos": 376, "end": 394, "name": "usage.event_bucket"}
+            ]}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 398, "end": 484, "args": [
+          {"kind": "alias", "pos": 408, "end": 457, "name": "billed_bytes_deduplicated", "x": {"kind": "call", "pos": 436, "end": 457, "name": "takeAny", "args": [
+            {"kind": "field", "pos": 444, "end": 456, "name": "billed_bytes"}
+          ]}},
+          {"kind": "param", "pos": 459, "end": 484, "name": "by", "x": {"kind": "list", "pos": 462, "end": 484, "args": [
+            {"kind": "field", "pos": 463, "end": 471, "name": "event.id"},
+            {"kind": "field", "pos": 473, "end": 483, "name": "event.type"}
+          ]}}
+        ]},
+        {"name": "summarize", "pos": 487, "end": 563, "args": [
+          {"kind": "alias", "pos": 497, "end": 546, "name": "totalBytes", "x": {"kind": "call", "pos": 508, "end": 546, "name": "toLong", "args": [
+            {"kind": "call", "pos": 515, "end": 545, "name": "sum", "args": [
+              {"kind": "field", "pos": 519, "end": 544, "name": "billed_bytes_deduplicated"}
+            ]}
+          ]}},
+          {"kind": "param", "pos": 548, "end": 563, "name": "by", "x": {"kind": "list", "pos": 551, "end": 563, "args": [
+            {"kind": "field", "pos": 552, "end": 562, "name": "event.type"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-billing-timeseries-default",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "timeseries { fullstack_gib_hours = sum(dt.billing.full_stack_monitoring.usage, default: 0), container_hours = sum(dt.billing.container_application_monitoring.usage, default: 0) }, from: \"2026-12-19T20:45:00.000Z\", to: \"2026-12-19T21:15:00.000Z\", interval: 15m, union: true | fieldsAdd fullstack_gib = fullstack_gib_hours[] * 4, container_count = container_hours[] * 4",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 272, "args": [
+          {"kind": "list", "pos": 11, "end": 178, "args": [
+            {"kind": "alias", "pos": 13, "end": 90, "name": "fullstack_gib_hours", "x": {"kind": "call", "pos": 35, "end": 90, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 39, "end": 77, "name": "dt.billing.full_stack_monitoring.usage"},
+              {"kind": "param", "pos": 79, "end": 89, "name": "default", "x": {"kind": "number", "pos": 88, "end": 89, "text": "0"}}
+            ]}},
+            {"kind": "alias", "pos": 92, "end": 176, "name": "container_hours", "x": {"kind": "call", "pos": 110, "end": 176, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 114, "end": 163, "name": "dt.billing.container_application_monitoring.usage"},
+              {"kind": "param", "pos": 165, "end": 175, "name": "default", "x": {"kind": "number", "pos": 174, "end": 175, "text": "0"}}
+            ]}}
+          ]},
+          {"kind": "param", "pos": 180, "end": 212, "name": "from", "x": {"kind": "string", "pos": 186, "end": 212, "text": "\"2026-12-19T20:45:00.000Z\"", "value": "2026-12-19T20:45:00.000Z"}},
+          {"kind": "param", "pos": 214, "end": 244, "name": "to", "x": {"kind": "string", "pos": 218, "end": 244, "text": "\"2026-12-19T21:15:00.000Z\"", "value": "2026-12-19T21:15:00.000Z"}},
+          {"kind": "param", "pos": 246, "end": 259, "name": "interval", "x": {"kind": "duration", "pos": 256, "end": 259, "text": "15m"}},
+          {"kind": "param", "pos": 261, "end": 272, "name": "union", "x": {"kind": "boolean", "pos": 268, "end": 272, "text": "true", "value": "true"}}
+        ]},
+        {"name": "fieldsAdd", "pos": 275, "end": 367, "args": [
+          {"kind": "alias", "pos": 285, "end": 326, "name": "fullstack_gib", "x": {"kind": "binary", "pos": 301, "end": 326, "ops": ["*"], "args": [
+            {"kind": "index", "pos": 301, "end": 322, "x": {"kind": "field", "pos": 301, "end": 320, "name": "fullstack_gib_hours"}},
+            {"kind": "number", "pos": 325, "end": 326, "text": "4"}
+          ]}},
+          {"kind": "alias", "pos": 328, "end": 367, "name": "container_count", "x": {"kind": "binary", "pos": 346, "end": 367, "ops": ["*"], "args": [
+            {"kind": "index", "pos": 346, "end": 363, "x": {"kind": "field", "pos": 346, "end": 361, "name": "container_hours"}},
+            {"kind": "number", "pos": 366, "end": 367, "text": "4"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-takeany",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | summarize quantity = takeAny(usage.quantity.billable), by:{event.id} | summarize total=sum(quantity)",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 22, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"}
+        ]},
+        {"name": "filter", "pos": 25, "end": 71, "args": [
+          {"kind": "binary", "pos": 32, "end": 71, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 32, "end": 49, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 32, "end": 42, "name": "event.kind"},
+              {"kind": "string", "pos": 46, "end": 49, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "binary", "pos": 54, "end": 71, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 54, "end": 64, "name": "event.type"},
+              {"kind": "string", "pos": 68, "end": 71, "text": "\"*\"", "value": "*"}
+            ]}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 74, "end": 142, "args": [
+          {"kind": "alias", "pos": 84, "end": 127, "name": "quantity", "x": {"kind": "call", "pos": 95, "end": 127, "name": "takeAny", "args": [
+            {"kind": "field", "pos": 103, "end": 126, "name": "usage.quantity.billable"}
+          ]}},
+          {"kind": "param", "pos": 129, "end": 142, "name": "by", "x": {"kind": "list", "pos": 132, "end": 142, "args": [
+            {"kind": "field", "pos": 133, "end": 141, "name": "event.id"}
+          ]}}
+        ]},
+        {"name": "summarize", "pos": 145, "end": 174, "args": [
+          {"kind": "alias", "pos": 155, "end": 174, "name": "total", "x": {"kind": "call", "pos": 161, "end": 174, "name": "sum", "args": [
+            {"kind": "field", "pos": 165, "end": 173, "name": "quantity"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-bin-totimestamp",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_execution_events_result.json",
+      "input": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" | filter bin(usage.start, 1h) == toTimestamp(\"2026-12-19T20:00:00Z\") | dedup event.id | summarize total = sum(usage.quantity.billable)",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 22, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"}
+        ]},
+        {"name": "filter", "pos": 25, "end": 71, "args": [
+          {"kind": "binary", "pos": 32, "end": 71, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 32, "end": 49, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 32, "end": 42, "name": "event.kind"},
+              {"kind": "string", "pos": 46, "end": 49, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "binary", "pos": 54, "end": 71, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 54, "end": 64, "name": "event.type"},
+              {"kind": "string", "pos": 68, "end": 71, "text": "\"*\"", "value": "*"}
+            ]}
+          ]}
+        ]},
+        {"name": "filter", "pos": 74, "end": 140, "args": [
+          {"kind": "binary", "pos": 81, "end": 140, "ops": ["=="], "args": [
+            {"kind": "call", "pos": 81, "end": 101, "name": "bin", "args": [
+              {"kind": "field", "pos": 85, "end": 96, "name": "usage.start"},
+              {"kind": "duration", "pos": 98, "end": 100, "text": "1h"}
+            ]},
+            {"kind": "call", "pos": 105, "end": 140, "name": "toTimestamp", "args": [
+              {"kind": "string", "pos": 117, "end": 139, "text": "\"2026-12-19T20:00:00Z\"", "value": "2026-12-19T20:00:00Z"}
+            ]}
+          ]}
+        ]},
+        {"name": "dedup", "pos": 143, "end": 157, "args": [
+          {"kind": "field", "pos": 149, "end": 157, "name": "event.id"}
+        ]},
+        {"name": "summarize", "pos": 160, "end": 206, "args": [
+          {"kind": "alias", "pos": 170, "end": 206, "name": "total", "x": {"kind": "call", "pos": 178, "end": 206, "name": "sum", "args": [
+            {"kind": "field", "pos": 182, "end": 205, "name": "usage.quantity.billable"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-davis-problems",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_log_summary_result.json",
+      "input": "fetch dt.davis.problems, from: now()-1m, to: now()\n  | filter isNull(dt.davis.is_duplicate) OR not(dt.davis.is_duplicate)\n  | filter event.status == \"*\"\n\n  | summarize count = count()",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 50, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 23, "name": "dt.davis.problems"},
+          {"kind": "param", "pos": 25, "end": 39, "name": "from", "x": {"kind": "binary", "pos": 31, "end": 39, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 31, "end": 36, "name": "now"},
+            {"kind": "duration", "pos": 37, "end": 39, "text": "1m"}
+          ]}},
+          {"kind": "param", "pos": 41, "end": 50, "name": "to", "x": {"kind": "call", "pos": 45, "end": 50, "name": "now"}}
+        ]},
+        {"name": "filter", "pos": 55, "end": 121, "args": [
+          {"kind": "binary", "pos": 62, "end": 121, "ops": ["or"], "args": [
+            {"kind": "call", "pos": 62, "end": 91, "name": "isNull", "args": [
+              {"kind": "field", "pos": 69, "end": 90, "name": "dt.davis.is_duplicate"}
+            ]},
+            {"kind": "unary", "pos": 95, "end": 121, "ops": ["not"], "x": {"kind": "group", "pos": 98, "end": 121, "x": {"kind": "field", "pos": 99, "end": 120, "name": "dt.davis.is_duplicate"}}}
+          ]}
+        ]},
+        {"name": "filter", "pos": 126, "end": 152, "args": [
+          {"kind": "binary", "pos": 133, "end": 152, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 133, "end": 145, "name": "event.status"},
+            {"kind": "string", "pos": 149, "end": 152, "text": "\"*\"", "value": "*"}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 158, "end": 183, "args": [
+          {"kind": "alias", "pos": 168, "end": 183, "name": "count", "x": {"kind": "call", "pos": 176, "end": 183, "name": "count"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-metrics-from",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_log_summary_result.json",
+      "input": "metrics from: now()-7d | limit 1",
+      "dql": {"commands": [
+        {"name": "metrics", "pos": 0, "end": 22, "args": [
+          {"kind": "param", "pos": 8, "end": 22, "name": "from", "x": {"kind": "binary", "pos": 14, "end": 22, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 14, "end": 19, "name": "now"},
+            {"kind": "duration", "pos": 20, "end": 22, "text": "7d"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 25, "end": 32, "args": [
+          {"kind": "number", "pos": 31, "end": 32, "text": "1"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-querylog-is-null-group",
+      "language": "dql",
+      "origin": "testdata/dynatrace/query/query_log_summary_result.json",
+      "input": "FETCH dt.system.events | filter event.kind == \"*\" AND event.type == \"*\" AND (billing_type == \"*\" OR isNull(billing_type)) | summarize billed_invocations = takeAny(billed_invocations), by:{event.id} | summarize total=toLong(sum(billed_invocations))",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 22, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 22, "name": "dt.system.events"}
+        ]},
+        {"name": "filter", "pos": 25, "end": 121, "args": [
+          {"kind": "binary", "pos": 32, "end": 121, "ops": ["and", "and"], "args": [
+            {"kind": "binary", "pos": 32, "end": 49, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 32, "end": 42, "name": "event.kind"},
+              {"kind": "string", "pos": 46, "end": 49, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "binary", "pos": 54, "end": 71, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 54, "end": 64, "name": "event.type"},
+              {"kind": "string", "pos": 68, "end": 71, "text": "\"*\"", "value": "*"}
+            ]},
+            {"kind": "group", "pos": 76, "end": 121, "x": {"kind": "binary", "pos": 77, "end": 120, "ops": ["or"], "args": [
+              {"kind": "binary", "pos": 77, "end": 96, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 77, "end": 89, "name": "billing_type"},
+                {"kind": "string", "pos": 93, "end": 96, "text": "\"*\"", "value": "*"}
+              ]},
+              {"kind": "call", "pos": 100, "end": 120, "name": "isNull", "args": [
+                {"kind": "field", "pos": 107, "end": 119, "name": "billing_type"}
+              ]}
+            ]}}
+          ]}
+        ]},
+        {"name": "summarize", "pos": 124, "end": 197, "args": [
+          {"kind": "alias", "pos": 134, "end": 182, "name": "billed_invocations", "x": {"kind": "call", "pos": 155, "end": 182, "name": "takeAny", "args": [
+            {"kind": "field", "pos": 163, "end": 181, "name": "billed_invocations"}
+          ]}},
+          {"kind": "param", "pos": 184, "end": 197, "name": "by", "x": {"kind": "list", "pos": 187, "end": 197, "args": [
+            {"kind": "field", "pos": 188, "end": 196, "name": "event.id"}
+          ]}}
+        ]},
+        {"name": "summarize", "pos": 200, "end": 247, "args": [
+          {"kind": "alias", "pos": 210, "end": 247, "name": "total", "x": {"kind": "call", "pos": 216, "end": 247, "name": "toLong", "args": [
+            {"kind": "call", "pos": 223, "end": 246, "name": "sum", "args": [
+              {"kind": "field", "pos": 227, "end": 245, "name": "billed_invocations"}
+            ]}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-sum",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries sum(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 33, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-avg",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 33, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-min",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries min(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 33, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "min", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-max",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries max(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 33, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "max", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-count",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries count(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 35, "args": [
+          {"kind": "call", "pos": 11, "end": 35, "name": "count", "args": [
+            {"kind": "metricKey", "pos": 17, "end": 34, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-by",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage), by: {dt.entity.host, host.name}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 66, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]},
+          {"kind": "param", "pos": 35, "end": 66, "name": "by", "x": {"kind": "list", "pos": 39, "end": 66, "args": [
+            {"kind": "field", "pos": 40, "end": 54, "name": "dt.entity.host"},
+            {"kind": "field", "pos": 56, "end": 65, "name": "host.name"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-filter-equality",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage), filter: host.name == \"web-1\"",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 63, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]},
+          {"kind": "param", "pos": 35, "end": 63, "name": "filter", "x": {"kind": "binary", "pos": 43, "end": 63, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 43, "end": 52, "name": "host.name"},
+            {"kind": "string", "pos": 56, "end": 63, "text": "\"web-1\"", "value": "web-1"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-filter-braces",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage), filter: {host.name == \"web-1\"}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 65, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]},
+          {"kind": "param", "pos": 35, "end": 65, "name": "filter", "x": {"kind": "list", "pos": 43, "end": 65, "args": [
+            {"kind": "binary", "pos": 44, "end": 64, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 44, "end": 53, "name": "host.name"},
+              {"kind": "string", "pos": 57, "end": 64, "text": "\"web-1\"", "value": "web-1"}
+            ]}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-filter-in-aggregation",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries errors = sum(dt.service.request.count, filter: http.response.status_code == 500), by: {service.name}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 111, "args": [
+          {"kind": "alias", "pos": 11, "end": 91, "name": "errors", "x": {"kind": "call", "pos": 20, "end": 91, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 24, "end": 48, "name": "dt.service.request.count"},
+            {"kind": "param", "pos": 50, "end": 90, "name": "filter", "x": {"kind": "binary", "pos": 58, "end": 90, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 58, "end": 83, "name": "http.response.status_code"},
+              {"kind": "number", "pos": 87, "end": 90, "text": "500"}
+            ]}}
+          ]}},
+          {"kind": "param", "pos": 93, "end": 111, "name": "by", "x": {"kind": "list", "pos": 97, "end": 111, "args": [
+            {"kind": "field", "pos": 98, "end": 110, "name": "service.name"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-interval-from",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries cpu = avg(dt.host.cpu.usage), by: {dt.entity.host}, interval: 5m, from: now()-2h, to: now()",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 102, "args": [
+          {"kind": "alias", "pos": 11, "end": 39, "name": "cpu", "x": {"kind": "call", "pos": 17, "end": 39, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 21, "end": 38, "name": "dt.host.cpu.usage"}
+          ]}},
+          {"kind": "param", "pos": 41, "end": 61, "name": "by", "x": {"kind": "list", "pos": 45, "end": 61, "args": [
+            {"kind": "field", "pos": 46, "end": 60, "name": "dt.entity.host"}
+          ]}},
+          {"kind": "param", "pos": 63, "end": 75, "name": "interval", "x": {"kind": "duration", "pos": 73, "end": 75, "text": "5m"}},
+          {"kind": "param", "pos": 77, "end": 91, "name": "from", "x": {"kind": "binary", "pos": 83, "end": 91, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 83, "end": 88, "name": "now"},
+            {"kind": "duration", "pos": 89, "end": 91, "text": "2h"}
+          ]}},
+          {"kind": "param", "pos": 93, "end": 102, "name": "to", "x": {"kind": "call", "pos": 97, "end": 102, "name": "now"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-from-relative",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage), from: -2h@h, to: @h",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 54, "args": [
+          {"kind": "call", "pos": 11, "end": 33, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"}
+          ]},
+          {"kind": "param", "pos": 35, "end": 46, "name": "from", "x": {"kind": "binary", "pos": 41, "end": 46, "ops": ["@"], "args": [
+            {"kind": "unary", "pos": 41, "end": 44, "ops": ["-"], "x": {"kind": "duration", "pos": 42, "end": 44, "text": "2h"}},
+            {"kind": "identifier", "pos": 45, "end": 46, "name": "h"}
+          ]}},
+          {"kind": "param", "pos": 48, "end": 54, "name": "to", "x": {"kind": "unary", "pos": 52, "end": 54, "ops": ["@"], "x": {"kind": "identifier", "pos": 53, "end": 54, "name": "h"}}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-ratio",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries ratio = sum(dt.service.request.failure_count) / sum(dt.service.request.count) * 100",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 94, "args": [
+          {"kind": "alias", "pos": 11, "end": 94, "name": "ratio", "x": {"kind": "binary", "pos": 19, "end": 94, "ops": ["/", "*"], "args": [
+            {"kind": "call", "pos": 19, "end": 56, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 23, "end": 55, "name": "dt.service.request.failure_count"}
+            ]},
+            {"kind": "call", "pos": 59, "end": 88, "name": "sum", "args": [
+              {"kind": "metricKey", "pos": 63, "end": 87, "name": "dt.service.request.count"}
+            ]},
+            {"kind": "number", "pos": 91, "end": 94, "text": "100"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-percentile",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries p99 = percentile(dt.service.request.response_time, 99), by: {service.name}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 85, "args": [
+          {"kind": "alias", "pos": 11, "end": 65, "name": "p99", "x": {"kind": "call", "pos": 17, "end": 65, "name": "percentile", "args": [
+            {"kind": "metricKey", "pos": 28, "end": 60, "name": "dt.service.request.response_time"},
+            {"kind": "number", "pos": 62, "end": 64, "text": "99"}
+          ]}},
+          {"kind": "param", "pos": 67, "end": 85, "name": "by", "x": {"kind": "list", "pos": 71, "end": 85, "args": [
+            {"kind": "field", "pos": 72, "end": 84, "name": "service.name"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-rollup-default-bucket",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg(dt.host.cpu.usage, rollup: max, default: 0), union: true, bucket: {\"default_metrics\"}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 100, "args": [
+          {"kind": "call", "pos": 11, "end": 58, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 32, "name": "dt.host.cpu.usage"},
+            {"kind": "param", "pos": 34, "end": 45, "name": "rollup", "x": {"kind": "identifier", "pos": 42, "end": 45, "name": "max"}},
+            {"kind": "param", "pos": 47, "end": 57, "name": "default", "x": {"kind": "number", "pos": 56, "end": 57, "text": "0"}}
+          ]},
+          {"kind": "param", "pos": 60, "end": 71, "name": "union", "x": {"kind": "boolean", "pos": 67, "end": 71, "text": "true", "value": "true"}},
+          {"kind": "param", "pos": 73, "end": 100, "name": "bucket", "x": {"kind": "list", "pos": 81, "end": 100, "args": [
+            {"kind": "string", "pos": 82, "end": 99, "text": "\"default_metrics\"", "value": "default_metrics"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-timeseries-quoted-key",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries sum(`my metric`), by: {`my dim`}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 43, "args": [
+          {"kind": "call", "pos": 11, "end": 27, "name": "sum", "args": [
+            {"kind": "metricKey", "pos": 15, "end": 26, "name": "my metric"}
+          ]},
+          {"kind": "param", "pos": 29, "end": 43, "name": "by", "x": {"kind": "list", "pos": 33, "end": 43, "args": [
+            {"kind": "field", "pos": 34, "end": 42, "name": "my dim"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-logs-filter-equality",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter loglevel == \"ERROR\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 39, "args": [
+          {"kind": "binary", "pos": 20, "end": 39, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 20, "end": 28, "name": "loglevel"},
+            {"kind": "string", "pos": 32, "end": 39, "text": "\"ERROR\"", "value": "ERROR"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-logs-filter-contains",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter contains(content, \"timeout\")",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 48, "args": [
+          {"kind": "call", "pos": 20, "end": 48, "name": "contains", "args": [
+            {"kind": "field", "pos": 29, "end": 36, "name": "content"},
+            {"kind": "string", "pos": 38, "end": 47, "text": "\"timeout\"", "value": "timeout"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-logs-filter-matches-phrase",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter matchesPhrase(content, \"connection refused\")",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 64, "args": [
+          {"kind": "call", "pos": 20, "end": 64, "name": "matchesPhrase", "args": [
+            {"kind": "field", "pos": 34, "end": 41, "name": "content"},
+            {"kind": "string", "pos": 43, "end": 63, "text": "\"connection refused\"", "value": "connection refused"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-logs-filter-and-or-not",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs, from: now()-1h | filter loglevel == \"ERROR\" and (contains(content, \"timeout\") or not matchesPhrase(content, \"health check\")) | limit 100",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 26, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 26, "name": "from", "x": {"kind": "binary", "pos": 18, "end": 26, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 18, "end": 23, "name": "now"},
+            {"kind": "duration", "pos": 24, "end": 26, "text": "1h"}
+          ]}}
+        ]},
+        {"name": "filter", "pos": 29, "end": 136, "args": [
+          {"kind": "binary", "pos": 36, "end": 136, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 36, "end": 55, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 36, "end": 44, "name": "loglevel"},
+              {"kind": "string", "pos": 48, "end": 55, "text": "\"ERROR\"", "value": "ERROR"}
+            ]},
+            {"kind": "group", "pos": 60, "end": 136, "x": {"kind": "binary", "pos": 61, "end": 135, "ops": ["or"], "args": [
+              {"kind": "call", "pos": 61, "end": 89, "name": "contains", "args": [
+                {"kind": "field", "pos": 70, "end": 77, "name": "content"},
+                {"kind": "string", "pos": 79, "end": 88, "text": "\"timeout\"", "value": "timeout"}
+              ]},
+              {"kind": "unary", "pos": 93, "end": 135, "ops": ["not"], "x": {"kind": "call", "pos": 97, "end": 135, "name": "matchesPhrase", "args": [
+                {"kind": "field", "pos": 111, "end": 118, "name": "content"},
+                {"kind": "string", "pos": 120, "end": 134, "text": "\"health check\"", "value": "health check"}
+              ]}}
+            ]}}
+          ]}
+        ]},
+        {"name": "limit", "pos": 139, "end": 148, "args": [
+          {"kind": "number", "pos": 145, "end": 148, "text": "100"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-logs-bucket",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs, bucket: {\"default_logs\"}, scanLimitGBytes: 10, samplingRatio: 100 | filter dt.system.bucket == \"default_logs\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 77, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 36, "name": "bucket", "x": {"kind": "list", "pos": 20, "end": 36, "args": [
+            {"kind": "string", "pos": 21, "end": 35, "text": "\"default_logs\"", "value": "default_logs"}
+          ]}},
+          {"kind": "param", "pos": 38, "end": 57, "name": "scanLimitGBytes", "x": {"kind": "number", "pos": 55, "end": 57, "text": "10"}},
+          {"kind": "param", "pos": 59, "end": 77, "name": "samplingRatio", "x": {"kind": "number", "pos": 74, "end": 77, "text": "100"}}
+        ]},
+        {"name": "filter", "pos": 80, "end": 121, "args": [
+          {"kind": "binary", "pos": 87, "end": 121, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 87, "end": 103, "name": "dt.system.bucket"},
+            {"kind": "string", "pos": 107, "end": 121, "text": "\"default_logs\"", "value": "default_logs"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-fieldsadd-array-arithmetic",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries cpu = avg(dt.host.cpu.usage) | fieldsAdd pct = cpu[] * 100, first = cpu[0], peak = arrayMax(cpu)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 39, "args": [
+          {"kind": "alias", "pos": 11, "end": 39, "name": "cpu", "x": {"kind": "call", "pos": 17, "end": 39, "name": "avg", "args": [
+            {"kind": "metricKey", "pos": 21, "end": 38, "name": "dt.host.cpu.usage"}
+          ]}}
+        ]},
+        {"name": "fieldsAdd", "pos": 42, "end": 107, "args": [
+          {"kind": "alias", "pos": 52, "end": 69, "name": "pct", "x": {"kind": "binary", "pos": 58, "end": 69, "ops": ["*"], "args": [
+            {"kind": "index", "pos": 58, "end": 63, "x": {"kind": "field", "pos": 58, "end": 61, "name": "cpu"}},
+            {"kind": "number", "pos": 66, "end": 69, "text": "100"}
+          ]}},
+          {"kind": "alias", "pos": 71, "end": 85, "name": "first", "x": {"kind": "index", "pos": 79, "end": 85, "x": {"kind": "field", "pos": 79, "end": 82, "name": "cpu"}, "args": [
+            {"kind": "number", "pos": 83, "end": 84, "text": "0"}
+          ]}},
+          {"kind": "alias", "pos": 87, "end": 107, "name": "peak", "x": {"kind": "call", "pos": 94, "end": 107, "name": "arrayMax", "args": [
+            {"kind": "field", "pos": 103, "end": 106, "name": "cpu"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-join-on-list",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | join [fetch spans | fields trace_id, duration], on: {trace_id}, kind: leftOuter, prefix: \"span.\" | fields content, span.duration",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "join", "pos": 13, "end": 109, "args": [
+          {"kind": "subquery", "pos": 18, "end": 59, "commands": [
+            {"name": "fetch", "pos": 19, "end": 30, "args": [
+              {"kind": "dataObject", "pos": 25, "end": 30, "name": "spans"}
+            ]},
+            {"name": "fields", "pos": 33, "end": 58, "args": [
+              {"kind": "field", "pos": 40, "end": 48, "name": "trace_id"},
+              {"kind": "field", "pos": 50, "end": 58, "name": "duration"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 61, "end": 75, "name": "on", "x": {"kind": "list", "pos": 65, "end": 75, "args": [
+            {"kind": "field", "pos": 66, "end": 74, "name": "trace_id"}
+          ]}},
+          {"kind": "param", "pos": 77, "end": 92, "name": "kind", "x": {"kind": "identifier", "pos": 83, "end": 92, "name": "leftOuter"}},
+          {"kind": "param", "pos": 94, "end": 109, "name": "prefix", "x": {"kind": "string", "pos": 102, "end": 109, "text": "\"span.\"", "value": "span."}}
+        ]},
+        {"name": "fields", "pos": 112, "end": 141, "args": [
+          {"kind": "field", "pos": 119, "end": 126, "name": "content"},
+          {"kind": "field", "pos": 128, "end": 141, "name": "span.duration"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-join-left-right",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | join [fetch dt.entity.host], on: left[dt.entity.host] == right[id], fields: {entity.name}, executionOrder: leftFirst",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "join", "pos": 13, "end": 129, "args": [
+          {"kind": "subquery", "pos": 18, "end": 40, "commands": [
+            {"name": "fetch", "pos": 19, "end": 39, "args": [
+              {"kind": "dataObject", "pos": 25, "end": 39, "name": "dt.entity.host"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 42, "end": 79, "name": "on", "x": {"kind": "binary", "pos": 46, "end": 79, "ops": ["=="], "args": [
+            {"kind": "index", "pos": 46, "end": 66, "x": {"kind": "identifier", "pos": 46, "end": 50, "name": "left"}, "args": [
+              {"kind": "field", "pos": 51, "end": 65, "name": "dt.entity.host"}
+            ]},
+            {"kind": "index", "pos": 70, "end": 79, "x": {"kind": "identifier", "pos": 70, "end": 75, "name": "right"}, "args": [
+              {"kind": "field", "pos": 76, "end": 78, "name": "id"}
+            ]}
+          ]}},
+          {"kind": "param", "pos": 81, "end": 102, "name": "fields", "x": {"kind": "list", "pos": 89, "end": 102, "args": [
+            {"kind": "field", "pos": 90, "end": 101, "name": "entity.name"}
+          ]}},
+          {"kind": "param", "pos": 104, "end": 129, "name": "executionOrder", "x": {"kind": "identifier", "pos": 120, "end": 129, "name": "leftFirst"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-join-nested",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | joinNested spans = [fetch spans], on: {trace_id}",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "joinNested", "pos": 13, "end": 61, "args": [
+          {"kind": "alias", "pos": 24, "end": 45, "name": "spans", "x": {"kind": "subquery", "pos": 32, "end": 45, "commands": [
+            {"name": "fetch", "pos": 33, "end": 44, "args": [
+              {"kind": "dataObject", "pos": 39, "end": 44, "name": "spans"}
+            ]}
+          ]}},
+          {"kind": "param", "pos": 47, "end": 61, "name": "on", "x": {"kind": "list", "pos": 51, "end": 61, "args": [
+            {"kind": "field", "pos": 52, "end": 60, "name": "trace_id"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-lookup",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | lookup [fetch dt.entity.host | fields id, entity.name], sourceField: dt.entity.host, lookupField: id | fields lookup.entity.name",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "lookup", "pos": 13, "end": 113, "args": [
+          {"kind": "subquery", "pos": 20, "end": 67, "commands": [
+            {"name": "fetch", "pos": 21, "end": 41, "args": [
+              {"kind": "dataObject", "pos": 27, "end": 41, "name": "dt.entity.host"}
+            ]},
+            {"name": "fields", "pos": 44, "end": 66, "args": [
+              {"kind": "field", "pos": 51, "end": 53, "name": "id"},
+              {"kind": "field", "pos": 55, "end": 66, "name": "entity.name"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 69, "end": 96, "name": "sourceField", "x": {"kind": "field", "pos": 82, "end": 96, "name": "dt.entity.host"}},
+          {"kind": "param", "pos": 98, "end": 113, "name": "lookupField", "x": {"kind": "field", "pos": 111, "end": 113, "name": "id"}}
+        ]},
+        {"name": "fields", "pos": 116, "end": 141, "args": [
+          {"kind": "field", "pos": 123, "end": 141, "name": "lookup.entity.name"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-lookup-load",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | lookup [load \"/lookups/pricelist\"], sourceField: sku, lookupField: sku",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "lookup", "pos": 13, "end": 83, "args": [
+          {"kind": "subquery", "pos": 20, "end": 47, "commands": [
+            {"name": "load", "pos": 21, "end": 46, "args": [
+              {"kind": "string", "pos": 26, "end": 46, "text": "\"/lookups/pricelist\"", "value": "/lookups/pricelist"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 49, "end": 65, "name": "sourceField", "x": {"kind": "field", "pos": 62, "end": 65, "name": "sku"}},
+          {"kind": "param", "pos": 67, "end": 83, "name": "lookupField", "x": {"kind": "field", "pos": 80, "end": 83, "name": "sku"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-parse",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | parse content, \"LD 'status=' INT:status\" | filter status >= 500",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "parse", "pos": 13, "end": 53, "args": [
+          {"kind": "field", "pos": 19, "end": 26, "name": "content"},
+          {"kind": "string", "pos": 28, "end": 53, "text": "\"LD 'status=' INT:status\"", "value": "LD 'status=' INT:status"}
+        ]},
+        {"name": "filter", "pos": 56, "end": 76, "args": [
+          {"kind": "binary", "pos": 63, "end": 76, "ops": [">="], "args": [
+            {"kind": "field", "pos": 63, "end": 69, "name": "status"},
+            {"kind": "number", "pos": 73, "end": 76, "text": "500"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-parse-raw-string",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | parse content, \"\"\"JSON:record\"\"\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "parse", "pos": 13, "end": 45, "args": [
+          {"kind": "field", "pos": 19, "end": 26, "name": "content"},
+          {"kind": "string", "pos": 28, "end": 45, "text": "\"\"\"JSON:record\"\"\"", "value": "JSON:record"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-summarize",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | summarize errors = countIf(loglevel == \"ERROR\"), total = count(), by: {k8s.namespace.name, slot = bin(timestamp, 5m)}",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "summarize", "pos": 13, "end": 130, "args": [
+          {"kind": "alias", "pos": 23, "end": 60, "name": "errors", "x": {"kind": "call", "pos": 32, "end": 60, "name": "countIf", "args": [
+            {"kind": "binary", "pos": 40, "end": 59, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 40, "end": 48, "name": "loglevel"},
+              {"kind": "string", "pos": 52, "end": 59, "text": "\"ERROR\"", "value": "ERROR"}
+            ]}
+          ]}},
+          {"kind": "alias", "pos": 62, "end": 77, "name": "total", "x": {"kind": "call", "pos": 70, "end": 77, "name": "count"}},
+          {"kind": "param", "pos": 79, "end": 130, "name": "by", "x": {"kind": "list", "pos": 83, "end": 130, "args": [
+            {"kind": "field", "pos": 84, "end": 102, "name": "k8s.namespace.name"},
+            {"kind": "alias", "pos": 104, "end": 129, "name": "slot", "x": {"kind": "call", "pos": 111, "end": 129, "name": "bin", "args": [
+              {"kind": "field", "pos": 115, "end": 124, "name": "timestamp"},
+              {"kind": "duration", "pos": 126, "end": 128, "text": "5m"}
+            ]}}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-sort-limit",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | sort timestamp desc, loglevel asc, -toLong(status) | limit 100",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "sort", "pos": 13, "end": 63, "args": [
+          {"kind": "order", "pos": 18, "end": 32, "dir": "desc", "x": {"kind": "field", "pos": 18, "end": 27, "name": "timestamp"}},
+          {"kind": "order", "pos": 34, "end": 46, "dir": "asc", "x": {"kind": "field", "pos": 34, "end": 42, "name": "loglevel"}},
+          {"kind": "unary", "pos": 48, "end": 63, "ops": ["-"], "x": {"kind": "call", "pos": 49, "end": 63, "name": "toLong", "args": [
+            {"kind": "field", "pos": 56, "end": 62, "name": "status"}
+          ]}}
+        ]},
+        {"name": "limit", "pos": 66, "end": 75, "args": [
+          {"kind": "number", "pos": 72, "end": 75, "text": "100"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-append",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | append [fetch events | limit 10]",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "append", "pos": 13, "end": 45, "args": [
+          {"kind": "subquery", "pos": 20, "end": 45, "commands": [
+            {"name": "fetch", "pos": 21, "end": 33, "args": [
+              {"kind": "dataObject", "pos": 27, "end": 33, "name": "events"}
+            ]},
+            {"name": "limit", "pos": 36, "end": 44, "args": [
+              {"kind": "number", "pos": 42, "end": 44, "text": "10"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-make-timeseries",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | makeTimeseries count(), by: {loglevel}, interval: 1m",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "makeTimeseries", "pos": 13, "end": 65, "args": [
+          {"kind": "call", "pos": 28, "end": 35, "name": "count"},
+          {"kind": "param", "pos": 37, "end": 51, "name": "by", "x": {"kind": "list", "pos": 41, "end": 51, "args": [
+            {"kind": "field", "pos": 42, "end": 50, "name": "loglevel"}
+          ]}},
+          {"kind": "param", "pos": 53, "end": 65, "name": "interval", "x": {"kind": "duration", "pos": 63, "end": 65, "text": "1m"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-fields-commands",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fields timestamp, content, level = loglevel | fieldsRename source = log.source | fieldsRemove content | fieldsKeep timestamp, level | dedup level | expand tags | fieldsFlatten record | filterOut level == \"DEBUG\" | search \"timeout\" | fieldsSummary level | fieldsMove level",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fields", "pos": 13, "end": 56, "args": [
+          {"kind": "field", "pos": 20, "end": 29, "name": "timestamp"},
+          {"kind": "field", "pos": 31, "end": 38, "name": "content"},
+          {"kind": "alias", "pos": 40, "end": 56, "name": "level", "x": {"kind": "field", "pos": 48, "end": 56, "name": "loglevel"}}
+        ]},
+        {"name": "fieldsRename", "pos": 59, "end": 91, "args": [
+          {"kind": "alias", "pos": 72, "end": 91, "name": "source", "x": {"kind": "field", "pos": 81, "end": 91, "name": "log.source"}}
+        ]},
+        {"name": "fieldsRemove", "pos": 94, "end": 114, "args": [
+          {"kind": "field", "pos": 107, "end": 114, "name": "content"}
+        ]},
+        {"name": "fieldsKeep", "pos": 117, "end": 144, "args": [
+          {"kind": "field", "pos": 128, "end": 137, "name": "timestamp"},
+          {"kind": "field", "pos": 139, "end": 144, "name": "level"}
+        ]},
+        {"name": "dedup", "pos": 147, "end": 158, "args": [
+          {"kind": "field", "pos": 153, "end": 158, "name": "level"}
+        ]},
+        {"name": "expand", "pos": 161, "end": 172, "args": [
+          {"kind": "field", "pos": 168, "end": 172, "name": "tags"}
+        ]},
+        {"name": "fieldsFlatten", "pos": 175, "end": 195, "args": [
+          {"kind": "field", "pos": 189, "end": 195, "name": "record"}
+        ]},
+        {"name": "filterOut", "pos": 198, "end": 224, "args": [
+          {"kind": "binary", "pos": 208, "end": 224, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 208, "end": 213, "name": "level"},
+            {"kind": "string", "pos": 217, "end": 224, "text": "\"DEBUG\"", "value": "DEBUG"}
+          ]}
+        ]},
+        {"name": "search", "pos": 227, "end": 243, "args": [
+          {"kind": "string", "pos": 234, "end": 243, "text": "\"timeout\"", "value": "timeout"}
+        ]},
+        {"name": "fieldsSummary", "pos": 246, "end": 265, "args": [
+          {"kind": "field", "pos": 260, "end": 265, "name": "level"}
+        ]},
+        {"name": "fieldsMove", "pos": 268, "end": 284, "args": [
+          {"kind": "field", "pos": 279, "end": 284, "name": "level"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-data-record",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "data record(a = 1, b = \"x\"), record(a = 2, b = \"y\")",
+      "dql": {"commands": [
+        {"name": "data", "pos": 0, "end": 51, "args": [
+          {"kind": "call", "pos": 5, "end": 27, "name": "record", "args": [
+            {"kind": "alias", "pos": 12, "end": 17, "name": "a", "x": {"kind": "number", "pos": 16, "end": 17, "text": "1"}},
+            {"kind": "alias", "pos": 19, "end": 26, "name": "b", "x": {"kind": "string", "pos": 23, "end": 26, "text": "\"x\"", "value": "x"}}
+          ]},
+          {"kind": "call", "pos": 29, "end": 51, "name": "record", "args": [
+            {"kind": "alias", "pos": 36, "end": 41, "name": "a", "x": {"kind": "number", "pos": 40, "end": 41, "text": "2"}},
+            {"kind": "alias", "pos": 43, "end": 50, "name": "b", "x": {"kind": "string", "pos": 47, "end": 50, "text": "\"y\"", "value": "y"}}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-describe",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "describe logs",
+      "dql": {"commands": [
+        {"name": "describe", "pos": 0, "end": 13, "args": [
+          {"kind": "dataObject", "pos": 9, "end": 13, "name": "logs"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-load",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "load \"/lookups/pricelist\"",
+      "dql": {"commands": [
+        {"name": "load", "pos": 0, "end": 25, "args": [
+          {"kind": "string", "pos": 5, "end": 25, "text": "\"/lookups/pricelist\"", "value": "/lookups/pricelist"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-fields-snapshot",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fieldsSnapshot logs, by: {host.name}",
+      "dql": {"commands": [
+        {"name": "fieldsSnapshot", "pos": 0, "end": 36, "args": [
+          {"kind": "dataObject", "pos": 15, "end": 19, "name": "logs"},
+          {"kind": "param", "pos": 21, "end": 36, "name": "by", "x": {"kind": "list", "pos": 25, "end": 36, "args": [
+            {"kind": "field", "pos": 26, "end": 35, "name": "host.name"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-metrics-filter-key",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "metrics | filter metric.key == \"dt.host.cpu.usage\" or in(metric.key, \"dt.host.memory.usage\") | limit 10",
+      "dql": {"commands": [
+        {"name": "metrics", "pos": 0, "end": 7},
+        {"name": "filter", "pos": 10, "end": 92, "args": [
+          {"kind": "binary", "pos": 17, "end": 92, "ops": ["or"], "args": [
+            {"kind": "binary", "pos": 17, "end": 50, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 17, "end": 27, "name": "metric.key"},
+              {"kind": "string", "pos": 31, "end": 50, "text": "\"dt.host.cpu.usage\"", "value": "dt.host.cpu.usage"}
+            ]},
+            {"kind": "call", "pos": 54, "end": 92, "name": "in", "args": [
+              {"kind": "field", "pos": 57, "end": 67, "name": "metric.key"},
+              {"kind": "string", "pos": 69, "end": 91, "text": "\"dt.host.memory.usage\"", "value": "dt.host.memory.usage"}
+            ]}
+          ]}
+        ]},
+        {"name": "limit", "pos": 95, "end": 103, "args": [
+          {"kind": "number", "pos": 101, "end": 103, "text": "10"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-unknown-command",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | frobnicate content, depth: 2 | limit 1",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "frobnicate", "unknown": true, "pos": 13, "end": 41, "args": [
+          {"kind": "field", "pos": 24, "end": 31, "name": "content"},
+          {"kind": "param", "pos": 33, "end": 41, "name": "depth", "x": {"kind": "number", "pos": 40, "end": 41, "text": "2"}}
+        ]},
+        {"name": "limit", "pos": 44, "end": 51, "args": [
+          {"kind": "number", "pos": 50, "end": 51, "text": "1"}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-no-data-source",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "filter loglevel == \"ERROR\"",
+      "dql": {"commands": [
+        {"name": "filter", "pos": 0, "end": 26, "args": [
+          {"kind": "binary", "pos": 7, "end": 26, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 7, "end": 15, "name": "loglevel"},
+            {"kind": "string", "pos": 19, "end": 26, "text": "\"ERROR\"", "value": "ERROR"}
+          ]}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-commands-in-any-case",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "FETCH logs | FILTER loglevel == \"ERROR\" AND NOT isNull(content) | SORT timestamp DESC",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 63, "args": [
+          {"kind": "binary", "pos": 20, "end": 63, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 20, "end": 39, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 20, "end": 28, "name": "loglevel"},
+              {"kind": "string", "pos": 32, "end": 39, "text": "\"ERROR\"", "value": "ERROR"}
+            ]},
+            {"kind": "unary", "pos": 44, "end": 63, "ops": ["not"], "x": {"kind": "call", "pos": 48, "end": 63, "name": "isNull", "args": [
+              {"kind": "field", "pos": 55, "end": 62, "name": "content"}
+            ]}}
+          ]}
+        ]},
+        {"name": "sort", "pos": 66, "end": 85, "args": [
+          {"kind": "order", "pos": 71, "end": 85, "dir": "desc", "x": {"kind": "field", "pos": 71, "end": 80, "name": "timestamp"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-empty",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "",
+      "dql": {}
+    },
+    {
+      "name": "dql-comments",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "// errors per namespace\nfetch logs /* every bucket */\n| filter loglevel == \"ERROR\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 24, "end": 34, "args": [
+          {"kind": "dataObject", "pos": 30, "end": 34, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 56, "end": 82, "args": [
+          {"kind": "binary", "pos": 63, "end": 82, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 63, "end": 71, "name": "loglevel"},
+            {"kind": "string", "pos": 75, "end": 82, "text": "\"ERROR\"", "value": "ERROR"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-literal-strings",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "data record(plain = \"a b\", escaped = \"say \\\"hi\\\"\\n\", raw = \"\"\"a \"quoted\" \\word\"\"\", empty = \"\")",
+      "dql": {"commands": [
+        {"name": "data", "pos": 0, "end": 94, "args": [
+          {"kind": "call", "pos": 5, "end": 94, "name": "record", "args": [
+            {"kind": "alias", "pos": 12, "end": 25, "name": "plain", "x": {"kind": "string", "pos": 20, "end": 25, "text": "\"a b\"", "value": "a b"}},
+            {"kind": "alias", "pos": 27, "end": 51, "name": "escaped", "x": {"kind": "string", "pos": 37, "end": 51, "text": "\"say \\\"hi\\\"\\n\"", "value": "say \"hi\"\n"}},
+            {"kind": "alias", "pos": 53, "end": 81, "name": "raw", "x": {"kind": "string", "pos": 59, "end": 81, "text": "\"\"\"a \"quoted\" \\word\"\"\"", "value": "a \"quoted\" \\word"}},
+            {"kind": "alias", "pos": 83, "end": 93, "name": "empty", "x": {"kind": "string", "pos": 91, "end": 93, "text": "\"\""}}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-literal-numbers",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "data record(whole = 90, fraction = 99.9, leading = .5, scientific = 2.4e2, hex = 0x1F)",
+      "dql": {"commands": [
+        {"name": "data", "pos": 0, "end": 86, "args": [
+          {"kind": "call", "pos": 5, "end": 86, "name": "record", "args": [
+            {"kind": "alias", "pos": 12, "end": 22, "name": "whole", "x": {"kind": "number", "pos": 20, "end": 22, "text": "90"}},
+            {"kind": "alias", "pos": 24, "end": 39, "name": "fraction", "x": {"kind": "number", "pos": 35, "end": 39, "text": "99.9"}},
+            {"kind": "alias", "pos": 41, "end": 53, "name": "leading", "x": {"kind": "number", "pos": 51, "end": 53, "text": ".5"}},
+            {"kind": "alias", "pos": 55, "end": 73, "name": "scientific", "x": {"kind": "number", "pos": 68, "end": 73, "text": "2.4e2"}},
+            {"kind": "alias", "pos": 75, "end": 85, "name": "hex", "x": {"kind": "number", "pos": 81, "end": 85, "text": "0x1F"}}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-literal-durations",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "data record(a = 10ns, b = 5us, c = 500ms, d = 5s, e = 1m, f = 1h, g = 30d, h = 2w, i = 1M, j = 3q, k = 1y)",
+      "dql": {"commands": [
+        {"name": "data", "pos": 0, "end": 106, "args": [
+          {"kind": "call", "pos": 5, "end": 106, "name": "record", "args": [
+            {"kind": "alias", "pos": 12, "end": 20, "name": "a", "x": {"kind": "duration", "pos": 16, "end": 20, "text": "10ns"}},
+            {"kind": "alias", "pos": 22, "end": 29, "name": "b", "x": {"kind": "duration", "pos": 26, "end": 29, "text": "5us"}},
+            {"kind": "alias", "pos": 31, "end": 40, "name": "c", "x": {"kind": "duration", "pos": 35, "end": 40, "text": "500ms"}},
+            {"kind": "alias", "pos": 42, "end": 48, "name": "d", "x": {"kind": "duration", "pos": 46, "end": 48, "text": "5s"}},
+            {"kind": "alias", "pos": 50, "end": 56, "name": "e", "x": {"kind": "duration", "pos": 54, "end": 56, "text": "1m"}},
+            {"kind": "alias", "pos": 58, "end": 64, "name": "f", "x": {"kind": "duration", "pos": 62, "end": 64, "text": "1h"}},
+            {"kind": "alias", "pos": 66, "end": 73, "name": "g", "x": {"kind": "duration", "pos": 70, "end": 73, "text": "30d"}},
+            {"kind": "alias", "pos": 75, "end": 81, "name": "h", "x": {"kind": "duration", "pos": 79, "end": 81, "text": "2w"}},
+            {"kind": "alias", "pos": 83, "end": 89, "name": "i", "x": {"kind": "duration", "pos": 87, "end": 89, "text": "1M"}},
+            {"kind": "alias", "pos": 91, "end": 97, "name": "j", "x": {"kind": "duration", "pos": 95, "end": 97, "text": "3q"}},
+            {"kind": "alias", "pos": 99, "end": 105, "name": "k", "x": {"kind": "duration", "pos": 103, "end": 105, "text": "1y"}}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-literal-boolean-null",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter sampled == true and dropped == FALSE and trace_id != null",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 77, "args": [
+          {"kind": "binary", "pos": 20, "end": 77, "ops": ["and", "and"], "args": [
+            {"kind": "binary", "pos": 20, "end": 35, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 20, "end": 27, "name": "sampled"},
+              {"kind": "boolean", "pos": 31, "end": 35, "text": "true", "value": "true"}
+            ]},
+            {"kind": "binary", "pos": 40, "end": 56, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 40, "end": 47, "name": "dropped"},
+              {"kind": "boolean", "pos": 51, "end": 56, "text": "FALSE", "value": "false"}
+            ]},
+            {"kind": "binary", "pos": 61, "end": 77, "ops": ["!="], "args": [
+              {"kind": "field", "pos": 61, "end": 69, "name": "trace_id"},
+              {"kind": "null", "pos": 73, "end": 77, "text": "null"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-literal-variable",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter host.name == $host and in(k8s.namespace.name, $namespace)",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 77, "args": [
+          {"kind": "binary", "pos": 20, "end": 77, "ops": ["and"], "args": [
+            {"kind": "binary", "pos": 20, "end": 38, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 20, "end": 29, "name": "host.name"},
+              {"kind": "variable", "pos": 33, "end": 38, "name": "$host"}
+            ]},
+            {"kind": "call", "pos": 43, "end": 77, "name": "in", "args": [
+              {"kind": "field", "pos": 46, "end": 64, "name": "k8s.namespace.name"},
+              {"kind": "variable", "pos": 66, "end": 76, "name": "$namespace"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-quoted-field",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter `my field` == 1 | fields `a.b-c`, `with \\` tick`",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 35, "args": [
+          {"kind": "binary", "pos": 20, "end": 35, "ops": ["=="], "args": [
+            {"kind": "field", "pos": 20, "end": 30, "name": "my field"},
+            {"kind": "number", "pos": 34, "end": 35, "text": "1"}
+          ]}
+        ]},
+        {"name": "fields", "pos": 38, "end": 68, "args": [
+          {"kind": "field", "pos": 45, "end": 52, "name": "a.b-c"},
+          {"kind": "field", "pos": 54, "end": 68, "name": "with ` tick"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-precedence",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fieldsAdd x = -a * b + c / d - e % f, y = a + 1 > b * 2 and not c == d or e xor f",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fieldsAdd", "pos": 13, "end": 94, "args": [
+          {"kind": "alias", "pos": 23, "end": 49, "name": "x", "x": {"kind": "binary", "pos": 27, "end": 49, "ops": ["+", "-"], "args": [
+            {"kind": "binary", "pos": 27, "end": 33, "ops": ["*"], "args": [
+              {"kind": "unary", "pos": 27, "end": 29, "ops": ["-"], "x": {"kind": "field", "pos": 28, "end": 29, "name": "a"}},
+              {"kind": "field", "pos": 32, "end": 33, "name": "b"}
+            ]},
+            {"kind": "binary", "pos": 36, "end": 41, "ops": ["/"], "args": [
+              {"kind": "field", "pos": 36, "end": 37, "name": "c"},
+              {"kind": "field", "pos": 40, "end": 41, "name": "d"}
+            ]},
+            {"kind": "binary", "pos": 44, "end": 49, "ops": ["%"], "args": [
+              {"kind": "field", "pos": 44, "end": 45, "name": "e"},
+              {"kind": "field", "pos": 48, "end": 49, "name": "f"}
+            ]}
+          ]}},
+          {"kind": "alias", "pos": 51, "end": 94, "name": "y", "x": {"kind": "binary", "pos": 55, "end": 94, "ops": ["or"], "args": [
+            {"kind": "binary", "pos": 55, "end": 83, "ops": ["and"], "args": [
+              {"kind": "binary", "pos": 55, "end": 68, "ops": [">"], "args": [
+                {"kind": "binary", "pos": 55, "end": 60, "ops": ["+"], "args": [
+                  {"kind": "field", "pos": 55, "end": 56, "name": "a"},
+                  {"kind": "number", "pos": 59, "end": 60, "text": "1"}
+                ]},
+                {"kind": "binary", "pos": 63, "end": 68, "ops": ["*"], "args": [
+                  {"kind": "field", "pos": 63, "end": 64, "name": "b"},
+                  {"kind": "number", "pos": 67, "end": 68, "text": "2"}
+                ]}
+              ]},
+              {"kind": "unary", "pos": 73, "end": 83, "ops": ["not"], "x": {"kind": "binary", "pos": 77, "end": 83, "ops": ["=="], "args": [
+                {"kind": "field", "pos": 77, "end": 78, "name": "c"},
+                {"kind": "field", "pos": 82, "end": 83, "name": "d"}
+              ]}}
+            ]},
+            {"kind": "binary", "pos": 87, "end": 94, "ops": ["xor"], "args": [
+              {"kind": "field", "pos": 87, "end": 88, "name": "e"},
+              {"kind": "field", "pos": 93, "end": 94, "name": "f"}
+            ]}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-flat-run",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter a == 1 or b == 2 or c == 3 or d == 4",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 56, "args": [
+          {"kind": "binary", "pos": 20, "end": 56, "ops": ["or", "or", "or"], "args": [
+            {"kind": "binary", "pos": 20, "end": 26, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 20, "end": 21, "name": "a"},
+              {"kind": "number", "pos": 25, "end": 26, "text": "1"}
+            ]},
+            {"kind": "binary", "pos": 30, "end": 36, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 30, "end": 31, "name": "b"},
+              {"kind": "number", "pos": 35, "end": 36, "text": "2"}
+            ]},
+            {"kind": "binary", "pos": 40, "end": 46, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 40, "end": 41, "name": "c"},
+              {"kind": "number", "pos": 45, "end": 46, "text": "3"}
+            ]},
+            {"kind": "binary", "pos": 50, "end": 56, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 50, "end": 51, "name": "d"},
+              {"kind": "number", "pos": 55, "end": 56, "text": "4"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-comparisons",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter a == 1 and b != 2 and c < 3 and d <= 4 and e > 5 and f >= 6",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 79, "args": [
+          {"kind": "binary", "pos": 20, "end": 79, "ops": ["and", "and", "and", "and", "and"], "args": [
+            {"kind": "binary", "pos": 20, "end": 26, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 20, "end": 21, "name": "a"},
+              {"kind": "number", "pos": 25, "end": 26, "text": "1"}
+            ]},
+            {"kind": "binary", "pos": 31, "end": 37, "ops": ["!="], "args": [
+              {"kind": "field", "pos": 31, "end": 32, "name": "b"},
+              {"kind": "number", "pos": 36, "end": 37, "text": "2"}
+            ]},
+            {"kind": "binary", "pos": 42, "end": 47, "ops": ["<"], "args": [
+              {"kind": "field", "pos": 42, "end": 43, "name": "c"},
+              {"kind": "number", "pos": 46, "end": 47, "text": "3"}
+            ]},
+            {"kind": "binary", "pos": 52, "end": 58, "ops": ["<="], "args": [
+              {"kind": "field", "pos": 52, "end": 53, "name": "d"},
+              {"kind": "number", "pos": 57, "end": 58, "text": "4"}
+            ]},
+            {"kind": "binary", "pos": 63, "end": 68, "ops": [">"], "args": [
+              {"kind": "field", "pos": 63, "end": 64, "name": "e"},
+              {"kind": "number", "pos": 67, "end": 68, "text": "5"}
+            ]},
+            {"kind": "binary", "pos": 73, "end": 79, "ops": [">="], "args": [
+              {"kind": "field", "pos": 73, "end": 74, "name": "f"},
+              {"kind": "number", "pos": 78, "end": 79, "text": "6"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-search",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter content ~ \"timeout\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 39, "args": [
+          {"kind": "binary", "pos": 20, "end": 39, "ops": ["~"], "args": [
+            {"kind": "field", "pos": 20, "end": 27, "name": "content"},
+            {"kind": "string", "pos": 30, "end": 39, "text": "\"timeout\"", "value": "timeout"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-in-subquery",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter dt.entity.host in [fetch dt.entity.host | filter managementZones == \"prod\" | fields id]",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 107, "args": [
+          {"kind": "binary", "pos": 20, "end": 107, "ops": ["in"], "args": [
+            {"kind": "field", "pos": 20, "end": 34, "name": "dt.entity.host"},
+            {"kind": "subquery", "pos": 38, "end": 107, "commands": [
+              {"name": "fetch", "pos": 39, "end": 59, "args": [
+                {"kind": "dataObject", "pos": 45, "end": 59, "name": "dt.entity.host"}
+              ]},
+              {"name": "filter", "pos": 62, "end": 94, "args": [
+                {"kind": "binary", "pos": 69, "end": 94, "ops": ["=="], "args": [
+                  {"kind": "field", "pos": 69, "end": 84, "name": "managementZones"},
+                  {"kind": "string", "pos": 88, "end": 94, "text": "\"prod\"", "value": "prod"}
+                ]}
+              ]},
+              {"name": "fields", "pos": 97, "end": 106, "args": [
+                {"kind": "field", "pos": 104, "end": 106, "name": "id"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-operator-alignment",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs, from: now()-1d@d, to: now()@d | fieldsAdd hour = timestamp@h, start = @d",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 41, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"},
+          {"kind": "param", "pos": 12, "end": 28, "name": "from", "x": {"kind": "binary", "pos": 18, "end": 28, "ops": ["-"], "args": [
+            {"kind": "call", "pos": 18, "end": 23, "name": "now"},
+            {"kind": "binary", "pos": 24, "end": 28, "ops": ["@"], "args": [
+              {"kind": "duration", "pos": 24, "end": 26, "text": "1d"},
+              {"kind": "identifier", "pos": 27, "end": 28, "name": "d"}
+            ]}
+          ]}},
+          {"kind": "param", "pos": 30, "end": 41, "name": "to", "x": {"kind": "binary", "pos": 34, "end": 41, "ops": ["@"], "args": [
+            {"kind": "call", "pos": 34, "end": 39, "name": "now"},
+            {"kind": "identifier", "pos": 40, "end": 41, "name": "d"}
+          ]}}
+        ]},
+        {"name": "fieldsAdd", "pos": 44, "end": 84, "args": [
+          {"kind": "alias", "pos": 54, "end": 72, "name": "hour", "x": {"kind": "binary", "pos": 61, "end": 72, "ops": ["@"], "args": [
+            {"kind": "field", "pos": 61, "end": 70, "name": "timestamp"},
+            {"kind": "identifier", "pos": 71, "end": 72, "name": "h"}
+          ]}},
+          {"kind": "alias", "pos": 74, "end": 84, "name": "start", "x": {"kind": "unary", "pos": 82, "end": 84, "ops": ["@"], "x": {"kind": "identifier", "pos": 83, "end": 84, "name": "d"}}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-parentheses-and-index",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fieldsAdd first = splitString(content, \" \")[0], nested = record[inner][name], both = (a + b)[0]",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fieldsAdd", "pos": 13, "end": 108, "args": [
+          {"kind": "alias", "pos": 23, "end": 59, "name": "first", "x": {"kind": "index", "pos": 31, "end": 59, "x": {"kind": "call", "pos": 31, "end": 56, "name": "splitString", "args": [
+            {"kind": "field", "pos": 43, "end": 50, "name": "content"},
+            {"kind": "string", "pos": 52, "end": 55, "text": "\" \"", "value": " "}
+          ]}, "args": [
+            {"kind": "number", "pos": 57, "end": 58, "text": "0"}
+          ]}},
+          {"kind": "alias", "pos": 61, "end": 89, "name": "nested", "x": {"kind": "index", "pos": 70, "end": 89, "x": {"kind": "index", "pos": 70, "end": 83, "x": {"kind": "field", "pos": 70, "end": 76, "name": "record"}, "args": [
+            {"kind": "field", "pos": 77, "end": 82, "name": "inner"}
+          ]}, "args": [
+            {"kind": "field", "pos": 84, "end": 88, "name": "name"}
+          ]}},
+          {"kind": "alias", "pos": 91, "end": 108, "name": "both", "x": {"kind": "index", "pos": 98, "end": 108, "x": {"kind": "group", "pos": 98, "end": 105, "x": {"kind": "binary", "pos": 99, "end": 104, "ops": ["+"], "args": [
+            {"kind": "field", "pos": 99, "end": 100, "name": "a"},
+            {"kind": "field", "pos": 103, "end": 104, "name": "b"}
+          ]}}, "args": [
+            {"kind": "number", "pos": 106, "end": 107, "text": "0"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-empty-argument",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fields a,, b",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fields", "pos": 13, "end": 25, "args": [
+          {"kind": "field", "pos": 20, "end": 21, "name": "a"},
+          {"kind": "opaque", "pos": 22, "end": 22, "reason": "empty"},
+          {"kind": "field", "pos": 24, "end": 25, "name": "b"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-missing-operand",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter loglevel ==",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 31, "args": [
+          {"kind": "opaque", "pos": 20, "end": 31, "text": "loglevel ==", "reason": "not an expression this parser reads"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-missing-operator",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter contains(content \"timeout\") and loglevel == \"ERROR\"",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 71, "args": [
+          {"kind": "binary", "pos": 20, "end": 71, "ops": ["and"], "args": [
+            {"kind": "call", "pos": 20, "end": 47, "name": "contains", "args": [
+              {"kind": "opaque", "pos": 29, "end": 46, "text": "content \"timeout\"", "reason": "not an expression this parser reads"}
+            ]},
+            {"kind": "binary", "pos": 52, "end": 71, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 52, "end": 60, "name": "loglevel"},
+              {"kind": "string", "pos": 64, "end": 71, "text": "\"ERROR\"", "value": "ERROR"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-number",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter duration > 1h30m or ratio < 1e-3 or size == 10kb",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 68, "args": [
+          {"kind": "binary", "pos": 20, "end": 68, "ops": ["or", "or"], "args": [
+            {"kind": "binary", "pos": 20, "end": 36, "ops": [">"], "args": [
+              {"kind": "field", "pos": 20, "end": 28, "name": "duration"},
+              {"kind": "opaque", "pos": 31, "end": 36, "text": "1h30m", "reason": "not a number or duration this parser reads"}
+            ]},
+            {"kind": "binary", "pos": 40, "end": 52, "ops": ["<"], "args": [
+              {"kind": "field", "pos": 40, "end": 45, "name": "ratio"},
+              {"kind": "binary", "pos": 48, "end": 52, "ops": ["-"], "args": [
+                {"kind": "opaque", "pos": 48, "end": 50, "text": "1e", "reason": "not a number or duration this parser reads"},
+                {"kind": "number", "pos": 51, "end": 52, "text": "3"}
+              ]}
+            ]},
+            {"kind": "binary", "pos": 56, "end": 68, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 56, "end": 60, "name": "size"},
+              {"kind": "opaque", "pos": 64, "end": 68, "text": "10kb", "reason": "not a number or duration this parser reads"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-bare-word-parameter",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | join [fetch spans], on: {trace_id}, kind: 1 + 1",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "join", "pos": 13, "end": 60, "args": [
+          {"kind": "subquery", "pos": 18, "end": 31, "commands": [
+            {"name": "fetch", "pos": 19, "end": 30, "args": [
+              {"kind": "dataObject", "pos": 25, "end": 30, "name": "spans"}
+            ]}
+          ]},
+          {"kind": "param", "pos": 33, "end": 47, "name": "on", "x": {"kind": "list", "pos": 37, "end": 47, "args": [
+            {"kind": "field", "pos": 38, "end": 46, "name": "trace_id"}
+          ]}},
+          {"kind": "param", "pos": 49, "end": 60, "name": "kind", "x": {"kind": "opaque", "pos": 55, "end": 60, "text": "1 + 1", "reason": "not a plain word"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-metric-key-variable",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries avg($metric), by: {dt.entity.host}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 45, "args": [
+          {"kind": "call", "pos": 11, "end": 23, "name": "avg", "args": [
+            {"kind": "opaque", "pos": 15, "end": 22, "text": "$metric", "reason": "metric key is not a plain name"}
+          ]},
+          {"kind": "param", "pos": 25, "end": 45, "name": "by", "x": {"kind": "list", "pos": 29, "end": 45, "args": [
+            {"kind": "field", "pos": 30, "end": 44, "name": "dt.entity.host"}
+          ]}}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-opaque-metric-key-expression",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries sum(toLong(dt.host.cpu.usage))",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 41, "args": [
+          {"kind": "call", "pos": 11, "end": 41, "name": "sum", "args": [
+            {"kind": "opaque", "pos": 15, "end": 40, "text": "toLong(dt.host.cpu.usage)", "reason": "metric key is not a plain name"}
+          ]}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-opaque-data-object-variable",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch $table | limit 10",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 12, "args": [
+          {"kind": "opaque", "pos": 6, "end": 12, "text": "$table", "reason": "data object is not a plain name"}
+        ]},
+        {"name": "limit", "pos": 15, "end": 23, "args": [
+          {"kind": "number", "pos": 21, "end": 23, "text": "10"}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-opaque-data-object-trailing",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs from:-1h",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 19, "args": [
+          {"kind": "opaque", "pos": 6, "end": 19, "text": "logs from:-1h", "reason": "data object is not a plain name"}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-opaque-not-a-pipeline",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries cpu = avg(dt.host.cpu.usage) * [100]",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 47, "args": [
+          {"kind": "alias", "pos": 11, "end": 47, "name": "cpu", "x": {"kind": "binary", "pos": 17, "end": 47, "ops": ["*"], "args": [
+            {"kind": "call", "pos": 17, "end": 39, "name": "avg", "args": [
+              {"kind": "metricKey", "pos": 21, "end": 38, "name": "dt.host.cpu.usage"}
+            ]},
+            {"kind": "opaque", "pos": 42, "end": 47, "text": "[100]", "reason": "not a pipeline this parser reads"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-subscript",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fieldsAdd part = arr[1: 3]",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fieldsAdd", "pos": 13, "end": 39, "args": [
+          {"kind": "alias", "pos": 23, "end": 39, "name": "part", "x": {"kind": "index", "pos": 30, "end": 39, "x": {"kind": "field", "pos": 30, "end": 33, "name": "arr"}, "args": [
+            {"kind": "opaque", "pos": 34, "end": 38, "text": "1: 3", "reason": "not an expression this parser reads"}
+          ]}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-too-many-subscripts",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | fieldsAdd deep = m[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "fieldsAdd", "pos": 13, "end": 82, "args": [
+          {"kind": "alias", "pos": 23, "end": 82, "name": "deep", "x": {"kind": "opaque", "pos": 30, "end": 82, "text": "m[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]", "reason": "not an expression this parser reads"}}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-keyword-operand",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter loglevel == and",
+      "dql": {"commands": [
+        {"name": "fetch", "pos": 0, "end": 10, "args": [
+          {"kind": "dataObject", "pos": 6, "end": 10, "name": "logs"}
+        ]},
+        {"name": "filter", "pos": 13, "end": 35, "args": [
+          {"kind": "opaque", "pos": 20, "end": 35, "text": "loglevel == and", "reason": "not an expression this parser reads"}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-opaque-timeseries-item",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries {cpu: avg(dt.host.cpu.usage)}",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 40, "args": [
+          {"kind": "list", "pos": 11, "end": 40, "args": [
+            {"kind": "opaque", "pos": 12, "end": 39, "text": "cpu: avg(dt.host.cpu.usage)", "reason": "not an expression this parser reads"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "dql-assumed-aggregation-not-listed",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries median(dt.host.cpu.usage)",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 36, "args": [
+          {"kind": "call", "pos": 11, "end": 36, "name": "median", "args": [
+            {"kind": "metricKey", "pos": 18, "end": 35, "name": "dt.host.cpu.usage"}
+          ]}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-assumed-parameter-as-key",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "timeseries sum(filter: host.name == \"web-1\")",
+      "dql": {"commands": [
+        {"name": "timeseries", "pos": 0, "end": 44, "args": [
+          {"kind": "call", "pos": 11, "end": 44, "name": "sum", "args": [
+            {"kind": "param", "pos": 15, "end": 43, "name": "filter", "x": {"kind": "binary", "pos": 23, "end": 43, "ops": ["=="], "args": [
+              {"kind": "field", "pos": 23, "end": 32, "name": "host.name"},
+              {"kind": "string", "pos": 36, "end": 43, "text": "\"web-1\"", "value": "web-1"}
+            ]}}
+          ]}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-assumed-load-unquoted",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "load pricelist",
+      "dql": {"commands": [
+        {"name": "load", "pos": 0, "end": 14, "args": [
+          {"kind": "dataObject", "pos": 5, "end": 14, "name": "pricelist"}
+        ]}
+      ], "assumed": true}
+    },
+    {
+      "name": "dql-error-unterminated-string",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter content == \"timeout",
+      "error": "dql: unterminated string at offset 31"
+    },
+    {
+      "name": "dql-error-single-quotes",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter loglevel == 'ERROR'",
+      "error": "dql: unexpected character '\\'' at offset 32"
+    },
+    {
+      "name": "dql-error-unbalanced-bracket",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter (loglevel == \"ERROR\"",
+      "error": "dql: missing ) at offset 40"
+    },
+    {
+      "name": "dql-error-empty-command",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | | limit 1",
+      "error": "dql: empty command at offset 22"
+    },
+    {
+      "name": "dql-error-no-command-name",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "\"logs\" | limit 1",
+      "error": "dql: expected a command name at offset 0"
+    },
+    {
+      "name": "dql-error-missing-data-object",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch",
+      "error": "dql: fetch needs a data object at offset 5"
+    },
+    {
+      "name": "dql-error-join-without-subquery",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | join on: {trace_id}",
+      "error": "dql: join needs a subquery in [ ] at offset 17"
+    },
+    {
+      "name": "dql-error-empty-subquery",
+      "language": "dql",
+      "origin": "synthetic",
+      "input": "fetch logs | filter host in []",
+      "error": "dql: empty command at offset 0"
+    },
+    {
+      "name": "selector-seed-splitby-sum",
+      "language": "dtselector",
+      "origin": "pkg/parse/dtselector/dtselector_test.go",
+      "input": "tvt.seed.checkout.errors:splitBy(region):sum",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 44, "keys": ["tvt.seed.checkout.errors"], "transforms": [
+          {"name": "splitBy", "pos": 24, "end": 40, "args": [
+            {"kind": "identifier", "pos": 33, "end": 39, "text": "region"}
+          ]},
+          {"name": "sum", "pos": 40, "end": 44}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-seed-classic-only",
+      "language": "dtselector",
+      "origin": "pkg/parse/dtselector/dtselector_test.go",
+      "input": "tvt.seed.classic_only.queue_depth:splitBy(region):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 53, "keys": ["tvt.seed.classic_only.queue_depth"], "transforms": [
+          {"name": "splitBy", "pos": 33, "end": 49, "args": [
+            {"kind": "identifier", "pos": 42, "end": 48, "text": "region"}
+          ]},
+          {"name": "avg", "pos": 49, "end": 53}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-seed-slo-ratio",
+      "language": "dtselector",
+      "origin": "pkg/parse/dtselector/dtselector_test.go",
+      "input": "100*(tvt.seed.checkout.requests:splitBy():sum-tvt.seed.checkout.errors:splitBy():sum)/(tvt.seed.checkout.requests:splitBy():sum)",
+      "selector": {"selectors": [
+        {"kind": "binary", "pos": 0, "end": 128, "ops": ["*", "/"], "args": [
+          {"kind": "number", "pos": 0, "end": 3, "text": "100"},
+          {"kind": "group", "pos": 4, "end": 85, "args": [
+            {"kind": "binary", "pos": 5, "end": 84, "ops": ["-"], "args": [
+              {"kind": "metric", "pos": 5, "end": 45, "keys": ["tvt.seed.checkout.requests"], "transforms": [
+                {"name": "splitBy", "pos": 31, "end": 41},
+                {"name": "sum", "pos": 41, "end": 45}
+              ]},
+              {"kind": "metric", "pos": 46, "end": 84, "keys": ["tvt.seed.checkout.errors"], "transforms": [
+                {"name": "splitBy", "pos": 70, "end": 80},
+                {"name": "sum", "pos": 80, "end": 84}
+              ]}
+            ]}
+          ]},
+          {"kind": "group", "pos": 86, "end": 128, "args": [
+            {"kind": "metric", "pos": 87, "end": 127, "keys": ["tvt.seed.checkout.requests"], "transforms": [
+              {"name": "splitBy", "pos": 113, "end": 123},
+              {"name": "sum", "pos": 123, "end": 127}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-key",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 22, "keys": ["builtin:host.cpu.usage"]}
+      ]}
+    },
+    {
+      "name": "selector-key-without-prefix",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "tvt.seed.checkout.requests",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["tvt.seed.checkout.requests"]}
+      ]}
+    },
+    {
+      "name": "selector-key-group",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.(idle,user):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 32, "keys": ["builtin:host.cpu.idle", "builtin:host.cpu.user"], "transforms": [
+          {"name": "avg", "pos": 28, "end": 32}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-key-quoted-section",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "custom.\"5xx_errors\":splitBy():auto",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 34, "keys": ["custom.5xx_errors"], "transforms": [
+          {"name": "splitBy", "pos": 19, "end": 29},
+          {"name": "auto", "pos": 29, "end": 34}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-key-hyphenated",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "ext:my-ext.queue_depth:avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["ext:my-ext.queue_depth"], "hyphenated": ["ext:my", "ext.queue_depth"], "transforms": [
+          {"name": "avg", "pos": 22, "end": 26}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-avg",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "avg", "pos": 22, "end": 26}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-sum",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:sum",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "sum", "pos": 22, "end": 26}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-min",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:min",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "min", "pos": 22, "end": 26}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-max",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:max",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 26, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "max", "pos": 22, "end": 26}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-count",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:count",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 28, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "count", "pos": 22, "end": 28}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-percentile",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:service.response.time:percentile(99.9)",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 46, "keys": ["builtin:service.response.time"], "transforms": [
+          {"name": "percentile", "pos": 29, "end": 46, "args": [
+            {"kind": "number", "pos": 41, "end": 45, "text": "99.9"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-aggregation-others",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:median, builtin:host.cpu.usage:value, builtin:host.cpu.usage:auto",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 29, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "median", "pos": 22, "end": 29}
+        ]},
+        {"kind": "metric", "pos": 31, "end": 59, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "value", "pos": 53, "end": 59}
+        ]},
+        {"kind": "metric", "pos": 61, "end": 88, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "auto", "pos": 83, "end": 88}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-splitby",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:splitBy(\"dt.entity.host\",\"dt.entity.host_group\"):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 75, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "splitBy", "pos": 22, "end": 71, "args": [
+            {"kind": "string", "pos": 31, "end": 47, "text": "\"dt.entity.host\"", "value": "dt.entity.host"},
+            {"kind": "string", "pos": 48, "end": 70, "text": "\"dt.entity.host_group\"", "value": "dt.entity.host_group"}
+          ]},
+          {"name": "avg", "pos": 71, "end": 75}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-splitby-empty",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:splitBy():avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 36, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "splitBy", "pos": 22, "end": 32},
+          {"name": "avg", "pos": 32, "end": 36}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-filter-eq",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:filter(eq(\"dt.entity.host\",\"HOST-1\")):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 64, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "filter", "pos": 22, "end": 60, "args": [
+            {"kind": "call", "pos": 30, "end": 59, "name": "eq", "args": [
+              {"kind": "string", "pos": 33, "end": 49, "text": "\"dt.entity.host\"", "value": "dt.entity.host"},
+              {"kind": "string", "pos": 50, "end": 58, "text": "\"HOST-1\"", "value": "HOST-1"}
+            ]}
+          ]},
+          {"name": "avg", "pos": 60, "end": 64}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-filter-ne",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:filter(ne(region,\"eu\")):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 50, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "filter", "pos": 22, "end": 46, "args": [
+            {"kind": "call", "pos": 30, "end": 45, "name": "ne", "args": [
+              {"kind": "identifier", "pos": 33, "end": 39, "text": "region"},
+              {"kind": "string", "pos": 40, "end": 44, "text": "\"eu\"", "value": "eu"}
+            ]}
+          ]},
+          {"name": "avg", "pos": 46, "end": 50}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-filter-in-entity-selector",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:filter(in(\"dt.entity.host\",entitySelector(\"type(host),tag(~\"prod~\")\"))):splitBy(\"dt.entity.host\")",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 120, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "filter", "pos": 22, "end": 94, "args": [
+            {"kind": "call", "pos": 30, "end": 93, "name": "in", "args": [
+              {"kind": "string", "pos": 33, "end": 49, "text": "\"dt.entity.host\"", "value": "dt.entity.host"},
+              {"kind": "call", "pos": 50, "end": 92, "name": "entitySelector", "args": [
+                {"kind": "string", "pos": 65, "end": 91, "text": "\"type(host),tag(~\"prod~\")\"", "value": "type(host),tag(\"prod\")"}
+              ]}
+            ]}
+          ]},
+          {"name": "splitBy", "pos": 94, "end": 120, "args": [
+            {"kind": "string", "pos": 103, "end": 119, "text": "\"dt.entity.host\"", "value": "dt.entity.host"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-filter-and-or-not",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:filter(and(or(eq(\"region\",\"eu\"),eq(\"region\",\"us\")),not(eq(\"tier\",\"test\")))):avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 102, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "filter", "pos": 22, "end": 98, "args": [
+            {"kind": "call", "pos": 30, "end": 97, "name": "and", "args": [
+              {"kind": "call", "pos": 34, "end": 73, "name": "or", "args": [
+                {"kind": "call", "pos": 37, "end": 54, "name": "eq", "args": [
+                  {"kind": "string", "pos": 40, "end": 48, "text": "\"region\"", "value": "region"},
+                  {"kind": "string", "pos": 49, "end": 53, "text": "\"eu\"", "value": "eu"}
+                ]},
+                {"kind": "call", "pos": 55, "end": 72, "name": "eq", "args": [
+                  {"kind": "string", "pos": 58, "end": 66, "text": "\"region\"", "value": "region"},
+                  {"kind": "string", "pos": 67, "end": 71, "text": "\"us\"", "value": "us"}
+                ]}
+              ]},
+              {"kind": "call", "pos": 74, "end": 96, "name": "not", "args": [
+                {"kind": "call", "pos": 78, "end": 95, "name": "eq", "args": [
+                  {"kind": "string", "pos": 81, "end": 87, "text": "\"tier\"", "value": "tier"},
+                  {"kind": "string", "pos": 88, "end": 94, "text": "\"test\"", "value": "test"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"name": "avg", "pos": 98, "end": 102}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-filter-other-conditions",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "m.x:filter(prefix(\"a\",\"1\"),suffix(\"b\",\"2\"),contains(\"c\",\"3\"),existsKey(\"d\"),remainder(\"e\"),series(avg,gt(5)))",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 109, "keys": ["m.x"], "transforms": [
+          {"name": "filter", "pos": 3, "end": 109, "args": [
+            {"kind": "call", "pos": 11, "end": 26, "name": "prefix", "args": [
+              {"kind": "string", "pos": 18, "end": 21, "text": "\"a\"", "value": "a"},
+              {"kind": "string", "pos": 22, "end": 25, "text": "\"1\"", "value": "1"}
+            ]},
+            {"kind": "call", "pos": 27, "end": 42, "name": "suffix", "args": [
+              {"kind": "string", "pos": 34, "end": 37, "text": "\"b\"", "value": "b"},
+              {"kind": "string", "pos": 38, "end": 41, "text": "\"2\"", "value": "2"}
+            ]},
+            {"kind": "call", "pos": 43, "end": 60, "name": "contains", "args": [
+              {"kind": "string", "pos": 52, "end": 55, "text": "\"c\"", "value": "c"},
+              {"kind": "string", "pos": 56, "end": 59, "text": "\"3\"", "value": "3"}
+            ]},
+            {"kind": "call", "pos": 61, "end": 75, "name": "existsKey", "args": [
+              {"kind": "string", "pos": 71, "end": 74, "text": "\"d\"", "value": "d"}
+            ]},
+            {"kind": "call", "pos": 76, "end": 90, "name": "remainder", "args": [
+              {"kind": "string", "pos": 86, "end": 89, "text": "\"e\"", "value": "e"}
+            ]},
+            {"kind": "call", "pos": 91, "end": 108, "name": "series", "args": [
+              {"kind": "identifier", "pos": 98, "end": 101, "text": "avg"},
+              {"kind": "call", "pos": 102, "end": 107, "name": "gt", "args": [
+                {"kind": "number", "pos": 105, "end": 106, "text": "5"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-rate",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:service.requestCount.total:splitBy():sum:rate(1m)",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 57, "keys": ["builtin:service.requestCount.total"], "transforms": [
+          {"name": "splitBy", "pos": 34, "end": 44},
+          {"name": "sum", "pos": 44, "end": 48},
+          {"name": "rate", "pos": 48, "end": 57, "args": [
+            {"kind": "duration", "pos": 54, "end": 56, "text": "1m"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-other-transformations",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "m.x:sort(value(avg,descending)):limit(10):timeshift(-1d):default(0,always):rollup(avg,15m):fold(max):names:parents:last(avg):lastReal:delta:smooth(skipfirst):setUnit(Byte):toUnit(Byte,MegaByte):merge(\"dt.entity.host\"):histogram",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 227, "keys": ["m.x"], "transforms": [
+          {"name": "sort", "pos": 3, "end": 31, "args": [
+            {"kind": "call", "pos": 9, "end": 30, "name": "value", "args": [
+              {"kind": "identifier", "pos": 15, "end": 18, "text": "avg"},
+              {"kind": "identifier", "pos": 19, "end": 29, "text": "descending"}
+            ]}
+          ]},
+          {"name": "limit", "pos": 31, "end": 41, "args": [
+            {"kind": "number", "pos": 38, "end": 40, "text": "10"}
+          ]},
+          {"name": "timeshift", "pos": 41, "end": 56, "args": [
+            {"kind": "duration", "pos": 52, "end": 55, "text": "-1d"}
+          ]},
+          {"name": "default", "pos": 56, "end": 74, "args": [
+            {"kind": "number", "pos": 65, "end": 66, "text": "0"},
+            {"kind": "identifier", "pos": 67, "end": 73, "text": "always"}
+          ]},
+          {"name": "rollup", "pos": 74, "end": 90, "args": [
+            {"kind": "identifier", "pos": 82, "end": 85, "text": "avg"},
+            {"kind": "duration", "pos": 86, "end": 89, "text": "15m"}
+          ]},
+          {"name": "fold", "pos": 90, "end": 100, "args": [
+            {"kind": "identifier", "pos": 96, "end": 99, "text": "max"}
+          ]},
+          {"name": "names", "pos": 100, "end": 106},
+          {"name": "parents", "pos": 106, "end": 114},
+          {"name": "last", "pos": 114, "end": 124, "args": [
+            {"kind": "identifier", "pos": 120, "end": 123, "text": "avg"}
+          ]},
+          {"name": "lastReal", "pos": 124, "end": 133},
+          {"name": "delta", "pos": 133, "end": 139},
+          {"name": "smooth", "pos": 139, "end": 157, "args": [
+            {"kind": "identifier", "pos": 147, "end": 156, "text": "skipfirst"}
+          ]},
+          {"name": "setUnit", "pos": 157, "end": 171, "args": [
+            {"kind": "identifier", "pos": 166, "end": 170, "text": "Byte"}
+          ]},
+          {"name": "toUnit", "pos": 171, "end": 193, "args": [
+            {"kind": "identifier", "pos": 179, "end": 183, "text": "Byte"},
+            {"kind": "identifier", "pos": 184, "end": 192, "text": "MegaByte"}
+          ]},
+          {"name": "merge", "pos": 193, "end": 217, "args": [
+            {"kind": "string", "pos": 200, "end": 216, "text": "\"dt.entity.host\"", "value": "dt.entity.host"}
+          ]},
+          {"name": "histogram", "pos": 217, "end": 227}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-partition",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "m.x:avg:partition(\"latency\",value(\"slow\",gt(200)),value(\"normal\",otherwise)):splitBy(\"latency\")",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 95, "keys": ["m.x"], "transforms": [
+          {"name": "avg", "pos": 3, "end": 7},
+          {"name": "partition", "pos": 7, "end": 76, "args": [
+            {"kind": "string", "pos": 18, "end": 27, "text": "\"latency\"", "value": "latency"},
+            {"kind": "call", "pos": 28, "end": 49, "name": "value", "args": [
+              {"kind": "string", "pos": 34, "end": 40, "text": "\"slow\"", "value": "slow"},
+              {"kind": "call", "pos": 41, "end": 48, "name": "gt", "args": [
+                {"kind": "number", "pos": 44, "end": 47, "text": "200"}
+              ]}
+            ]},
+            {"kind": "call", "pos": 50, "end": 75, "name": "value", "args": [
+              {"kind": "string", "pos": 56, "end": 64, "text": "\"normal\"", "value": "normal"},
+              {"kind": "identifier", "pos": 65, "end": 74, "text": "otherwise"}
+            ]}
+          ]},
+          {"name": "splitBy", "pos": 76, "end": 95, "args": [
+            {"kind": "string", "pos": 85, "end": 94, "text": "\"latency\"", "value": "latency"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-argument-kinds",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "m.x:default(0):default(-1.5e3):timeshift(-1d):rate(5m):sort(value(avg,descending)):splitBy(dt.entity.host):filter(eq(\"k8s.cluster.name\",\"Server ~\"North~\" ~~1\"))",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 160, "keys": ["m.x"], "transforms": [
+          {"name": "default", "pos": 3, "end": 14, "args": [
+            {"kind": "number", "pos": 12, "end": 13, "text": "0"}
+          ]},
+          {"name": "default", "pos": 14, "end": 30, "args": [
+            {"kind": "number", "pos": 23, "end": 29, "text": "-1.5e3"}
+          ]},
+          {"name": "timeshift", "pos": 30, "end": 45, "args": [
+            {"kind": "duration", "pos": 41, "end": 44, "text": "-1d"}
+          ]},
+          {"name": "rate", "pos": 45, "end": 54, "args": [
+            {"kind": "duration", "pos": 51, "end": 53, "text": "5m"}
+          ]},
+          {"name": "sort", "pos": 54, "end": 82, "args": [
+            {"kind": "call", "pos": 60, "end": 81, "name": "value", "args": [
+              {"kind": "identifier", "pos": 66, "end": 69, "text": "avg"},
+              {"kind": "identifier", "pos": 70, "end": 80, "text": "descending"}
+            ]}
+          ]},
+          {"name": "splitBy", "pos": 82, "end": 106, "args": [
+            {"kind": "identifier", "pos": 91, "end": 105, "text": "dt.entity.host"}
+          ]},
+          {"name": "filter", "pos": 106, "end": 160, "args": [
+            {"kind": "call", "pos": 114, "end": 159, "name": "eq", "args": [
+              {"kind": "string", "pos": 117, "end": 135, "text": "\"k8s.cluster.name\"", "value": "k8s.cluster.name"},
+              {"kind": "string", "pos": 136, "end": 158, "text": "\"Server ~\"North~\" ~~1\"", "value": "Server \"North\" ~1"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-opaque-argument",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "m.x:limit(10x):rate(5q):default(1e)",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 35, "keys": ["m.x"], "transforms": [
+          {"name": "limit", "pos": 3, "end": 14, "args": [
+            {"kind": "opaque", "pos": 10, "end": 13, "text": "10x"}
+          ]},
+          {"name": "rate", "pos": 14, "end": 23, "args": [
+            {"kind": "opaque", "pos": 20, "end": 22, "text": "5q"}
+          ]},
+          {"name": "default", "pos": 23, "end": 35, "args": [
+            {"kind": "opaque", "pos": 32, "end": 34, "text": "1e"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-arithmetic-precedence",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "a.b + c.d * e.f - g.h / 2",
+      "selector": {"selectors": [
+        {"kind": "binary", "pos": 0, "end": 25, "ops": ["+", "-"], "args": [
+          {"kind": "metric", "pos": 0, "end": 3, "keys": ["a.b"]},
+          {"kind": "binary", "pos": 6, "end": 15, "ops": ["*"], "args": [
+            {"kind": "metric", "pos": 6, "end": 9, "keys": ["c.d"]},
+            {"kind": "metric", "pos": 12, "end": 15, "keys": ["e.f"]}
+          ]},
+          {"kind": "binary", "pos": 18, "end": 25, "ops": ["/"], "args": [
+            {"kind": "metric", "pos": 18, "end": 21, "keys": ["g.h"]},
+            {"kind": "number", "pos": 24, "end": 25, "text": "2"}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-negation",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "-builtin:host.cpu.idle:avg + 100",
+      "selector": {"selectors": [
+        {"kind": "binary", "pos": 0, "end": 32, "ops": ["+"], "args": [
+          {"kind": "unary", "pos": 0, "end": 26, "ops": ["-"], "x": {"kind": "metric", "pos": 1, "end": 26, "keys": ["builtin:host.cpu.idle"], "transforms": [
+            {"name": "avg", "pos": 22, "end": 26}
+          ]}},
+          {"kind": "number", "pos": 29, "end": 32, "text": "100"}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-parentheses-with-chain",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "(builtin:host.cpu.user:avg + builtin:host.cpu.system:avg):splitBy(\"dt.entity.host\"):sort(value(auto,descending)):limit(10)",
+      "selector": {"selectors": [
+        {"kind": "group", "pos": 0, "end": 122, "transforms": [
+          {"name": "splitBy", "pos": 57, "end": 83, "args": [
+            {"kind": "string", "pos": 66, "end": 82, "text": "\"dt.entity.host\"", "value": "dt.entity.host"}
+          ]},
+          {"name": "sort", "pos": 83, "end": 112, "args": [
+            {"kind": "call", "pos": 89, "end": 111, "name": "value", "args": [
+              {"kind": "identifier", "pos": 95, "end": 99, "text": "auto"},
+              {"kind": "identifier", "pos": 100, "end": 110, "text": "descending"}
+            ]}
+          ]},
+          {"name": "limit", "pos": 112, "end": 122, "args": [
+            {"kind": "number", "pos": 119, "end": 121, "text": "10"}
+          ]}
+        ], "args": [
+          {"kind": "binary", "pos": 1, "end": 56, "ops": ["+"], "args": [
+            {"kind": "metric", "pos": 1, "end": 26, "keys": ["builtin:host.cpu.user"], "transforms": [
+              {"name": "avg", "pos": 22, "end": 26}
+            ]},
+            {"kind": "metric", "pos": 29, "end": 56, "keys": ["builtin:host.cpu.system"], "transforms": [
+              {"name": "avg", "pos": 52, "end": 56}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-list-in-parentheses",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "(builtin:host.cpu.user, builtin:host.cpu.system):splitBy(\"dt.entity.host\")",
+      "selector": {"selectors": [
+        {"kind": "group", "pos": 0, "end": 74, "transforms": [
+          {"name": "splitBy", "pos": 48, "end": 74, "args": [
+            {"kind": "string", "pos": 57, "end": 73, "text": "\"dt.entity.host\"", "value": "dt.entity.host"}
+          ]}
+        ], "args": [
+          {"kind": "metric", "pos": 1, "end": 22, "keys": ["builtin:host.cpu.user"]},
+          {"kind": "metric", "pos": 24, "end": 47, "keys": ["builtin:host.cpu.system"]}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-comma-separated",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.user:avg, builtin:host.cpu.system:avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 25, "keys": ["builtin:host.cpu.user"], "transforms": [
+          {"name": "avg", "pos": 21, "end": 25}
+        ]},
+        {"kind": "metric", "pos": 27, "end": 54, "keys": ["builtin:host.cpu.system"], "transforms": [
+          {"name": "avg", "pos": 50, "end": 54}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-multiline",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage\n:filter(\n  eq(\"dt.entity.host\",\"HOST-1\")\n)\n:splitBy()\n:avg",
+      "selector": {"selectors": [
+        {"kind": "metric", "pos": 0, "end": 81, "keys": ["builtin:host.cpu.usage"], "transforms": [
+          {"name": "filter", "pos": 23, "end": 65, "args": [
+            {"kind": "call", "pos": 34, "end": 63, "name": "eq", "args": [
+              {"kind": "string", "pos": 37, "end": 53, "text": "\"dt.entity.host\"", "value": "dt.entity.host"},
+              {"kind": "string", "pos": 54, "end": 62, "text": "\"HOST-1\"", "value": "HOST-1"}
+            ]}
+          ]},
+          {"name": "splitBy", "pos": 66, "end": 76},
+          {"name": "avg", "pos": 77, "end": 81}
+        ]}
+      ]}
+    },
+    {
+      "name": "selector-error-unknown-transformation",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:explode(3)",
+      "error": "dtselector: offset 23: unknown transformation \"explode\""
+    },
+    {
+      "name": "selector-error-unknown-filter-condition",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:filter(regex(\"host\",\"web.*\"))",
+      "error": "dtselector: unknown filter condition \"regex\""
+    },
+    {
+      "name": "selector-error-unbalanced-parenthesis",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "(builtin:host.cpu.user + builtin:host.cpu.system",
+      "error": "dtselector: offset 48: 1 unclosed '('"
+    },
+    {
+      "name": "selector-error-unterminated-string",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "builtin:host.cpu.usage:splitBy(\"dt.entity.host",
+      "error": "dtselector: offset 31: unterminated string"
+    },
+    {
+      "name": "selector-error-promql",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "sum by (job) (rate(http_requests_total[5m]))",
+      "error": "dtselector: offset 4: expected an operator, ',' or ')', got 'b'"
+    },
+    {
+      "name": "selector-error-number-only",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "100",
+      "error": "dtselector: selector has no metric key"
+    },
+    {
+      "name": "selector-error-empty",
+      "language": "dtselector",
+      "origin": "synthetic",
+      "input": "",
+      "error": "dtselector: empty selector"
+    }
+  ]
+}

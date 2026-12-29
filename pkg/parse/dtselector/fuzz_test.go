@@ -77,3 +77,37 @@ func strictlySorted(s []string) bool {
 	}
 	return true
 }
+
+// FuzzParseTree: the tree export never panics and keeps its contract on
+// any input (see checkTree): it accepts and rejects what Parse does, with
+// the same error, holds every key and dimension Parse reports, keeps
+// every span inside its parent's, and nests no deeper than the parser's
+// limits allow.
+func FuzzParseTree(f *testing.F) {
+	for _, s := range []string{
+		`tvt.seed.checkout.errors:splitBy(region):sum`,
+		`100*(tvt.seed.checkout.requests:splitBy():sum-tvt.seed.checkout.errors:splitBy():sum)/(tvt.seed.checkout.requests:splitBy():sum)`,
+		`tvt.seed.classic_only.queue_depth:splitBy(region):avg`,
+		`builtin:host.cpu.usage:filter(and(eq("dt.entity.host","HOST-1"),in("dt.entity.host",entitySelector("type(host),tag(prod)")))):splitBy("dt.entity.host"):avg:sort(value(avg,descending)):limit(10)`,
+		`-(a.b:splitBy():sum - 1.5e3) / .5 * 100 + c.d:splitBy()`,
+		`a + b * c - d / e, --f`,
+		`custom."5xx_errors":splitBy():auto`,
+		`m.x:filter(or(eq("k","Server ~"North~""),not(existsKey(z)))):merge("a")`,
+		`m.x:avg:partition("d",value("slow",gt(200)),dimension("x",prefix("p","q")),otherwise("o"))`,
+		`builtin:host.cpu.(idle,user):names:parents`,
+		`func:slo.name, calc:service.x:timeshift(-1d):rollup(avg,15m):rate(5m):percentile(99.9)`,
+		"(\n a.b\n +\n c.d\n)\n:sort(value(auto,descending))\n:limit(10)",
+		`(a.b, c.d):splitBy("x")`,
+		`m.x:limit(1x):default(1e):splitBy(%%,5.m,-)`,
+		`a-b`, `0-A`, `a-b-a:splitBy()`, `a.b:`, `a:b:c`, `((`, `"`, `a."`, `a.(`, `a.(b`, `:sum`, `1e`, `-`, `--a`, `a:filter(`, `builtin:`, ``,
+		"(A):sort(0(0\xaa))", // not UTF-8: parses, and JSON can't carry the byte
+	} {
+		f.Add(s)
+	}
+	for _, s := range goldenInputs(f) {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, sel string) {
+		checkTree(t, sel)
+	})
+}
