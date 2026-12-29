@@ -21,6 +21,22 @@
 #   SECTIONS=logs-billed LOG_FROM=2026-12-20T15:15:00Z LOG_TO=2026-12-20T15:30:00Z \
 #     scripts/capture-dynatrace-fixtures.sh
 #
+# The section "hosts" is not a default either. It is for a tenant with a
+# OneAgent host (S26): the host billing metric, the Full-Stack billing
+# events per host, the billing usage, the dimensions of the dt.billing.*
+# and dt.host.* metrics, and the host monitoring settings. It costs what
+# the default sections cost: its queries are on metrics and on
+# dt.system.events, and the rest are settings GETs. Its files are named
+# oneagent_*. A run writes a new index.tsv, so give it its own OUT:
+#
+#   SECTIONS=hosts OUT=/somewhere/outside/the/repo scripts/capture-dynatrace-fixtures.sh
+#
+# A host's answers name it in more ways than a tenant's: entity IDs, IPv4
+# and IPv6 addresses, and the opaque IDs of its billing events. The
+# scrubber replaces the first three. Hide the event IDs with -hide, and
+# count what is left of every real value before anything is committed
+# (testdata/dynatrace/README.md).
+#
 #   DT_ENVIRONMENT           environment ID, the abc12345 in abc12345.apps.dynatrace.com
 #   DT_PLATFORM_TOKEN        platform token (read scopes from the spec's tier A)
 #   DT_API_TOKEN             classic access token (tier B)
@@ -63,6 +79,7 @@ if [ "$MODE" = check ]; then
     if have "$v"; then echo "$v: set"; else echo "$v: not set"; fi
   done
   echo "DQL queries:  on dt.system.events and metrics only, each limited to ${SCAN_LIMIT_GIB} GiB scanned"
+  if want hosts; then echo "hosts:        five more queries on metrics and dt.system.events, and up to four settings GETs"; fi
   if want logs-billed; then echo "BILLED:       one fetch logs query from ${LOG_FROM:-?} to ${LOG_TO:-?}, limited to ${SCAN_LIMIT_GIB} GiB scanned"; fi
   echo "nothing was sent"
   exit 0
@@ -233,6 +250,45 @@ if want cost; then
     dql host_billing "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-${METRIC_DAYS}d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
   else
     echo "DQL for cost: skipped, DT_PLATFORM_TOKEN is not set"
+  fi
+fi
+
+# The reads a host's row, its question and its lever come from (S26), for
+# a tenant with a OneAgent host. Every query is on metrics or on
+# dt.system.events, and the rest are settings GETs. Files are named
+# oneagent_*, so the captures of a tenant with no host are kept.
+if want hosts; then
+  if have DT_PLATFORM_TOKEN; then
+    echo "hosts ($APPS), ${SCAN_LIMIT_GIB} GiB scan limit each"
+    # Billed host monitoring from the billing metrics, as the host reader asks.
+    dql oneagent_host_billing "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-${METRIC_DAYS}d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # The billing events of Full-Stack Monitoring per host: they name the
+    # host when the billing metric does not.
+    dql oneagent_host_billing_events "fetch dt.system.events, from: now()-${METRIC_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | dedup event.id | summarize {events = count(), gibibyte_hours = sum(toDouble(billed_gibibyte_hours))}, by: {dt.smartscape.host} | sort dt.smartscape.host asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # Three of those events as they are: the fields one carries.
+    dql oneagent_billing_event_sample "fetch dt.system.events, from: now()-${METRIC_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | sort timestamp desc | limit 3"
+    # Billed usage per capability, bucket, metric source and host, as the billing reader asks.
+    dql oneagent_billing_usage_summary "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}, by: {event.type, usage.bucket, monitoring_source, dt.smartscape.host} | sort event.type asc, usage.bucket asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # The dimensions the billing metrics and the host metrics carry: how a host is named.
+    dql oneagent_metric_dimensions "metrics from: now()-${METRIC_DAYS}d | filter startsWith(metric.key, \"dt.billing.\") or startsWith(metric.key, \"dt.host.\") | sort metric.key asc | limit ${RECORD_LIMIT}"
+    # The monitoring mode settings: the objects, and for the first billed
+    # host the value in effect, which is the schema's default when the host
+    # has no object of its own.
+    host="$(jq -r '[.result.records[]?."dt.smartscape.host" | select(. != null)][0] // empty' "$OUT/query/oneagent_host_billing_events_result.json" 2>/dev/null || true)"
+    for s in builtin:host.monitoring.mode builtin:host.monitoring; do
+      f="$(printf '%s' "$s" | tr ':.' '__')"
+      get platform "platform/oneagent_settings_${f}.json" "$APPS/platform/classic/environment-api/v2/settings/objects" -G \
+        --data-urlencode "schemaIds=$s" --data-urlencode 'pageSize=500' \
+        --data-urlencode 'fields=objectId,value,scope,schemaId,schemaVersion'
+      if [ -n "$host" ]; then
+        get platform "platform/oneagent_effective_${f}.json" "$APPS/platform/classic/environment-api/v2/settings/effectiveValues" -G \
+          --data-urlencode "schemaIds=$s" --data-urlencode "scope=$host" \
+          --data-urlencode 'fields=value,origin,schemaId,schemaVersion'
+      fi
+    done
+    [ -n "$host" ] || echo "  no billing event names a host: the effective settings were not read"
+  else
+    echo "hosts: skipped, DT_PLATFORM_TOKEN is not set"
   fi
 fi
 

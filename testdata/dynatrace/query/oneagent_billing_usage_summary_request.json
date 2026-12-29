@@ -1,0 +1,7 @@
+{
+  "query": "fetch dt.system.events, from: now()-35d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}, by: {event.type, usage.bucket, monitoring_source, dt.smartscape.host} | sort event.type asc, usage.bucket asc | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}
