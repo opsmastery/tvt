@@ -117,12 +117,12 @@ func (x *extractor) newTable(command, table string) *tableAcc {
 	return t
 }
 
-// raw is the query text a run of nodes covers.
-func (x *extractor) raw(nodes []node) string {
+// rawText is the query text a run of nodes covers.
+func rawText(src string, nodes []node) string {
 	if len(nodes) == 0 {
 		return ""
 	}
-	return strings.TrimSpace(x.src[nodes[0].pos:nodes[len(nodes)-1].end])
+	return strings.TrimSpace(src[nodes[0].pos:nodes[len(nodes)-1].end])
 }
 
 // name reads a metric key or table name: one plain or backtick-quoted
@@ -130,17 +130,27 @@ func (x *extractor) raw(nodes []node) string {
 // quoting) marks the result Assumed and comes back as written, or as
 // its leading name when leading is set (fetch logs from:-1h).
 func (x *extractor) name(arg []node, leading bool) string {
-	if len(arg) == 1 && arg[0].isName() && arg[0].text != "" {
-		return arg[0].text
+	name, plain := nameOf(x.src, arg, leading)
+	if !plain {
+		x.assumed = true
 	}
-	x.assumed = true
+	return name
+}
+
+// nameOf is the reading behind name, shared with the syntax tree: the
+// name, and whether arg is one plain or backtick-quoted name that is not
+// empty.
+func nameOf(src string, arg []node, leading bool) (name string, plain bool) {
+	if len(arg) == 1 && arg[0].isName() && arg[0].text != "" {
+		return arg[0].text, true
+	}
 	if len(arg) == 1 && arg[0].isName() {
-		return "" // an empty pair of backticks names nothing
+		return "", false // an empty pair of backticks names nothing
 	}
 	if leading && arg[0].isName() {
-		return arg[0].text
+		return arg[0].text, false
 	}
-	return x.raw(arg)
+	return rawText(src, arg), false
 }
 
 func (x *extractor) addLive(lv []live, more []live, prefix string, pos int) []live {
@@ -344,17 +354,10 @@ func (x *extractor) timeseries(args [][]node, w *walker) {
 // aggregation reads one timeseries item: [alias =] aggregation(key, ...)
 // with any functions wrapped around it.
 func (x *extractor) aggregation(item []node, w *walker) []*metricAcc {
-	if len(item) >= 2 && item[0].isName() && item[1].isOp("=") {
-		item = item[2:]
-	}
-	calls := findCalls(item, true)
-	if len(calls) == 0 {
-		// No aggregation the reference lists. Take the first function
-		// call's first argument as the key, and flag the guess.
+	item = afterAlias(item)
+	calls, guessed := keyCalls(item)
+	if guessed {
 		x.assumed = true
-		if calls = findCalls(item, false); len(calls) > 1 {
-			calls = calls[:1]
-		}
 		if len(calls) == 0 {
 			w.into(set{}, func() { w.walk(item) })
 		}
@@ -386,6 +389,29 @@ func (x *extractor) aggregation(item []node, w *walker) []*metricAcc {
 		}
 	}
 	return out
+}
+
+// afterAlias drops the alias and = from the front of a timeseries item.
+func afterAlias(item []node) []node {
+	if len(item) >= 2 && item[0].isName() && item[1].isOp("=") {
+		return item[2:]
+	}
+	return item
+}
+
+// keyCalls returns the argument groups of the calls in a timeseries item
+// whose first argument is read as a metric key: the outermost calls to an
+// aggregation function. When there is none the reference lists, it is
+// the first function call that has arguments, if any, and guessed is
+// true. The extractor and the syntax tree both read keys through it.
+func keyCalls(item []node) (calls []node, guessed bool) {
+	if calls = findCalls(item, true); len(calls) > 0 {
+		return calls, false
+	}
+	if calls = findCalls(item, false); len(calls) > 1 {
+		calls = calls[:1]
+	}
+	return calls, true
 }
 
 // findCalls returns the argument groups of function calls in nodes: the
