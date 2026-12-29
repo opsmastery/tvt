@@ -40,6 +40,21 @@ Captured for S25 from the same tenant with the read token. Both are billed reads
 - `query/deep_log_sources_result.json` is the read a deep scan sends for one bucket: records and content length per `log.source` in `default_logs` over 30 days. It scanned 1,744,233 bytes (5,441 records) and holds the three seeded sources.
 - `query/deep_log_sources_sampled_result.json` is the same read at `samplingRatio: 10`. It scanned 164,126 bytes (512 records), the answer is marked `sampled`, and the source with one record is not in it.
 
+## Deep scan span captures (Dec 28, 2026)
+
+Captured for S25 item 2 from the same tenant with the read token, the day after the OneAgent host was added. `SECTIONS=spans-billed SPAN_BUCKET=default_spans` of the capture script sends them. Two are billed reads of `spans`, sent with the owner's word, each with a 1 GiB scan limit. The files are named `deep_span_*`, and no earlier fixture was replaced.
+
+- `query/deep_span_services_result.json` is the read a deep scan sends for one spans bucket: the count of spans, how many carry `dt.ingest.size`, and the sum of those sizes, per `dt.service.name`, `service.name` and `dt.smartscape.service` in `default_spans` over 30 days. It scanned 25,907,526 bytes (21,420 records) and holds one row: 21,419 spans, all with a size, 22,050,905 bytes, `service.name` null. Every span on the tenant came from OneAgent on the one host and belongs to one Node.js service, which Dynatrace named after its listen address, `[::]:3000`. That is the service's name as detected, not an address of the machine, and it is kept.
+- `query/deep_span_services_sampled_result.json` is the same read at `samplingRatio: 10`. It scanned 2,564,950 bytes (2,122 records), the answer is marked `sampled`, and it holds 2,121 spans and 2,181,969 bytes.
+- `query/deep_span_trace_billing_result.json` is a read of the trace ingest billing events (`Traces - Ingest & Process`) in `dt.system.events`, not billed, 0 bytes scanned. One row: 56 events on `default_spans` with licensing type `fullstack-adaptive`, 22,022,095 ingested bytes, 21,391 ingested spans, and no event with `billed_bytes`. The scan does not send this query: it takes billed trace bytes from the billing usage read (`oneagent_billing_usage_summary_result.json` holds the same events as one row with zero billed bytes). It is here as the record that these events carry ingested and not billed bytes.
+- `platform/deep_span_bucket_definitions.json` is the bucket definitions later the same day, with `default_spans` holding 20,407 records (retention 10 days) and `default_logs` 25,775. The Dec 20 `bucket_definitions.json` has the spans bucket empty.
+
+One more billed read was sent before these and is not a fixture: a summary of the spans by bucket, source and service fields with 20 whole spans appended, to learn which field names the service and whether a span has a size. It scanned 25,762,066 bytes. Its answer holds span content and stayed outside the repo. Hours later the tenant's billing events held three `Traces - Query` events with 54,234,542 billed bytes in all: the scanned bytes of these three reads, to the byte.
+
+What the scrub was checked for. The service's entity ID and the query IDs were replaced by the scrubber. The files hold no host name, IP address, trace ID or span ID: the queries return none. Every real value of the tenant found in the raw answers (environment ID, account, host name, IP addresses, entity IDs, query IDs) was counted in the scrubbed output, ignoring case: none was left. The only cut after scrubbing is the `_execute.json` copies.
+
+Not captured: a span sent over OTLP (so no span named by `service.name`), a span with no service, a span with no `dt.ingest.size`, a tenant with more than one service or spans bucket, and a trace ingest billing event with billed bytes.
+
 ## OneAgent host captures (Dec 28, 2026)
 
 Captured for S26 from the same tenant with the read token, after one host with OneAgent in Full-Stack mode was added to it on Dec 27. `SECTIONS=hosts` of the capture script sends them: five queries, each on metrics or on `dt.system.events`, and four settings GETs. Every query scanned 0 bytes. The files are named `oneagent_*`, and no earlier fixture was replaced.

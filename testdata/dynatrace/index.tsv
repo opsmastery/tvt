@@ -58,3 +58,7 @@ platform/oneagent_settings_builtin_host_monitoring_mode.json	200	42	GET https://
 platform/oneagent_effective_builtin_host_monitoring_mode.json	200	166	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/effectiveValues
 platform/oneagent_settings_builtin_host_monitoring.json	200	42	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/objects
 platform/oneagent_effective_builtin_host_monitoring.json	200	146	GET https://abc12345.apps.dynatrace.com/platform/classic/environment-api/v2/settings/effectiveValues
+platform/deep_span_bucket_definitions.json	200	8624	GET https://abc12345.apps.dynatrace.com/platform/storage/management/v1/bucket-definitions
+query/deep_span_trace_billing_result.json	200	1864	POST query:execute
+query/deep_span_services_result.json	200	1421	POST query:execute
+query/deep_span_services_sampled_result.json	200	1451	POST query:execute
