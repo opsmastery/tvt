@@ -2,7 +2,7 @@
 
 tvt reads one Dynatrace environment and shows which metric keys nobody reads, what they cost, and what your buckets, hosts and queries were billed. It is read-only and report only: there is no `propose`, `check` or `confirm` for Dynatrace, and tvt applies nothing.
 
-Dynatrace support is early. It is on `main` and not in a release yet, and it was built against one trial tenant with no OneAgent host and no classic apps ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Read "What it can't see" before you act on a result.
+Dynatrace support is early. It is on `main` and not in a release yet, and it was built against one trial tenant with no classic apps and, since late December 2026, one OneAgent host in Full-Stack mode ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Read "What it can't see" before you act on a result.
 
 ## Set up
 
@@ -58,7 +58,7 @@ Each of these is named in the scan output and the report where it applies.
 - **Log sources.** Log volume is per service and status, by record count. What one `log.source` costs needs a billed query over the logs. A default scan sends none. `tvt scan --source dynatrace --deep --scan-budget-gib N` sends one per logs bucket, capped by the budget, and shows volume and an estimated cost per source ([scan.md](scan.md#deep-scan-billed-queries-under-a-budget)). Span volume per service is not read, deep or not.
 - **Which bucket a query read.** The query log names the table, so one read of `logs` counts as a possible read of every log bucket.
 - **Spans.** No span volume per service.
-- **Hosts.** The host reader was built without a OneAgent tenant to record, so it is tested against a made-up answer only.
+- **Hosts.** A host is shown under its entity ID, the only name the billing data carries. The host reader is tested against one recorded host, in Full-Stack mode. That tenant's billing metric named no host, so tvt took the host from its Full-Stack billing events, with one more query that scanned 0 bytes. No host in Infrastructure or Foundation & Discovery mode was recorded: if such usage is billed and names no host, the scan fails and says so. It does not guess a host.
 - **Included allotments.** The rate card read gives prices, not what your subscription includes.
 
 A gap never turns into "unused". When tvt can't tell, it holds the signal and says why.

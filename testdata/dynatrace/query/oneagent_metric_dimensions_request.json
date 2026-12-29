@@ -1,0 +1,7 @@
+{
+  "query": "metrics from: now()-9d | filter startsWith(metric.key, \"dt.billing.\") or startsWith(metric.key, \"dt.host.\") | sort metric.key asc | limit 1000",
+  "maxResultRecords": 1000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

@@ -136,13 +136,19 @@ func (c *Client) LogVolumes(ctx context.Context, days int) ([]LogVolume, int64, 
 }
 
 // HostUsage is what one host's monitoring was billed in the window,
-// from Dynatrace's own billing metrics. Each figure is in the unit its
-// mode is billed in: Full-Stack in memory GiB-hours, Infrastructure and
-// Foundation & Discovery in host-hours.
+// from Dynatrace's own billing metrics and billing events. Each figure
+// is in the unit its mode is billed in: Full-Stack in memory GiB-hours,
+// Infrastructure and Foundation & Discovery in host-hours.
 //
-// The tenant ADR 0015 was written from has no OneAgent, so no host row
-// was ever recorded: the reader is checked against a constructed answer
-// only, and the report says so.
+// Host is the host's entity ID, the only name the billing data carries:
+// dt.entity.host where the billing metric has that dimension, and
+// dt.smartscape.host of the Full-Stack billing events where it does not.
+//
+// A Full-Stack host was recorded on the trial tenant on Dec 28, 2026
+// (testdata/dynatrace/query/oneagent_*). No host in Infrastructure or
+// Foundation & Discovery mode was, and no answer in which the metric
+// names a host: those paths are checked against a constructed answer
+// only.
 type HostUsage struct {
 	Host                                  string
 	FullStack, Infrastructure, Foundation float64
@@ -162,12 +168,31 @@ func (h HostUsage) Mode() string {
 	return ""
 }
 
-// HostLimits bound the host billing read: a metric query.
+// HostLimits bound each host billing read: a metric query, and a query
+// over dt.system.events where the metric names no host. Neither scanned
+// a byte on the tenant ADR 0015 was written from.
 var HostLimits = Limits{ScanGiB: 1, Records: 100000}
 
 // HostBilling reads the last days days of host monitoring usage per
 // host, sorted by host. A tenant with no monitored host answers one row
 // with no host and zeros, which is no row here.
+//
+// The billing metrics need not name a host. On the trial tenant with one
+// OneAgent host they carry no dimension at all, so the read answers one
+// row that holds the tenant's Full-Stack total under a null
+// dt.entity.host. The Full-Stack billing events do name the host, in
+// dt.smartscape.host. So when Full-Stack usage is billed and the metric
+// names no host, a second read sums those events per host, and each
+// host's figure is the sum of its own events. The events are summed over
+// the window to the minute and the metric over whole days, so the events'
+// sum can be up to a day's usage less than the metric's total. On the
+// trial both were 52.0.
+//
+// It still fails, as before, on billed usage it cannot put on a host:
+// Infrastructure or Foundation & Discovery usage with no host named (no
+// billing event of those modes was ever recorded), a metric that names
+// some hosts and not others (the events would count a host twice), and
+// Full-Stack usage that no billing event names a host for.
 func (c *Client) HostBilling(ctx context.Context, days int) ([]HostUsage, int64, error) {
 	if days <= 0 {
 		return nil, 0, fmt.Errorf("dynatrace: host billing window must be at least a day, got %d", days)
@@ -183,6 +208,8 @@ func (c *Client) HostBilling(ctx context.Context, days int) ([]HostUsage, int64,
 		return nil, 0, fmt.Errorf("host billing: %w", err)
 	}
 	var out []HostUsage
+	var unnamed HostUsage // what is billed in rows that name no host
+	unnamedAt := -1
 	for i, r := range res.Records {
 		h := HostUsage{Host: str(r["dt.entity.host"])}
 		for _, f := range []struct {
@@ -204,11 +231,71 @@ func (c *Client) HostBilling(ctx context.Context, days int) ([]HostUsage, int64,
 			continue // nothing billed: the row of zeros a tenant with no host answers
 		}
 		if h.Host == "" {
-			return nil, 0, fmt.Errorf("dynatrace: host billing: record %d is billed and names no host", i)
+			if unnamedAt < 0 {
+				unnamedAt = i
+			}
+			unnamed.FullStack += h.FullStack
+			unnamed.Infrastructure += h.Infrastructure
+			unnamed.Foundation += h.Foundation
+			continue
 		}
 		out = append(out, h)
 	}
+	scanned := res.ScannedBytes
+	if unnamedAt >= 0 {
+		if len(out) > 0 || unnamed.Infrastructure > 0 || unnamed.Foundation > 0 {
+			return nil, 0, fmt.Errorf("dynatrace: host billing: record %d is billed and names no host", unnamedAt)
+		}
+		hosts, n, err := c.fullStackHosts(ctx, days)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(hosts) == 0 {
+			return nil, 0, fmt.Errorf("dynatrace: host billing: record %d is billed and names no host, and no Full-Stack billing event names one", unnamedAt)
+		}
+		out, scanned = hosts, scanned+n
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
+	return out, scanned, nil
+}
+
+// fullStackHosts sums the Full-Stack Monitoring billing events of the
+// window HostBilling reads, per host. An event is one host's memory
+// GiB-hours for a quarter of an hour, and names the host in
+// dt.smartscape.host. dt.system.events is not billed, and the read
+// scanned no bytes on the trial tenant.
+func (c *Client) fullStackHosts(ctx context.Context, days int) ([]HostUsage, int64, error) {
+	q := fmt.Sprintf(`fetch dt.system.events, from: now()-%dd, scanLimitGBytes: %d`+
+		` | filter event.kind == "BILLING_USAGE_EVENT" and event.type == "Full-Stack Monitoring"`+
+		` | dedup event.id`+
+		` | summarize {events = count(), gibibyte_hours = sum(toDouble(billed_gibibyte_hours))}, by: {dt.smartscape.host}`+
+		` | sort dt.smartscape.host asc | limit %d`,
+		InventoryDays(days), HostLimits.ScanGiB, HostLimits.Records)
+	res, err := c.Query(ctx, q, HostLimits)
+	if err != nil {
+		return nil, 0, fmt.Errorf("host billing events: %w", err)
+	}
+	var out []HostUsage
+	for i, r := range res.Records {
+		h := HostUsage{Host: str(r["dt.smartscape.host"])}
+		switch v := r["gibibyte_hours"].(type) {
+		case nil: // a sum over events that lack the field
+		case float64:
+			h.FullStack = v
+		default:
+			return nil, 0, fmt.Errorf("dynatrace: host billing events: record %d: gibibyte_hours is not a number", i)
+		}
+		if h.FullStack < 0 {
+			return nil, 0, fmt.Errorf("dynatrace: host billing events: record %d: gibibyte_hours is below zero", i)
+		}
+		if h.FullStack == 0 {
+			continue // events that bill nothing put nothing on a host
+		}
+		if h.Host == "" {
+			return nil, 0, fmt.Errorf("dynatrace: host billing events: record %d is billed and names no host", i)
+		}
+		out = append(out, h)
+	}
 	return out, res.ScannedBytes, nil
 }
 

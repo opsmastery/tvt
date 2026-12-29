@@ -22,7 +22,7 @@ All five items, in `pkg/collect/dynatrace/buckets.go` and `schema.go`, `cmd/tvt/
 
 1. Buckets: done. A bucket is questioned only when no logged query read its table in the whole window and the query log covers `min_coverage` of it.
 2. Log volume: per service, status and bucket, from the free record count. S18 found no free view per `log.source`, so there is none, and the report says so. Cost per row is a share by record count, not bytes.
-3. Hosts: the reader and the owner question are built. No tenant with OneAgent was recorded, so both are tested against a made-up answer, not a fixture.
+3. Hosts: the reader and the owner question are built. No tenant with OneAgent was recorded in this sprint, so both were tested against a made-up answer. [S26](s26-dynatrace-oneagent-host.md) recorded one on Dec 28, 2026: its billing metric names no host, which the reader refused, so the reader now takes a Full-Stack host from the billing events. Both are tested against that fixture. The made-up answer stays for what was not recorded: a metric that names its hosts, and the other two modes.
 4. Query spend: done, per query text (as a digest) and sender.
 5. Levers: retention, OpenPipeline drop, OneAgent log ingest rule, host monitoring mode. The three settings snippets pass the recorded schemas, and at scan time each is checked against the schema the tenant serves.
 

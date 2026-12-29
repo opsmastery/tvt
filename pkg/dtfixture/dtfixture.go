@@ -5,13 +5,18 @@
 // A capture names the tenant, its users and its hosts. Scrub replaces
 // each with a stable fake value: the same input always maps to the same
 // output, across files, so references between fixtures still line up.
+// A host is named in more ways than its name: by entity IDs, and by the
+// IPv4, IPv6 and MAC addresses of its interfaces and of what it talks to.
+// Each gets a fake from a range reserved for documentation.
 //
 // The package is importable, so a tool that keeps its own Dynatrace
 // fixtures can run the same Scrub and Check in its tests.
 package dtfixture
 
 import (
+	"encoding/binary"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strings"
@@ -25,6 +30,24 @@ const (
 	FakeToken       = "dt0x00.SCRUBBED"
 )
 
+// The ranges fake addresses come from, each reserved for documentation:
+// RFC 5737 (IPv4), RFC 3849 (IPv6) and RFC 7042 (MAC).
+const (
+	fakeIPv4Prefix = "192.0.2."
+	fakeMACPrefix  = "00:00:5e:00:53:"
+)
+
+var (
+	fakeIPv6Net = netip.MustParsePrefix("2001:db8::/32")
+	// docIPv4Nets are the IPv4 documentation ranges. The scrubber writes
+	// the first, and Check accepts all three.
+	docIPv4Nets = []netip.Prefix{
+		netip.MustParsePrefix("192.0.2.0/24"),
+		netip.MustParsePrefix("198.51.100.0/24"),
+		netip.MustParsePrefix("203.0.113.0/24"),
+	}
+)
+
 var (
 	// tokenRE matches a Dynatrace token: dt0c01 (API), dt0s16 (platform),
 	// dt0s02 (OAuth client) and the rest, with its public and secret parts.
@@ -36,6 +59,13 @@ var (
 	// entityRE matches a classic entity ID: HOST-0123456789ABCDEF.
 	entityRE = regexp.MustCompile(`\b([A-Z][A-Z_]{2,40})-([0-9A-F]{16})\b`)
 	ipRE     = regexp.MustCompile(`\b(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}\b`)
+	// ip6RunRE matches a run of hex digits, colons and dots with two
+	// colons at least: what an IPv6 address is written with. Most runs are
+	// times of day. ip6Spans keeps the ones that parse as an address.
+	ip6RunRE = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*`)
+	// macRE matches a MAC address written with colons, with dashes, or
+	// as three groups of four digits with full stops (aabb.ccdd.eeff).
+	macRE = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b|\b[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}\b`)
 	// envHostRE matches an environment's host names, whatever the ID.
 	envHostRE = regexp.MustCompile(`\b([a-z]{3}[0-9]{5})\.((?:apps|live|sprint|dev)\.dynatrace(?:labs)?\.com)\b`)
 	// hostKeyRE matches the JSON fields that hold a host or user name.
@@ -108,11 +138,33 @@ func (s *Scrubber) Scrub(b []byte) []byte {
 		typ := m[:strings.LastIndexByte(m, '-')]
 		return s.fake("entity:"+typ, m, func(n int) string { return fmt.Sprintf("%s-%016X", typ, n) })
 	})
-	t = ipRE.ReplaceAllStringFunc(t, func(m string) string {
-		if m == "0.0.0.0" || m == "127.0.0.1" || strings.HasPrefix(m, "192.0.2.") {
+	// IPv6 before IPv4 and MAC: an IPv6 address can end in an IPv4 one,
+	// and six of its groups can look like a MAC address.
+	t = replaceIP6(t, func(a netip.Addr, m string) string {
+		if keptIPv6(a) {
 			return m
 		}
-		return s.fake("ip", m, func(n int) string { return fmt.Sprintf("192.0.2.%d", (n-1)%254+1) })
+		return s.fake("ip6", a.String(), fakeIPv6)
+	})
+	t = ipRE.ReplaceAllStringFunc(t, func(m string) string {
+		if keptIPv4(m) {
+			return m
+		}
+		return s.fake("ip", m, func(n int) string { return fmt.Sprintf("%s%d", fakeIPv4Prefix, (n-1)%254+1) })
+	})
+	t = macRE.ReplaceAllStringFunc(t, func(m string) string {
+		if keptMAC(m) {
+			return m
+		}
+		f := s.fake("mac", normalMAC(m), func(n int) string { return fmt.Sprintf("%s%02x", fakeMACPrefix, (n-1)%256) })
+		switch {
+		case strings.Contains(m, "-"):
+			f = strings.ReplaceAll(f, ":", "-")
+		case strings.Contains(m, "."):
+			h := strings.ReplaceAll(f, ":", "")
+			f = h[:4] + "." + h[4:8] + "." + h[8:]
+		}
+		return f
 	})
 	t = s.keyed(t, hostKeyRE, "host", func(n int) string { return fmt.Sprintf("host-%d", n) })
 	t = s.keyed(t, userKeyRE, "user", func(n int) string { return fmt.Sprintf("user-%d", n) })
@@ -164,10 +216,119 @@ var fakeNameRE = regexp.MustCompile(`^(?:host|user)-[0-9]+$|^user-[0-9]+@example
 
 func isFake(v string) bool { return fakeNameRE.MatchString(v) }
 
+// keptIPv4 reports whether the scrubber leaves an IPv4 address as it is:
+// the unspecified address, the loopback address, and its own fakes.
+func keptIPv4(m string) bool {
+	return m == "0.0.0.0" || m == "127.0.0.1" || strings.HasPrefix(m, fakeIPv4Prefix)
+}
+
+// fakeIPv6 is the nth fake IPv6 address: 2001:db8::1, 2001:db8::2 and so
+// on, with n in the address's last four bytes.
+func fakeIPv6(n int) string {
+	b := fakeIPv6Net.Addr().As16()
+	binary.BigEndian.PutUint32(b[12:], uint32(n))
+	return netip.AddrFrom16(b).String()
+}
+
+// keptIPv6 is keptIPv4 for IPv6.
+func keptIPv6(a netip.Addr) bool {
+	return a.IsUnspecified() || a.IsLoopback() || fakeIPv6Net.Contains(a)
+}
+
+// normalMAC is a MAC address in lower case with colons, however it was
+// written.
+func normalMAC(m string) string {
+	h := strings.NewReplacer("-", "", ":", "", ".", "").Replace(strings.ToLower(m))
+	if len(h) != 12 {
+		return strings.ToLower(m)
+	}
+	return h[0:2] + ":" + h[2:4] + ":" + h[4:6] + ":" + h[6:8] + ":" + h[8:10] + ":" + h[10:12]
+}
+
+// keptMAC reports whether the scrubber leaves a MAC address as it is: all
+// zeros, the broadcast address, and its own fakes.
+func keptMAC(m string) bool {
+	n := normalMAC(m)
+	return n == "00:00:00:00:00:00" || n == "ff:ff:ff:ff:ff:ff" || strings.HasPrefix(n, fakeMACPrefix)
+}
+
+// fakeEntity reports whether an entity ID is one the scrubber numbered:
+// its digits start with eight zeros. A real ID is a hash, and does not.
+func fakeEntity(id string) bool {
+	return strings.HasPrefix(id[strings.LastIndexByte(id, '-')+1:], "00000000")
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// ip6Spans returns where the IPv6 addresses in t are, with each address.
+// A candidate run may carry a separator before the address ("addr:fe80::1")
+// or a colon or full stop after it. A label before the address can end in
+// hex digits that the run takes in ("ipv6:fe80::1", "eth0:fe80::1",
+// "x86:fe80::1"): the run then starts inside a word, and the address is
+// what follows the label's colon. A run next to a letter is otherwise a
+// word that happens to end in hex digits ("std::add"), not an address.
+func ip6Spans(t string) (spans [][2]int, addrs []netip.Addr) {
+	for _, loc := range ip6RunRE.FindAllStringIndex(t, -1) {
+		lo, hi := loc[0], loc[1]
+		for hi > lo && t[hi-1] == '.' {
+			hi--
+		}
+		if hi-lo > 2 && t[hi-1] == ':' && t[hi-2] != ':' {
+			hi--
+		}
+		if hi-lo > 2 && t[lo] == ':' && t[lo+1] != ':' {
+			lo++
+		}
+		if lo > 0 && isWordByte(t[lo-1]) {
+			// The run starts inside a word: skip the rest of that word
+			// and the single colon that ends it.
+			i := strings.IndexByte(t[lo:hi], ':')
+			if i < 0 || lo+i+1 >= hi || t[lo+i+1] == ':' {
+				continue
+			}
+			lo += i + 1
+		}
+		if hi < len(t) && isWordByte(t[hi]) {
+			continue
+		}
+		a, err := netip.ParseAddr(t[lo:hi])
+		if err != nil || !a.Is6() {
+			continue
+		}
+		spans = append(spans, [2]int{lo, hi})
+		addrs = append(addrs, a)
+	}
+	return spans, addrs
+}
+
+// replaceIP6 returns t with every IPv6 address replaced by what f gives.
+func replaceIP6(t string, f func(a netip.Addr, text string) string) string {
+	spans, addrs := ip6Spans(t)
+	if len(spans) == 0 {
+		return t
+	}
+	var b strings.Builder
+	last := 0
+	for i, sp := range spans {
+		b.WriteString(t[last:sp[0]])
+		b.WriteString(f(addrs[i], t[sp[0]:sp[1]]))
+		last = sp[1]
+	}
+	b.WriteString(t[last:])
+	return b.String()
+}
+
 // Check returns what in b still looks like it came from a real tenant:
 // a token, an email outside example.com, an environment ID other than the
-// fake one, or env and account themselves. An empty result means b is
-// safe to commit as far as this package can tell.
+// fake one, env and account themselves, an IP or MAC address outside the
+// documentation ranges, an entity ID the scrubber did not number, or a
+// host name under one of the fields that hold one. An empty result means
+// b is safe to commit as far as this package can tell.
+//
+// Check cannot know a name in free text. A host name in a log line or a
+// title is found only where the same file names it under its field.
 func Check(b []byte, env, account string) []string {
 	t := string(b)
 	var out []string
@@ -202,8 +363,60 @@ func Check(b []byte, env, account string) []string {
 	if account != "" && !strings.EqualFold(account, FakeAccount) && strings.Contains(strings.ToLower(t), strings.ToLower(account)) {
 		add("account", account)
 	}
+	spans, addrs := ip6Spans(t)
+	for i, a := range addrs {
+		if !keptIPv6(a) {
+			add("IP address", t[spans[i][0]:spans[i][1]])
+		}
+	}
+	// An IPv4 address inside an IPv6 one was judged with it.
+	for _, loc := range ipRE.FindAllStringIndex(t, -1) {
+		m := t[loc[0]:loc[1]]
+		if keptIPv4(m) || within(loc, spans) {
+			continue
+		}
+		if a, err := netip.ParseAddr(m); err == nil && docIPv4(a) {
+			continue
+		}
+		add("IP address", m)
+	}
+	for _, loc := range macRE.FindAllStringIndex(t, -1) {
+		if m := t[loc[0]:loc[1]]; !keptMAC(m) && !within(loc, spans) {
+			add("MAC address", m)
+		}
+	}
+	for _, m := range entityRE.FindAllString(t, -1) {
+		if !fakeEntity(m) {
+			add("entity ID", m)
+		}
+	}
+	for _, m := range hostKeyRE.FindAllStringSubmatch(t, -1) {
+		if v := m[3]; v != "" && !isFake(v) && !notAName[strings.ToLower(v)] {
+			add("host name", m[1]+" = "+v)
+		}
+	}
 	sort.Strings(out)
 	return dedupe(out)
+}
+
+// docIPv4 reports whether a is in a range reserved for documentation.
+func docIPv4(a netip.Addr) bool {
+	for _, n := range docIPv4Nets {
+		if n.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// within reports whether loc lies inside one of spans.
+func within(loc []int, spans [][2]int) bool {
+	for _, s := range spans {
+		if loc[0] >= s[0] && loc[1] <= s[1] {
+			return true
+		}
+	}
+	return false
 }
 
 func dedupe(in []string) []string {
