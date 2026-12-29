@@ -1,0 +1,11 @@
+kind,id,last_used,source
+dashboard,abc-def,2026-12-19T10:00:00Z,datadog:audit-view
+dashboard,zzz-yyy-xxx,2026-12-01T00:00:00Z,datadog:audit-no-view
+monitor,1,2026-12-20T04:00:00Z,datadog:alerting-now
+monitor,2,2026-12-14T01:00:00Z,datadog:last-state-change
+monitor,3,2026-08-01T00:00:00Z,datadog:last-state-change
+monitor,9,2026-12-20T04:00:00Z,datadog:alerting-now
+slo,slo-a,2026-12-19T10:00:00Z,datadog:dashboard-widget
+slo,slo-b,2026-12-17T00:00:00Z,datadog:audit-view
+slo,slo-c,2026-12-20T04:00:00Z,datadog:slo-alerting-now
+slo,slo-d,2026-11-20T00:00:00Z,datadog:audit-no-view
