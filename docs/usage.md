@@ -82,3 +82,12 @@ What gets no row, and so is never retired:
 - Ready-made dashboards and notebooks that ship with a Dynatrace app. They are not yours to retire.
 
 `id` is the document ID. `opsmk prune` reads `dynatrace:` rows for a snapshot written by `opsmk extract --source dynatrace`, where the same document ID names the Dashboard. Both arrive in the migration-kit release after `v0.1.0-rc.3`. A usage file from another vendor than the snapshot's is refused.
+
+## The CSV is a contract
+
+`opsmk prune` reads this file, so its header, columns and value formats are held by a test on both sides.
+
+- `testdata/contract/usage/datadog.csv` and `dynatrace.csv` are golden files, written by `tvt usage` itself at a fixed clock. `TestUsageContractDatadog` and `TestUsageContractDynatrace` fail when the command's output differs from them by a byte.
+- The Observability Migration Kit keeps a copy of each file, with the tvt commit and SHA-256 it came from, and runs its `prune` reader on the copies.
+
+To change the format on purpose: re-record with `go test ./cmd/tvt -run TestUsageContract -update-contract`, say so in the changelog, and refresh the copies in migration-kit in the same pass. [The folder's README](../testdata/contract/usage/README.md) says what each file is made from.

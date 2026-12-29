@@ -6,6 +6,7 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ### Added
 
+- A contract test for the usage CSV that `opsmk prune` reads. `testdata/contract/usage/` holds one golden file per vendor, written by `tvt usage` itself at a fixed clock, and a test fails when the command's output differs from it by a byte. The Observability Migration Kit keeps a copy of each file and runs its reader on it. The CSV format is unchanged (S28-1).
 - `tvt scan --source dynatrace --deep --scan-budget-gib N`: an opt-in deep scan that sends billed queries over the logs, one per logs bucket, for volume and an estimated cost per `log.source`. The budget is required and held: each query is capped at what is left of it, a bucket too large for its share is sampled, and a bucket that can't be read under it is a named gap. A default scan still sends no billed query. `scan_budget_gib` in `tvt.yaml` sets the budget. The report's `backend_usage` gains `deep_scan` (S25-1).
 
 ## [0.2.0-rc2] - 2026-12-23
