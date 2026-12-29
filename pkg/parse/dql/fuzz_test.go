@@ -83,3 +83,41 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// FuzzParseTree: the tree export never panics and keeps its contract on
+// any input (see checkTree): it accepts and rejects what Parse does, with
+// the same error and the same Assumed, holds every key, dimension, table
+// and field Parse reports, keeps every span inside its parent's, and
+// nests no deeper than the parser's limits allow.
+func FuzzParseTree(f *testing.F) {
+	for _, s := range []string{
+		`timeseries sum(tvt.seed.checkout.errors), by: {region}`,
+		`timeseries {total = sum(tvt.seed.checkout.requests), errors = sum(tvt.seed.checkout.errors)} | fieldsAdd sli = ((total[] - errors[]) / total[]) * 100 | fieldsRemove total, errors`,
+		`timeseries avg(tvt.seed.notebook_only.latency_ms), by: {region}`,
+		`timeseries cpu = avg(dt.host.cpu.usage, filter: host == "a", rollup: max), interval: 5m, from: now()-2h@h, to: @d, bucket: {"b"}`,
+		`fetch logs | filter loglevel == "ERROR" and contains(content, "timeout") or not matchesPhrase(content, "connection refused")`,
+		`fetch logs | join [fetch dt.system.buckets], kind:leftOuter, on: left[usage.event_bucket] == right[name], prefix: "q." | fields q.name`,
+		`fetch logs | lookup [load "/lookups/p"], sourceField:a, lookupField:b | fields lookup.c, arr[0][1], rec[name]`,
+		`fetch logs | summarize c = count(), by: {k8s.namespace.name, bin(timestamp, 5m)} | sort c desc, -d asc | limit 10`,
+		`fetch logs | fieldsAdd x = -a * b + c / d - e % f, y = a in [fetch x | fields a], z = content ~ "err"`,
+		"fetch logs | filter `a b` == \"x\\\"y\" and t == true or n == null xor v == $var | frobnicate k: 0x1F, .5, 2.4e2, 500ms, 1x",
+		`metrics | filter metric.key == "a.b" or in(metric.key, "c.d")`,
+		`data record(a = 1) | describe logs | fieldsSnapshot logs, by:{a}`,
+		`fetch logs, bucket: [ | ], kind: [fetch x] | fields a,, b, | filter f(a b, c) and (d, e) or g[h: i]`,
+		`timeseries avg($metric), median(a.b), sum(toLong(c.d)), sum(filter: x), {a: sum(e.f)}`,
+		"fetch `` , logs from:-1h | load pricelist | filter a == and",
+		`fetch logs | fieldsAdd x = a` + strings.Repeat("[]", maxSubscripts+1) + ` | filter "s"[zap]`,
+		`fetch logs | filter (a == "x`, `timeseries sum(m]`, `fetch`, `|`, `[`, `"""`, "`", `$x`, `fetch $t`, `'`, `a = `, `a: `, `@`, `@h`, `- -`, `not`, `in`, `a in`, `a asc`, `asc`, `1 desc`, `left[a]`, `{}`, `()`, `[]`, `a[]`, `f()`, `,`, `a,`, `:`, `=`, ``,
+		"fetch logs | filter a == \"\xaa\"", // not UTF-8: parses, and JSON can't carry the byte
+		`fetCh 0000,BuCket:[000][]`, `A@0@0`,
+		strings.Repeat("(", 70) + "a", strings.Repeat("fetch a|append[", 20),
+	} {
+		f.Add(s)
+	}
+	for _, s := range goldenInputs(f) {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, q string) {
+		checkTree(t, q)
+	})
+}

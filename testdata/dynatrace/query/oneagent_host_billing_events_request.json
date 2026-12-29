@@ -1,0 +1,7 @@
+{
+  "query": "fetch dt.system.events, from: now()-9d, scanLimitGBytes: 1 | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | dedup event.id | summarize {events = count(), gibibyte_hours = sum(toDouble(billed_gibibyte_hours))}, by: {dt.smartscape.host} | sort dt.smartscape.host asc | limit 100000",
+  "maxResultRecords": 100000,
+  "defaultScanLimitGbytes": 1,
+  "requestTimeoutMilliseconds": 30000,
+  "fetchTimeoutSeconds": 120
+}

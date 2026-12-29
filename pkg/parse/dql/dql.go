@@ -140,12 +140,22 @@ type TableRef struct {
 // Output is deterministic: every slice is sorted and deduped. Parse
 // does not panic on any input.
 func Parse(query string) (Result, error) {
+	res, _, err := read(query)
+	return res, err
+}
+
+// read is the one reading of a query behind Parse and ParseTree: the
+// lexer, the bracket nesting and the extractor. Besides what Parse
+// returns it hands back the nested tokens the extractor walked, which
+// ParseTree turns into a syntax tree. They are nil for an empty query and
+// for one over the size limit.
+func read(query string) (Result, []node, error) {
 	if len(query) > maxQueryBytes {
-		return Result{Assumed: true}, errors.New("dql: query is over the 1 MiB limit")
+		return Result{Assumed: true}, nil, errors.New("dql: query is over the 1 MiB limit")
 	}
 	toks, err := lex(query)
 	if len(toks) == 0 {
-		return Result{Assumed: err != nil}, err
+		return Result{Assumed: err != nil}, nil, err
 	}
 	b := &treeBuilder{toks: toks}
 	nodes := b.seq("", 0)
@@ -161,7 +171,7 @@ func Parse(query string) (Result, error) {
 		x.assumed = true
 		x.flatScan(toks)
 	}
-	return x.result(), err
+	return x.result(), nodes, err
 }
 
 type set map[string]struct{}

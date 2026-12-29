@@ -21,12 +21,41 @@
 #   SECTIONS=logs-billed LOG_FROM=2026-12-20T15:15:00Z LOG_TO=2026-12-20T15:30:00Z \
 #     scripts/capture-dynatrace-fixtures.sh
 #
+# The section "hosts" is not a default either. It is for a tenant with a
+# OneAgent host (S26): the host billing metric, the Full-Stack billing
+# events per host, the billing usage, the dimensions of the dt.billing.*
+# and dt.host.* metrics, and the host monitoring settings. It costs what
+# the default sections cost: its queries are on metrics and on
+# dt.system.events, and the rest are settings GETs. Its files are named
+# oneagent_*. A run writes a new index.tsv, so give it its own OUT:
+#
+#   SECTIONS=hosts OUT=/somewhere/outside/the/repo scripts/capture-dynatrace-fixtures.sh
+#
+# A host's answers name it in more ways than a tenant's: entity IDs, IPv4
+# and IPv6 addresses, and the opaque IDs of its billing events. The
+# scrubber replaces the first three. Hide the event IDs with -hide, and
+# count what is left of every real value before anything is committed
+# (testdata/dynatrace/README.md).
+#
+# The section "spans-billed" is not a default. It is for a tenant that
+# holds spans (S25 item 2): the two reads a deep scan's span volume per
+# service is tested against. Both are fetch spans queries, which Dynatrace
+# bills per GiB scanned: the read tvt sends for one spans bucket over 30
+# days, and the same read at one span in ten. It also sends two reads that
+# cost nothing: the bucket definitions and the trace ingest billing events
+# per bucket and licensing type. Its files are named deep_span_*. Run it
+# with the bucket owner's word only, and give it its own OUT:
+#
+#   SECTIONS=spans-billed SPAN_BUCKET=default_spans OUT=/somewhere/outside/the/repo \
+#     scripts/capture-dynatrace-fixtures.sh
+#
 #   DT_ENVIRONMENT           environment ID, the abc12345 in abc12345.apps.dynatrace.com
 #   DT_PLATFORM_TOKEN        platform token (read scopes from the spec's tier A)
 #   DT_API_TOKEN             classic access token (tier B)
 #   DT_ACCOUNT_UUID, DT_OAUTH_CLIENT_ID, DT_OAUTH_CLIENT_SECRET   optional (tier C)
 #   SECTIONS                 default "classic platform query cost account"
 #   LOG_FROM, LOG_TO         the window of the billed log query (logs-billed only)
+#   SPAN_BUCKET              the spans bucket of the billed span queries (spans-billed only)
 #   OUT                      default testdata/dynatrace/raw
 #
 #   scripts/capture-dynatrace-fixtures.sh check     print the plan, send nothing
@@ -49,6 +78,7 @@ RECORD_LIMIT=1000
 SUMMARY_LIMIT=100000
 BILLING_DAYS=35   # billing events: a full month and a margin
 METRIC_DAYS=9     # Grail answers metric commands for the last 10 days only
+SPAN_DAYS=30      # the window of a deep scan's span read: scan --window's default
 
 command -v curl >/dev/null || { echo "missing curl" >&2; exit 1; }
 command -v jq   >/dev/null || { echo "missing jq" >&2; exit 1; }
@@ -63,7 +93,9 @@ if [ "$MODE" = check ]; then
     if have "$v"; then echo "$v: set"; else echo "$v: not set"; fi
   done
   echo "DQL queries:  on dt.system.events and metrics only, each limited to ${SCAN_LIMIT_GIB} GiB scanned"
+  if want hosts; then echo "hosts:        five more queries on metrics and dt.system.events, and up to four settings GETs"; fi
   if want logs-billed; then echo "BILLED:       one fetch logs query from ${LOG_FROM:-?} to ${LOG_TO:-?}, limited to ${SCAN_LIMIT_GIB} GiB scanned"; fi
+  if want spans-billed; then echo "BILLED:       two fetch spans queries over the last ${SPAN_DAYS} days of ${SPAN_BUCKET:-?}, each limited to ${SCAN_LIMIT_GIB} GiB scanned"; fi
   echo "nothing was sent"
   exit 0
 fi
@@ -236,6 +268,45 @@ if want cost; then
   fi
 fi
 
+# The reads a host's row, its question and its lever come from (S26), for
+# a tenant with a OneAgent host. Every query is on metrics or on
+# dt.system.events, and the rest are settings GETs. Files are named
+# oneagent_*, so the captures of a tenant with no host are kept.
+if want hosts; then
+  if have DT_PLATFORM_TOKEN; then
+    echo "hosts ($APPS), ${SCAN_LIMIT_GIB} GiB scan limit each"
+    # Billed host monitoring from the billing metrics, as the host reader asks.
+    dql oneagent_host_billing "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), infrastructure = sum(dt.billing.infrastructure_monitoring.usage), foundation = sum(dt.billing.foundation_and_discovery.usage)}, by: {dt.entity.host}, union: true, from: now()-${METRIC_DAYS}d, interval: 24h | fields dt.entity.host, full_stack = arraySum(full_stack), infrastructure = arraySum(infrastructure), foundation = arraySum(foundation) | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # The billing events of Full-Stack Monitoring per host: they name the
+    # host when the billing metric does not.
+    dql oneagent_host_billing_events "fetch dt.system.events, from: now()-${METRIC_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | dedup event.id | summarize {events = count(), gibibyte_hours = sum(toDouble(billed_gibibyte_hours))}, by: {dt.smartscape.host} | sort dt.smartscape.host asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # Three of those events as they are: the fields one carries.
+    dql oneagent_billing_event_sample "fetch dt.system.events, from: now()-${METRIC_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Full-Stack Monitoring\" | sort timestamp desc | limit 3"
+    # Billed usage per capability, bucket, metric source and host, as the billing reader asks.
+    dql oneagent_billing_usage_summary "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" | dedup event.id | summarize {events = count(), billed_bytes = sum(toLong(billed_bytes)), data_points = sum(toLong(data_points)), gibibyte_hours = sum(toDouble(billed_gibibyte_hours)), first = min(timestamp), last = max(timestamp)}, by: {event.type, usage.bucket, monitoring_source, dt.smartscape.host} | sort event.type asc, usage.bucket asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    # The dimensions the billing metrics and the host metrics carry: how a host is named.
+    dql oneagent_metric_dimensions "metrics from: now()-${METRIC_DAYS}d | filter startsWith(metric.key, \"dt.billing.\") or startsWith(metric.key, \"dt.host.\") | sort metric.key asc | limit ${RECORD_LIMIT}"
+    # The monitoring mode settings: the objects, and for the first billed
+    # host the value in effect, which is the schema's default when the host
+    # has no object of its own.
+    host="$(jq -r '[.result.records[]?."dt.smartscape.host" | select(. != null)][0] // empty' "$OUT/query/oneagent_host_billing_events_result.json" 2>/dev/null || true)"
+    for s in builtin:host.monitoring.mode builtin:host.monitoring; do
+      f="$(printf '%s' "$s" | tr ':.' '__')"
+      get platform "platform/oneagent_settings_${f}.json" "$APPS/platform/classic/environment-api/v2/settings/objects" -G \
+        --data-urlencode "schemaIds=$s" --data-urlencode 'pageSize=500' \
+        --data-urlencode 'fields=objectId,value,scope,schemaId,schemaVersion'
+      if [ -n "$host" ]; then
+        get platform "platform/oneagent_effective_${f}.json" "$APPS/platform/classic/environment-api/v2/settings/effectiveValues" -G \
+          --data-urlencode "schemaIds=$s" --data-urlencode "scope=$host" \
+          --data-urlencode 'fields=value,origin,schemaId,schemaVersion'
+      fi
+    done
+    [ -n "$host" ] || echo "  no billing event names a host: the effective settings were not read"
+  else
+    echo "hosts: skipped, DT_PLATFORM_TOKEN is not set"
+  fi
+fi
+
 # One billed query: log volume per source inside each bucket.
 if want logs-billed; then
   : "${LOG_FROM:?logs-billed needs LOG_FROM, the start of the window (RFC 3339)}"
@@ -243,6 +314,32 @@ if want logs-billed; then
   if have DT_PLATFORM_TOKEN; then
     echo "BILLED DQL ($APPS): fetch logs from $LOG_FROM to $LOG_TO, ${SCAN_LIMIT_GIB} GiB scan limit"
     dql log_volume_by_source "fetch logs, from: \"${LOG_FROM}\", to: \"${LOG_TO}\", scanLimitGBytes: ${SCAN_LIMIT_GIB} | summarize {records = count(), content_bytes = sum(stringLength(content))}, by: {dt.system.bucket, log.source, service.name, loglevel, status} | sort records desc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+  else
+    echo "BILLED DQL: skipped, DT_PLATFORM_TOKEN is not set"
+  fi
+fi
+
+# Span volume per service inside one spans bucket (S25 item 2): the read
+# a deep scan sends, whole and at one span in ten. Both are billed. The
+# bucket definitions and the trace ingest billing events are not.
+if want spans-billed; then
+  : "${SPAN_BUCKET:?spans-billed needs SPAN_BUCKET, the spans bucket to read}"
+  case "$SPAN_BUCKET" in
+    *[!a-z0-9_-]*) echo "SPAN_BUCKET must be a bucket name (lower-case letters, digits, _ and -)" >&2; exit 2 ;;
+  esac
+  if have DT_PLATFORM_TOKEN; then
+    echo "span volume ($APPS): bucket definitions and trace ingest billing events, not billed"
+    get platform platform/deep_span_bucket_definitions.json "$APPS/platform/storage/management/v1/bucket-definitions" -G \
+      --data-urlencode 'add-fields=estimatedUncompressedBytes,records'
+    # What Dynatrace recorded as trace ingest per bucket and licensing type,
+    # and whether any of it is billed: a span's cost is a share of billed
+    # trace ingest, and there is none to share when no event bills a byte.
+    dql deep_span_trace_billing "fetch dt.system.events, from: now()-${BILLING_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter event.kind == \"BILLING_USAGE_EVENT\" and event.type == \"Traces - Ingest & Process\" | dedup event.id | summarize {events = count(), ingested_bytes = sum(toLong(ingested_bytes)), ingested_spans = sum(toLong(ingested_spans)), billed_bytes = sum(toLong(billed_bytes)), with_billed_bytes = countIf(isNotNull(billed_bytes))}, by: {usage.bucket, licensing_type} | sort usage.bucket asc, licensing_type asc | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    echo "BILLED DQL ($APPS): fetch spans over the last ${SPAN_DAYS} days of ${SPAN_BUCKET}, ${SCAN_LIMIT_GIB} GiB scan limit each"
+    # The query text is DeepSpanServicesQuery's (pkg/collect/dynatrace/deep.go):
+    # a test compares the two.
+    dql deep_span_services "fetch spans, from: now()-${SPAN_DAYS}d, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter dt.system.bucket == \"${SPAN_BUCKET}\" | summarize {spans = count(), sized = countIf(isNotNull(dt.ingest.size)), ingest_bytes = sum(dt.ingest.size)}, by: {dt.service.name, service.name, dt.smartscape.service} | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
+    dql deep_span_services_sampled "fetch spans, from: now()-${SPAN_DAYS}d, samplingRatio: 10, scanLimitGBytes: ${SCAN_LIMIT_GIB} | filter dt.system.bucket == \"${SPAN_BUCKET}\" | summarize {spans = count(), sized = countIf(isNotNull(dt.ingest.size)), ingest_bytes = sum(dt.ingest.size)}, by: {dt.service.name, service.name, dt.smartscape.service} | limit ${SUMMARY_LIMIT}" "$SUMMARY_LIMIT"
   else
     echo "BILLED DQL: skipped, DT_PLATFORM_TOKEN is not set"
   fi

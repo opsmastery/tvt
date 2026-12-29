@@ -74,6 +74,58 @@ func TestBillingUsage(t *testing.T) {
 	}
 }
 
+// The billing usage of the tenant with a OneAgent host, as recorded on
+// Dec 28, 2026: the Full-Stack row names the host and carries GiB-hours,
+// and the capabilities tvt has no unit for are listed and not priced.
+func TestBillingUsageOneAgent(t *testing.T) {
+	m, c := newMock(t)
+	m.oneagent = true
+	usage, scanned, err := c.BillingUsage(context.Background(), 35)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scanned != 0 {
+		t.Errorf("scanned %d bytes: the fixture's read scanned none", scanned)
+	}
+	if got, want := m.bodies[0]["query"], recordedQuery(t, "query/oneagent_billing_usage_summary_request.json"); got != want {
+		t.Errorf("query sent:\n%s\nrecorded with the fixture:\n%s", got, want)
+	}
+	type row struct {
+		capability, bucket, source, host string
+		events, bytes, points            int64
+		gibHours                         float64
+		priced                           bool
+	}
+	want := []row{
+		{"Events - Ingest & Process", "default_davis_custom_events", "", "", 1, 3388, 0, 0, false},
+		{"Events - Query", "default_davis_custom_events", "", "", 3, 16349, 0, 0, false},
+		{"Events - Retain", "default_davis_custom_events", "", "", 11, 83616, 0, 0, false},
+		{"Full-Stack Monitoring", "", "", "HOST-0000000000000001", 52, 0, 0, 52, false},
+		{"Log Management & Analytics - Ingest & Process", "default_logs", "", "", 56, 2170710, 0, 0, true},
+		{"Log Management & Analytics - Query", "", "", "", 8, 5668691, 0, 0, true},
+		{"Log Management & Analytics - Retain", "default_logs", "", "", 202, 442174105, 0, 0, true},
+		{"Metrics - Ingest & Process", "default_metrics", "fullstack", "", 72, 0, 1482, 0, true},
+		{"Metrics - Ingest & Process", "default_metrics", "other", "", 7, 0, 7866, 0, true},
+		{"Traces - Ingest & Process", "default_spans", "", "", 52, 0, 0, 0, false},
+	}
+	if len(usage) != len(want) {
+		t.Fatalf("%d rows, want %d: %+v", len(usage), len(want), usage)
+	}
+	for i, w := range want {
+		u := usage[i]
+		if u.Capability != w.capability || u.Bucket != w.bucket || u.MetricSource != w.source || u.Host != w.host ||
+			u.Events != w.events || u.Bytes != w.bytes || u.DataPoints != w.points || u.GiBHours != w.gibHours {
+			t.Errorf("row %d = %+v, want %+v", i, u, w)
+		}
+		if u.First.IsZero() || u.Last.Before(u.First) {
+			t.Errorf("row %d: first %s, last %s", i, u.First, u.Last)
+		}
+		if _, _, _, ok := u.Quantity(); ok != w.priced {
+			t.Errorf("%s: priced = %v, want %v", u.Capability, ok, w.priced)
+		}
+	}
+}
+
 func TestBillingUsageUnknownCapability(t *testing.T) {
 	u := BilledUsage{Capability: "Full-Stack Monitoring", Events: 4, GiBHours: 64}
 	if key, q, _, ok := u.Quantity(); ok {

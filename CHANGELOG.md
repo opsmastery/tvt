@@ -6,7 +6,17 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ### Added
 
+- `tvt scan --source dynatrace --deep` also reads span volume per service: one billed query per spans bucket that holds records, after the logs buckets and under the same `--scan-budget-gib`. It returns the count of spans and the sum of their ingest sizes (`dt.ingest.size`) per service, never a span, an attribute value or a trace ID. A service is named by `dt.service.name`, else `service.name`, and spans with no service are a row of their own. A service's spans are priced only from the bucket's billed trace ingest: where the billing events bill none, the rows show volume and no cost and the report says why. The budget is shared and the logs come first: the logs buckets split it exactly as before, and the spans buckets split what the logs reads left over, so the queries over the logs do not change on a tenant with spans. A spans bucket the budget does not reach is a named gap. The token needs `storage:spans:read` when a spans bucket holds records. `backend_usage.deep_scan` gains the optional `span_services`, `span_queries` and `span_scanned_bytes`, with no report version or schema change (S25-2).
+- `dql.ParseTree` and `dtselector.ParseTree`: the Dynatrace parsers export a syntax tree for other Go tools, with a source span on every node and an `opaque` node for anything they do not understand. `Parse` is unchanged. The JSON form is `tvt.syntaxtree/v1`, and `pkg/parse/syntaxtree` holds the golden file both sides test against ([syntax-tree.md](docs/syntax-tree.md), S27-1).
 - `tvt scan --source dynatrace --deep --scan-budget-gib N`: an opt-in deep scan that sends billed queries over the logs, one per logs bucket, for volume and an estimated cost per `log.source`. The budget is required and held: each query is capped at what is left of it, a bucket too large for its share is sampled, and a bucket that can't be read under it is a named gap. A default scan still sends no billed query. `scan_budget_gib` in `tvt.yaml` sets the budget. The report's `backend_usage` gains `deep_scan` (S25-1).
+
+### Changed
+
+- The Dynatrace fixture scrubber (`pkg/dtfixture`) replaces IPv6 and MAC addresses as well, with ones from the documentation ranges. Its check now also fails on an IP or MAC address outside those ranges, an entity ID the scrubber did not number, and a host name under a host field that is not a fake (S26-1).
+
+### Fixed
+
+- A Dynatrace scan no longer fails on a tenant whose host billing metric names no host. One recorded tenant with a OneAgent host in Full-Stack mode answers that way. The scan now takes each Full-Stack host from the Full-Stack billing events, with one more query over `dt.system.events` that is sent only then. The host reader is tested against that tenant's recorded answers (S26-1).
 
 ## [0.2.0-rc2] - 2026-12-23
 

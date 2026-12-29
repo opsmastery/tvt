@@ -208,8 +208,107 @@ func TestDynatraceLeversChecked(t *testing.T) {
 	}
 }
 
-// A scan of a tenant with a Full-Stack host stores the host's row and
-// its question, and the usage survives the database.
+// A scan of the tenant as it answered with one OneAgent host in
+// Full-Stack mode (Dec 28, 2026). The billing metric names no host and
+// the Full-Stack billing events do, so the host's row, its question and
+// its checked lever come from the two recorded answers. The billing
+// usage is that day's too. Every other read is answered as on Dec 20 to
+// 24, before the host was there.
+func TestScanDynatraceOneAgentHost(t *testing.T) {
+	setNowAt(t, time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC))
+	f := newFakeDynatrace(t)
+	f.oneagent = true
+	f.billing = "query/oneagent_billing_usage_summary_result.json"
+	db := filepath.Join(t.TempDir(), "tvt.db")
+	ctx := context.Background()
+	var out strings.Builder
+	if err := runScan(ctx, scanOptions{Source: "dynatrace", DB: db, Window: 30}, dynatraceEnv, &out); err != nil {
+		t.Fatalf("the scan failed on the recorded answers of a tenant with a host: %v", err)
+	}
+	if want := "1 host billed, 1 billed query text; 1 question for an owner, no recommendation"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+	// Two requests more than a tenant with no host gets: the events read
+	// and the read of the lever's schema. Still no write, no byte scanned
+	// and no read of a billed table.
+	if want := "footprint    21 requests (Buckets 1, Documents 4, Grail query 9, SLOs 2, Settings 4, Workflows 1), 0 writes; 0 bytes scanned by tvt's queries; each query capped at 1 GiB scanned, and none reads logs, spans or events; skipped: Workflows"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
+	}
+	st, err := store.Open(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	info, err := st.LatestScan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.BackendUsage(ctx, info.ID)
+	if err != nil || u == nil {
+		t.Fatal(u, err)
+	}
+	if len(u.Hosts) != 1 {
+		t.Fatalf("hosts = %+v, want the one recorded host", u.Hosts)
+	}
+	h := u.Hosts[0]
+	if h.Host != "HOST-0000000000000001" || h.Mode != "Full-Stack" || h.FullStack != 52 || h.Infrastructure != 0 || h.Foundation != 0 {
+		t.Errorf("host row = %+v, want the host's 52 Full-Stack GiB-hours", h)
+	}
+	if !strings.Contains(h.Question, "Does anyone use traces or code-level data for the services on this host?") {
+		t.Errorf("question = %q", h.Question)
+	}
+	if len(h.Levers) != 1 || !h.Levers[0].Checked || h.Levers[0].Schema != schemaHostMode || h.Levers[0].Snippet != `{"monitoringMode":"INFRA_ONLY"}` {
+		t.Errorf("levers = %+v, want the mode change, checked against the recorded schema", h.Levers)
+	}
+	for _, n := range u.Notes {
+		if strings.Contains(n, "No host monitoring was billed") {
+			t.Errorf("a billed host and the note %q", n)
+		}
+	}
+	// The billing usage lists the host's Full-Stack events under the
+	// same host, with no price: tvt has no unit for the capability.
+	billed, err := st.BilledUsage(ctx, info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fullStack int
+	for _, b := range billed {
+		if b.Capability != "Full-Stack Monitoring" {
+			if b.Host != "" {
+				t.Errorf("%s names the host %q", b.Capability, b.Host)
+			}
+			continue
+		}
+		fullStack++
+		if b.Host != h.Host || b.Events != 52 || b.Key != "" || b.Cost != 0 || !strings.Contains(b.Method, "Not priced: tvt has no recorded billing event of this capability") {
+			t.Errorf("Full-Stack billed usage = %+v", b)
+		}
+	}
+	if fullStack != 1 {
+		t.Errorf("%d Full-Stack rows in the billed usage, want 1: %+v", fullStack, billed)
+	}
+	// One metric read and one events read, and no query over a billed
+	// table: the fake fails the test on any it does not know.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var metricReads, eventReads int
+	for _, q := range f.queries {
+		switch {
+		case strings.HasPrefix(q, "timeseries {full_stack = sum(dt.billing.full_stack_monitoring.usage), "):
+			metricReads++
+		case strings.HasPrefix(q, hostEventsQuery):
+			eventReads++
+		}
+	}
+	if metricReads != 1 || eventReads != 1 {
+		t.Errorf("%d host metric reads and %d host events reads, want one of each", metricReads, eventReads)
+	}
+}
+
+// A scan of a tenant whose billing metric names its Full-Stack host
+// stores the host's row and its question, and the usage survives the
+// database. The answer is made up: the one recorded with a host names
+// none in the metric (TestScanDynatraceOneAgentHost).
 func TestScanDynatraceHosts(t *testing.T) {
 	setNowAt(t, dynatraceScanTime)
 	f := newFakeDynatrace(t)
