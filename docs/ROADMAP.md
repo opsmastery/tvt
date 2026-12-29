@@ -2,7 +2,7 @@
 
 `tvt` finds telemetry that costs money but nobody uses, and opens a reviewed pull request to drop, downsample or reroute it. This roadmap shows what is built, what comes next, and the principles that won't change. Dates are targets, not promises.
 
-Last updated: December 18, 2026.
+Last updated: December 29, 2026.
 
 ## Principles
 
@@ -52,7 +52,9 @@ MVP scope in more detail:
 
 Still open from the MVP scope: Grafana Cloud Adaptive Metrics usage counts.
 
-## Next: v0.2 (target: December 18, 2026)
+## Next: v0.2 (in progress)
+
+Release candidates: [`v0.2.0-rc1`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc1) and [`v0.2.0-rc2`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc2).
 
 Three two-day sprints right after v0.1.0, each with a done-when on the lab (`docs/tasks/`):
 
