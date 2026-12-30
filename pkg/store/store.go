@@ -1139,6 +1139,10 @@ type Scan struct {
 	// TvtVersion is stored with the scan by Finish: the version of tvt
 	// that wrote it.
 	TvtVersion string
+	// Now is the clock Finish stamps finished_at with. Nil is time.Now. A
+	// scan of recorded answers at a fixed clock sets it, so two runs write
+	// the same row.
+	Now func() time.Time
 
 	tx          *sql.Tx
 	started     time.Time
@@ -1842,9 +1846,13 @@ func (sc *Scan) Finish(ctx context.Context, logCoverage float64) error {
 		sc.tx.Rollback()
 		return fmt.Errorf("store: log coverage %v outside 0..1", logCoverage)
 	}
+	now := sc.Now
+	if now == nil {
+		now = time.Now
+	}
 	if _, err := sc.tx.ExecContext(ctx,
 		`UPDATE scans SET finished_at = ?, log_coverage = ?, tvt_version = ? WHERE id = ?`,
-		millis(time.Now()), logCoverage, sc.TvtVersion, sc.ID); err != nil {
+		millis(now()), logCoverage, sc.TvtVersion, sc.ID); err != nil {
 		sc.tx.Rollback()
 		return fmt.Errorf("store: finish scan: %w", err)
 	}

@@ -1048,6 +1048,7 @@ func save(ctx context.Context, path string, start time.Time, windowDays int, g s
 		return 0, err
 	}
 	sc.TvtVersion = version.Version
+	sc.Now = scanNow
 	defer sc.Abort() // no-op after Finish
 	if err := write(ctx, sc, g); err != nil {
 		return 0, err

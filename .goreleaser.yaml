@@ -5,7 +5,9 @@ version: 2
 # testdata/lab, and the same test runs the documented commands on it.
 before:
   hooks:
-    - go test ./cmd/tvt -run ^TestSampleScan$ -count=1 -sample-out sample/tvt.db
+    # The -X flag makes the sample name the release that built it, as a scan
+    # by the released binary would. Without it the scan says "dev".
+    - go test -ldflags "-X github.com/opsmastery/tvt/internal/version.Version={{ .Version }}" ./cmd/tvt -run ^TestSampleScan$ -count=1 -sample-out sample/tvt.db
 
 builds:
   - main: ./cmd/tvt
