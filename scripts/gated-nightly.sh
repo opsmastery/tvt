@@ -13,6 +13,8 @@
 #
 # Logs go to $TVT_GATED_OUT (default ~/tvt-gated/<date>.log), kept 14 days;
 # the last line says PASS or FAIL, and a failure posts a macOS notification.
+# A run whose git pull failed is a FAIL even when its tests pass: it tested
+# the checked-out commit, not the latest main.
 #
 # install copies this script to ~/tvt-gated/bin and the job tests its own
 # clone in ~/tvt-gated/tvt: macOS won't let a launchd job read a checkout on
@@ -49,7 +51,8 @@ charts() {
 tests() {
   echo "tvt gated suites, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   cd "$REPO"
-  git pull --ff-only --quiet || echo "git pull failed; testing the checked-out version"
+  local stale=0
+  git pull --ff-only --quiet || { stale=1; echo "git pull failed: testing the checked-out version, and this run counts as a failure"; }
   echo "commit $(git rev-parse --short HEAD)"
   local env=(TVT_TEST_VALIDATORS=1)
   if command -v helm >/dev/null; then env+=(TVT_TEST_HELM=1); charts; else echo "helm missing: chart renders skipped"; fi
@@ -57,7 +60,16 @@ tests() {
   local rc=0
   # -p 2: fewer validator containers at once on the Podman machine.
   env "${env[@]}" go test -count=1 -p 2 -timeout 45m ./... || rc=$?
-  if [[ $rc -eq 0 ]]; then echo "PASS"; else echo "FAIL (go test exit $rc)"; fi
+  if [[ $rc -ne 0 && $stale -ne 0 ]]; then
+    echo "FAIL (go test exit $rc, on a commit that is not the latest main: git pull failed)"
+  elif [[ $rc -ne 0 ]]; then
+    echo "FAIL (go test exit $rc)"
+  elif [[ $stale -ne 0 ]]; then
+    rc=1
+    echo "FAIL (git pull failed: the tests passed on $(git rev-parse --short HEAD), which is not the latest main)"
+  else
+    echo "PASS"
+  fi
   return $rc
 }
 
