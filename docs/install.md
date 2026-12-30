@@ -16,7 +16,7 @@ curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh
 
 | Variable | Default | |
 | --- | --- | --- |
-| `TVT_VERSION` | the latest release | a release such as `0.1.0` (pre-releases only this way) |
+| `TVT_VERSION` | the latest release | a release such as `0.1.2` (pre-releases only this way) |
 | `TVT_INSTALL_DIR` | `/usr/local/bin` if writable, else `~/.local/bin` | where `tvt` goes |
 | `TVT_VERIFY` | `auto`: the signature is checked when `cosign` is installed | `strict`: no `cosign`, no install |
 | `TVT_BASE_URL` | the GitHub release | a mirror, or `file://` for a local build |
@@ -36,7 +36,7 @@ Or do it by hand, as below.
 Pick the archive for your machine from the [releases page](https://github.com/opsmastery/tvt/releases), or fetch it with `curl` (no GitHub login needed):
 
 ```sh
-VERSION=0.1.0              # the tag without its leading v
+VERSION=0.1.2              # the tag without its leading v
 OS=darwin                  # or linux
 ARCH=arm64                 # or amd64
 BASE=https://github.com/opsmastery/tvt/releases/download/v$VERSION
@@ -68,7 +68,7 @@ cosign verify-blob --bundle checksums.txt.sigstore.json \
 
 shasum -a 256 --ignore-missing -c checksums.txt     # macOS
 sha256sum --ignore-missing -c checksums.txt         # Linux
-# tvt_0.1.0_darwin_arm64.tar.gz: OK
+# tvt_0.1.2_darwin_arm64.tar.gz: OK
 ```
 
 Stop if either check fails: the archive isn't the one the release workflow built.
@@ -81,7 +81,7 @@ Builds are reproducible, so you can also rebuild a tag yourself and compare. On 
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" tvt
 sudo install -m 0755 tvt /usr/local/bin/tvt    # or anywhere on your PATH
 tvt version
-# tvt 0.1.0 (commit abc1234, built 2026-12-01T10:00:00Z)
+# tvt 0.1.2 (commit abc1234, built 2026-12-15T10:00:00Z)
 ```
 
 Without admin rights, install it in your home directory instead, and add that directory to your PATH if it isn't there:
@@ -103,7 +103,7 @@ From source, with Go 1.27 or later: `go install github.com/opsmastery/tvt/cmd/tv
 
 ## 4. First run without a backend
 
-Every release archive from v0.2.0-rc3 on holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. Unpack the `sample` folder from the archive of step 1 and run:
+Every release archive from v0.2.0-rc3 on holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. The latest full release, v0.1.2, has none, and its `tvt` is too old to read the sample. Until v0.2.0 ships, do steps 1 to 3 again with `VERSION=0.2.0-rc3`, so the archive and the installed `tvt` are both that release. Then unpack the `sample` folder and run:
 
 ```sh
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" sample
@@ -113,7 +113,7 @@ tvt why --db sample/tvt.db shop_cart_operations_total
 
 On Windows the `sample` folder comes out with the rest when you unzip the archive. Run the same two commands with `tvt.exe` from the unzipped folder.
 
-`tvt report` writes `report.html` and `report.json` in the current folder, and `tvt why` shows every reader of one metric with the evidence behind it. The quick install keeps only the binary, so download the archive as in step 1 to get the sample.
+`tvt report` writes `report.html` and `report.json` in the current folder, and `tvt why` shows every reader of one metric with the evidence behind it. The quick install keeps only the binary, so download the archive as in step 1 to get the sample. Until v0.2.0 ships, the quick install also needs `TVT_VERSION=0.2.0-rc3` to install a `tvt` that reads it.
 
 The sample is a scan of [tvt-lab](https://github.com/opsmastery/tvt-lab), built by the release from recorded answers at a fixed scan time. Its logs cover less than 1% of the scan window and the report says so, so read it as an example of the report, not as a result. `sample/README.md` in the archive says more.
 

@@ -54,7 +54,7 @@ Still open from the MVP scope: Grafana Cloud Adaptive Metrics usage counts.
 
 ## Next: v0.2 (in progress)
 
-Release candidates: [`v0.2.0-rc1`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc1) and [`v0.2.0-rc2`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc2).
+Release candidates: [`v0.2.0-rc1`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc1), [`v0.2.0-rc2`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc2) and [`v0.2.0-rc3`](https://github.com/opsmastery/tvt/releases/tag/v0.2.0-rc3).
 
 Three two-day sprints right after v0.1.0, each with a done-when on the lab (`docs/tasks/`):
 
