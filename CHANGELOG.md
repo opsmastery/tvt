@@ -4,6 +4,10 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/gated-nightly.sh`: a run whose `git pull` fails is now a FAIL, even when the tests pass on the checked-out commit. Before, it printed one line and could report PASS on a stale clone night after night.
+
 ## [0.2.0-rc3] - 2026-12-29
 
 A release candidate. Changes since `v0.2.0-rc2`.
