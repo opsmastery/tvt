@@ -46,24 +46,28 @@ The workflow publishes the release as soon as it is built. It is not a draft, so
 The check answers one question: can a person install this release with the release files and [install.md](install.md), and nothing else? It is run by someone, or by a run, that did not write the release. It has two stages.
 
 1. **Download, with the network on.** Fetch the archive for the platform, `install.sh`, `checksums.txt` and `checksums.txt.sigstore.json` from the release. Verify the signature and the checksums as in [install.md](install.md#2-verify), `install.sh` included. A release with no signature fails here.
-2. **Run, with no network.** Start a new container from a plain base image pinned by digest that has `curl` and `tar`, with `--network none` and only the downloaded files mounted read-only. Mount no clone of this repository. In it, install with the release's own script and ask every command for its help:
+2. **Run, with no network.** Start a new container from a plain base image pinned by digest that has `curl` and `tar`, with `--network none` and only the downloaded files mounted read-only. Mount no clone of this repository. In it, install with the release's own script, ask every command for its help, and do the first run without a backend from [install.md](install.md#4-first-run-without-a-backend):
 
    ```sh
    docker run --rm --network none -v "$PWD/files":/dl:ro -w /tmp buildpack-deps@sha256:<digest> sh -ec '
      TVT_VERSION=<tag> TVT_BASE_URL=file:///dl TVT_INSTALL_DIR=/usr/local/bin sh /dl/install.sh
      tvt version
-     for c in init scan report why propose check confirm usage pricecard version; do tvt "$c" -h >/dev/null; done'
+     for c in init scan report why propose check confirm usage pricecard version; do tvt "$c" -h >/dev/null; done
+     tar -xzf /dl/tvt_<version>_linux_<arch>.tar.gz sample
+     tvt report --db sample/tvt.db
+     tvt why --db sample/tvt.db shop_cart_operations_total'
    ```
 
    Take the command list from `tvt -h`, so a new command is not missed.
 
-The check passes only when every command exits 0 and `tvt version` prints the tag. If the install needs a file or a tool that [install.md](install.md) does not name, it fails: fix the docs or the release, never the check.
+The check passes only when every command exits 0, `tvt version` prints the tag, and `tvt report` writes `report.html` and `report.json` with at least one recommendation. If the install needs a file or a tool that [install.md](install.md) does not name, it fails: fix the docs or the release, never the check.
 
 Run it twice. Before the tag, on a local build: `goreleaser release --snapshot --clean --skip=sign` writes the archives and `checksums.txt` into `dist/`, and `scripts/install.sh` is copied next to them. The signature step is left out and said so. After the tag, on the release's files.
 
 Limits:
 
-- **It does not run a scan.** Every step in install.md's "First run" needs Grafana and a metrics or logs backend, and tvt-lab needs its own stack. No documented step runs from the release files alone, so the check stops at install, version and help, and its result is "not runnable", not "pass". The lab scan in step 2 above is still the proof that a scan works.
+- **It does not run a scan.** A scan needs Grafana and a metrics or logs backend, and tvt-lab needs its own stack. The check runs the report and `tvt why` on the sample scan in the archive, which the release built from recorded answers. The lab scan in step 2 above is still the proof that a scan works.
+- **Releases up to `v0.2.0-rc2` have no sample scan.** On those the check stops at install, version and help, and its result is "not runnable", not "pass".
 - A container checks the Linux archives only. macOS and Windows are checked by hand, as step 2 says.
 
 Checked on `v0.2.0-rc2` on 2026-12-28, for linux/arm64 and linux/amd64 (emulated): the signature and both checksums verify, `install.sh` installs from the downloaded files with no network, `tvt version` prints `0.2.0-rc2`, and all 10 commands answer `-h`. The same steps pass on a local snapshot build of main.

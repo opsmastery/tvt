@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT) \
 	-X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: all build test race vet fmt fmt-check lint clean hooks e2e bench bench-update kps-fixtures
+.PHONY: all build test race vet fmt fmt-check lint clean hooks e2e bench bench-update kps-fixtures sample
 
 all: lint test build
 
@@ -49,6 +49,11 @@ kps-fixtures:
 # Re-record the baseline after a deliberate change; commit the diff.
 bench-update:
 	go test -count=1 -run '^(TestBenchmark|TestScanScaleRegression)$$' ./cmd/tvt -update-bench
+
+# The sample scan a release archive ships (docs/install.md, "First run
+# without a backend"). The file is not kept in Git.
+sample:
+	go test -count=1 -run '^TestSampleScan$$' ./cmd/tvt -sample-out sample/tvt.db
 
 vet:
 	go vet ./...
