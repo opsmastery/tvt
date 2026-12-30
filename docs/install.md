@@ -101,7 +101,21 @@ On Windows, unzip `tvt_${VERSION}_windows_amd64.zip` and run `tvt.exe version`. 
 
 From source, with Go 1.27 or later: `go install github.com/opsmastery/tvt/cmd/tvt@latest` (the version shows as `dev`).
 
-## 4. First run
+## 4. First run without a backend
+
+Every release archive after v0.2.0-rc2 holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. Unpack the `sample` folder from the archive of step 1 and run:
+
+```sh
+tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" sample
+tvt report --db sample/tvt.db
+tvt why --db sample/tvt.db shop_cart_operations_total
+```
+
+`tvt report` writes `report.html` and `report.json` in the current folder, and `tvt why` shows every reader of one metric with the evidence behind it. The quick install keeps only the binary, so download the archive as in step 1 to get the sample.
+
+The sample is a scan of [tvt-lab](https://github.com/opsmastery/tvt-lab), built by the release from recorded answers at a fixed scan time. Its logs cover less than 1% of the scan window and the report says so, so read it as an example of the report, not as a result. `sample/README.md` in the archive says more.
+
+## 5. First run on your stack
 
 tvt needs read access to Grafana and to your metrics or logs backend. Tokens come from the environment, never from flags. `tvt init` checks the access and the logs first ([init.md](init.md)):
 
@@ -115,7 +129,7 @@ open report.html                  # macOS; xdg-open on Linux
 
 The report is one self-contained HTML file with no scripts or external assets. See [scan.md](scan.md) for the evidence a scan reads and [report.md](report.md) for what the report shows.
 
-To try it without your own stack, run [tvt-lab](https://github.com/opsmastery/tvt-lab), a local Grafana stack seeded with known waste and known readers.
+To try a live scan without your own stack, run [tvt-lab](https://github.com/opsmastery/tvt-lab), a local Grafana stack seeded with known waste and known readers.
 
 ## Uninstall
 

@@ -26,6 +26,7 @@ From Sprint 3 on, sprints are two working days, each with one theme. They're ord
 | S25 | [s25](s25-dynatrace-deep-scan.md) | Dynatrace deep scan | A deep scan names each seeded log source with its volume and stays under its budget; a default scan sends no billed query | In progress: items 1 and 2 done (Dec 24, Dec 28); open: item 3 |
 | S26 | [s26](s26-dynatrace-oneagent-host.md) | Dynatrace OneAgent host | The host reader, question and lever are tested against what a tenant with a OneAgent host returned, and nothing that names that host is in the repo | Done Dec 28 (item 1); open: the should-have items |
 | S27 | [s27](s27-syntax-tree-export.md) | Syntax tree export | Another Go module decodes the golden file and walks the trees of the seeded Dynatrace queries, and the parsers return those trees | Done Dec 28 (item 1) |
+| S29 | [s29](s29-offline-first-run.md) | Offline first run | The documented first run works from the release files alone, in a container with no network | Done Dec 29, 2026 for item 1; it ships with the next release |
 
 ## How these files are written
 

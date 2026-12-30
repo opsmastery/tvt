@@ -1,5 +1,12 @@
 version: 2
 
+# The sample scan each archive ships as sample/tvt.db (docs/install.md, "First
+# run without a backend"). It is built from the recorded lab answers in
+# testdata/lab, and the same test runs the documented commands on it.
+before:
+  hooks:
+    - go test ./cmd/tvt -run ^TestSampleScan$ -count=1 -sample-out sample/tvt.db
+
 builds:
   - main: ./cmd/tvt
     binary: tvt
@@ -24,6 +31,34 @@ archives:
         formats: [zip]
     builds_info:
       mtime: "{{ .CommitDate }}"
+    # Naming files here replaces goreleaser's default list, so the license,
+    # readme and changelog are named too.
+    files:
+      - src: LICENSE
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+      - src: CHANGELOG.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+      - src: sample/README.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+      - src: sample/tvt.db
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
 
 checksum:
   name_template: checksums.txt
