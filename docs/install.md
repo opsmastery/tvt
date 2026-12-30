@@ -103,7 +103,7 @@ From source, with Go 1.27 or later: `go install github.com/opsmastery/tvt/cmd/tv
 
 ## 4. First run without a backend
 
-Every release archive after v0.2.0-rc2 holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. Unpack the `sample` folder from the archive of step 1 and run:
+Every release archive from v0.2.0-rc3 on holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. Unpack the `sample` folder from the archive of step 1 and run:
 
 ```sh
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" sample
