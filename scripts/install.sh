@@ -13,7 +13,7 @@
 #      It never runs sudo.
 #
 # Settings, all optional, as environment variables (put them after the pipe:
-# `curl ... | TVT_VERSION=0.1.0 sh`):
+# `curl ... | TVT_VERSION=0.1.2 sh`):
 #   TVT_VERSION      a release, with or without the leading v (default: the latest)
 #   TVT_INSTALL_DIR  where to put tvt (default: see 5 above)
 #   TVT_VERIFY       auto (default): cosign if installed; strict: cosign required
