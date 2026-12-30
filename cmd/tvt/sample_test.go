@@ -62,6 +62,17 @@ func TestSampleScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The same commit must give the same file, so a release archive's
+	// checksum can be reproduced: nothing in the scan may come from the
+	// wall clock, a port or a temporary path.
+	l2 := newLab(t, nil)
+	db2 := filepath.Join(t.TempDir(), "tvt.db")
+	if err := runScan(ctx, labOptionsAt(dir, l2, db2), env, &out); err != nil {
+		t.Fatalf("second scan: %v\n%s", err, out.String())
+	}
+	if raw2, err := os.ReadFile(db2); err != nil || !bytes.Equal(raw, raw2) {
+		t.Errorf("two scans of the same recorded answers wrote different databases (%v)", err)
+	}
 	home, _ := os.UserHomeDir()
 	for what, s := range map[string]string{
 		"the repo's path":            root,

@@ -111,6 +111,8 @@ tvt report --db sample/tvt.db
 tvt why --db sample/tvt.db shop_cart_operations_total
 ```
 
+On Windows the `sample` folder comes out with the rest when you unzip the archive. Run the same two commands with `tvt.exe` from the unzipped folder.
+
 `tvt report` writes `report.html` and `report.json` in the current folder, and `tvt why` shows every reader of one metric with the evidence behind it. The quick install keeps only the binary, so download the archive as in step 1 to get the sample.
 
 The sample is a scan of [tvt-lab](https://github.com/opsmastery/tvt-lab), built by the release from recorded answers at a fixed scan time. Its logs cover less than 1% of the scan window and the report says so, so read it as an example of the report, not as a result. `sample/README.md` in the archive says more.
