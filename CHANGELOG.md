@@ -4,6 +4,10 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [0.2.0-rc3] - 2026-12-29
+
+A release candidate. Changes since `v0.2.0-rc2`.
+
 ### Added
 
 - A sample scan in every release archive, `sample/tvt.db`, so the first report needs no backend, no token and no network: `tvt report --db sample/tvt.db` and `tvt why --db sample/tvt.db shop_cart_operations_total`. The release builds it from the recorded tvt-lab answers at a fixed scan time, and a test runs the documented commands on it and fails if the file names the machine that built it or differs between two builds. No command or flag changed. `tvt -h` shows the command, and `tvt report` and `tvt why` name the sample when the database is missing ([install.md](docs/install.md), S29-1).
@@ -108,7 +112,8 @@ Rescan after upgrading: several fixes change which signals are marked unread (#2
 
 The first release: `init`, `scan`, `report`, `why`, `propose`, `check` and `confirm`. It reads Prometheus, Mimir, Loki and Grafana (OSS and Grafana Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. Schema version 31.
 
-[Unreleased]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc2...HEAD
+[Unreleased]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc3...HEAD
+[0.2.0-rc3]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc2...v0.2.0-rc3
 [0.2.0-rc2]: https://github.com/opsmastery/tvt/compare/v0.2.0-rc1...v0.2.0-rc2
 [0.2.0-rc1]: https://github.com/opsmastery/tvt/compare/v0.1.2...v0.2.0-rc1
 [0.1.2]: https://github.com/opsmastery/tvt/compare/v0.1.1...v0.1.2
