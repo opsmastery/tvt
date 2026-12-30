@@ -23,6 +23,13 @@ Every signal tvt marks unread had no reader in your evidence window, and every g
 
 On Linux or macOS, `curl -fsSL https://github.com/opsmastery/tvt/releases/latest/download/install.sh | sh` downloads the latest release, checks its checksum (and its signature, when cosign is installed) and puts `tvt` on your PATH. To do it by hand, see [docs/install.md](docs/install.md). Or, with Go 1.27+, `go install github.com/opsmastery/tvt/cmd/tvt@latest`.
 
+To see a report before you connect anything, use the sample scan in the release archive. It needs no backend, no token and no network ([docs/install.md](docs/install.md#4-first-run-without-a-backend)):
+
+```sh
+tvt report --db sample/tvt.db                           # report.html and report.json
+tvt why --db sample/tvt.db shop_cart_operations_total
+```
+
 ## Commands
 
 | Command | What it does | Docs |

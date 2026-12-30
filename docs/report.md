@@ -11,6 +11,8 @@ tvt report --db tvt.db --price-card pricecard-selfhosted.yaml   # what-if: the s
 
 `--price-card <file|preset>` makes a what-if report: the stored scan's cost rows are repriced at that card (`cost.Reprice`, with the scan's stored TSDB measurements for a self-hosted card, so it equals what a scan with that card would have recorded), and each score's cost and priority are recomputed with the same usage weight and confidence (`score.Priority`). Evidence, classes, confidence and gaps don't depend on price, so only savings, disk, ranking and totals move. `scan.price_card` and `currency` become the what-if card's, `scan.repriced_from` names the card the scan used, and the HTML page says it's a what-if. A relative card path is relative to the working directory; a name that isn't a file is a preset.
 
+To see a report with no backend, run `tvt report --db sample/tvt.db` on the sample scan in a release archive ([install.md](install.md#4-first-run-without-a-backend)).
+
 The HTML page is one self-contained file (an embedded `html/template`, inline CSS, no scripts or external assets), so it can be attached or archived as is. `report.RenderHTMLFromJSON` decodes the JSON first and refuses a version it doesn't know, so the page can only show what the JSON holds. Each row shows the claim, the cheapest check, its gaps, savings, check minutes and owner, with evidence, readers and assumptions folded under it; each row's anchor is its `id`.
 
 `tvt report` never creates a database and never talks to a backend.

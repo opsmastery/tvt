@@ -92,7 +92,7 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 // missing one is an error.
 func runReport(ctx context.Context, o reportOptions, out io.Writer) error {
 	if _, err := os.Stat(o.DB); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: no such database (run tvt scan first)", o.DB)
+		return fmt.Errorf("%s: no such database (run tvt scan first, or try the sample scan in a release archive: --db sample/tvt.db)", o.DB)
 	}
 	in, tsdb, err := loadReport(ctx, o.DB)
 	if err != nil {

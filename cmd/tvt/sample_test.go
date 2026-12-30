@@ -128,6 +128,21 @@ func TestSampleScan(t *testing.T) {
 		}
 	}
 
+	// tvt -h and the "no such database" errors point at the sample.
+	if !strings.Contains(usageText, "tvt report --db sample/tvt.db") {
+		t.Errorf("tvt -h does not show the sample scan command")
+	}
+	for name, run := range map[string]func() error{
+		"report": func() error { return runReport(ctx, reportOptions{DB: filepath.Join(tmp, "none.db")}, &out) },
+		"why": func() error {
+			return runWhy(ctx, whyOptions{DB: filepath.Join(tmp, "none.db"), Signal: sampleSignal}, &out)
+		},
+	} {
+		if err := run(); err == nil || !strings.Contains(err.Error(), "--db sample/tvt.db") {
+			t.Errorf("%s on a missing database does not point at the sample scan: %v", name, err)
+		}
+	}
+
 	if *sampleOut == "" {
 		return
 	}

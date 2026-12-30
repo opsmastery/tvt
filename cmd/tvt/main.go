@@ -36,6 +36,9 @@ Commands:
   version   Print version information
 
 Run 'tvt <command> -h' for command flags.
+
+No backend yet? A release archive holds a sample scan (sample/tvt.db):
+  tvt report --db sample/tvt.db
 `
 
 func main() {

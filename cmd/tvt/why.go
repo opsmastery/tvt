@@ -62,7 +62,7 @@ func cmdWhy(args []string, stdout, stderr io.Writer) int {
 // never creates a database.
 func runWhy(ctx context.Context, o whyOptions, out io.Writer) error {
 	if _, err := os.Stat(o.DB); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: no such database (run tvt scan first)", o.DB)
+		return fmt.Errorf("%s: no such database (run tvt scan first, or try the sample scan in a release archive: --db sample/tvt.db)", o.DB)
 	}
 	in, _, err := loadReport(ctx, o.DB)
 	if err != nil {

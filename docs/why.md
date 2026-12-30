@@ -10,6 +10,8 @@ tvt why prom:metric:shop_cart_operations_total     # any signal, by ID
 tvt why --json shop_cart_operations_total          # the same, as JSON
 ```
 
+With no scan of your own yet, add `--db sample/tvt.db` to ask the sample scan in a release archive ([install.md](install.md#4-first-run-without-a-backend)).
+
 ## Flags
 
 | Flag | Default | What |
