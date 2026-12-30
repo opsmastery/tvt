@@ -36,7 +36,7 @@ Or do it by hand, as below.
 Pick the archive for your machine from the [releases page](https://github.com/opsmastery/tvt/releases), or fetch it with `curl` (no GitHub login needed):
 
 ```sh
-VERSION=0.1.0              # the tag without its leading v
+VERSION=0.1.2              # the tag without its leading v
 OS=darwin                  # or linux
 ARCH=arm64                 # or amd64
 BASE=https://github.com/opsmastery/tvt/releases/download/v$VERSION
@@ -68,7 +68,7 @@ cosign verify-blob --bundle checksums.txt.sigstore.json \
 
 shasum -a 256 --ignore-missing -c checksums.txt     # macOS
 sha256sum --ignore-missing -c checksums.txt         # Linux
-# tvt_0.1.0_darwin_arm64.tar.gz: OK
+# tvt_0.1.2_darwin_arm64.tar.gz: OK
 ```
 
 Stop if either check fails: the archive isn't the one the release workflow built.
@@ -81,7 +81,7 @@ Builds are reproducible, so you can also rebuild a tag yourself and compare. On 
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" tvt
 sudo install -m 0755 tvt /usr/local/bin/tvt    # or anywhere on your PATH
 tvt version
-# tvt 0.1.0 (commit abc1234, built 2026-12-01T10:00:00Z)
+# tvt 0.1.2 (commit abc1234, built 2026-12-15T10:00:00Z)
 ```
 
 Without admin rights, install it in your home directory instead, and add that directory to your PATH if it isn't there:
@@ -103,7 +103,7 @@ From source, with Go 1.27 or later: `go install github.com/opsmastery/tvt/cmd/tv
 
 ## 4. First run without a backend
 
-Every release archive from v0.2.0-rc3 on holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. Unpack the `sample` folder from the archive of step 1 and run:
+Every release archive from v0.2.0-rc3 on holds a sample scan, `sample/tvt.db`, so the first report needs no backend, no token and no network. The latest full release, v0.1.2, has none: until v0.2.0 ships, set `VERSION=0.2.0-rc3` in step 1 and download that archive. Then unpack its `sample` folder and run:
 
 ```sh
 tar -xzf "tvt_${VERSION}_${OS}_${ARCH}.tar.gz" sample
