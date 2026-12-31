@@ -2,7 +2,7 @@
 
 tvt reads one Dynatrace environment and shows which metric keys nobody reads, what they cost, and what your buckets, hosts and queries were billed. It is read-only and report only: there is no `propose`, `check` or `confirm` for Dynatrace, and tvt applies nothing.
 
-Dynatrace support is early. It is on `main` and not in a release yet, and it was built against one trial tenant with no classic apps and, since late December 2026, one OneAgent host in Full-Stack mode ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Read "What it can't see" before you act on a result.
+Dynatrace support is early. It is only in the v0.2.0 pre-releases, not in a stable release yet, so install `v0.2.0-rc3` or later ([install.md](install.md#quick-install-linux-and-macos)). It was built against one trial tenant with no classic apps and, since late December 2026, one OneAgent host in Full-Stack mode ([ADR 0015](adr/0015-dynatrace-on-a-platform-only-tenant.md)). Read "What it can't see" before you act on a result.
 
 ## Set up
 
