@@ -17,7 +17,7 @@ Every signal tvt marks unread had no reader in your evidence window, and every g
 
 > Status: v0.1.0, the first release (see [releases](https://github.com/opsmastery/tvt/releases) for the latest). Works on Prometheus (also behind Thanos Query Frontend), Mimir, Loki and Grafana (OSS and Cloud), and writes changes for Prometheus, Alloy, the OpenTelemetry Collector and Fluent Bit. See [docs/ROADMAP.md](docs/ROADMAP.md).
 >
-> Dynatrace is early and on `main` only, not in a release yet: `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([dynatrace.md](docs/dynatrace.md)). With a Dynatrace price card it estimates what each key costs and checks the total against Dynatrace's billing events. It also shows what each bucket, host and query was billed, and asks about a log bucket nothing read. It reads no log or span content, sends no billed query unless you ask for one with `--deep` and a scan budget, and applies no change. Datadog is read by `tvt usage` only.
+> Dynatrace is early and only in the v0.2.0 pre-releases, not in a stable release yet. Use `v0.2.0-rc3` or later ([install a pre-release](docs/install.md#quick-install-linux-and-macos) with `TVT_VERSION`). `tvt scan --source dynatrace` reads metric keys and their readers on a platform token ([dynatrace.md](docs/dynatrace.md)). With a Dynatrace price card it estimates what each key costs and checks the total against Dynatrace's billing events. It also shows what each bucket, host and query was billed, and asks about a log bucket nothing read. It reads no log or span content, sends no billed query unless you ask for one with `--deep` and a scan budget, and applies no change. Datadog is read by `tvt usage` only.
 
 ## Install
 
