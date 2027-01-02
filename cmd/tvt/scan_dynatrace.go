@@ -279,7 +279,7 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		ui.window, ui.spend, ui.billed = days, short, sameDays
 		spend = dynatraceSpendRows(ui)
 	}
-	recs, builtInBilled := reconcileDynatrace(sameDays, spend, metricPoints{len(custom), len(builtIn), customPoints, builtInPoints}, days, in.ReconcileTolerance, in.PriceCard)
+	recs, builtInBilled, hostPoints := reconcileDynatrace(sameDays, spend, metricPoints{len(custom), len(builtIn), customPoints, builtInPoints}, days, in.ReconcileTolerance, in.PriceCard)
 	in.Reconciliations = recs
 	in.MetricIntervals = map[string]scan.MetricInterval{}
 	for k, n := range points {
@@ -288,13 +288,19 @@ func runDynatraceScan(ctx context.Context, o scanOptions, in scan.Inputs, start 
 		case !dynatrace.BuiltIn(k):
 		case builtInBilled:
 			mi.How += builtInPriced
+		case hostPoints > 0:
+			mi = scan.MetricInterval{How: mi.How + fmt.Sprintf(builtInHostBilled, hostPoints)}
 		default:
 			mi = scan.MetricInterval{How: mi.How + builtInNotBilled}
 		}
 		in.MetricIntervals[k] = mi
 	}
 	builtInNote := "priced like custom ones, which is too high where host or application monitoring includes them"
-	if !builtInBilled {
+	switch {
+	case builtInBilled:
+	case hostPoints > 0:
+		builtInNote = fmt.Sprintf("not priced: the bill holds %d data points from host monitoring and does not say which keys they are of", hostPoints)
+	default:
 		builtInNote = "in no billing event of those days, so they cost nothing here"
 	}
 	fmt.Fprintf(out, "%-12s %s priced by the data points ingested in the last %d days, at %s: %d custom, %d built-in (dt.*), %s. An estimate: Dynatrace records no bill per metric key (%d bytes scanned)\n",
@@ -619,6 +625,9 @@ func dynatraceBilledUsage(billed []dynatrace.BilledUsage, card *cost.PriceCard) 
 			default:
 				u.Cost = q * price
 				u.Method = fmt.Sprintf("%s, at %s's %s price", from, card.Name, key)
+				if b.Capability == metricIngestCapability && b.MetricSource == hostMetricSource {
+					u.Method += hostMetricAllowance
+				}
 			}
 		}
 		out = append(out, u)
@@ -663,6 +672,25 @@ const builtInPriced = "; a Dynatrace built-in metric, priced like a custom one: 
 // events of the same days hold the custom keys' data points and no more.
 const builtInNotBilled = "; a Dynatrace built-in metric, not billed: the billing events of the same days hold the custom keys' data points and no more"
 
+// builtInHostBilled is how a built-in key is priced when the custom keys
+// match the bill once the data points host monitoring sent are set apart.
+// Those points are on the bill, and no billing event names their keys.
+const builtInHostBilled = "; a Dynatrace built-in metric, not priced: the custom keys' data points match the bill without the %d from host monitoring, and no billing event says which keys those are of"
+
+// hostMetricSource is the monitoring_source of metric ingest from a host
+// in Full-Stack mode, as recorded. No other host mode was, so a source
+// tvt does not know stays in the total the keys are compared with.
+const hostMetricSource = "fullstack"
+
+// hostMetricCapability names the reconciliation of those data points,
+// apart from the rest of metric ingest.
+const hostMetricCapability = metricIngestCapability + " (" + hostMetricSource + ")"
+
+// hostMetricAllowance is added to how host-sourced metric ingest was
+// priced. Full-Stack Monitoring includes an allowance of data points, and
+// the billing events do not say how many of these it covered.
+const hostMetricAllowance = ". Sent by Full-Stack hosts: Full-Stack Monitoring includes an allowance of data points, so this can be too high"
+
 // metricIngest is the billing event type, and rate card key, of metric
 // ingest.
 const (
@@ -681,22 +709,27 @@ const billingLag = "Billing events arrive hours late, so tvt's count holds the n
 
 // reconcileDynatrace compares what tvt attributes per capability with
 // the billing usage events of the same days, and says whether built-in
-// metric keys are billed.
+// metric keys are billed. The last result is the data points host
+// monitoring sent, when they had to be set apart for the keys to match.
 //
 // Dynatrace bills metric ingest as one total: no event names a key. tvt
 // counts data points per key, so the totals show which keys the bill
 // holds. When the custom keys' data points alone reconcile, the built-in
-// (dt.*) keys were not billed. When all keys' do, they were. When neither
-// does, tvt cannot tell: every key stays priced by its own data points
-// and the difference is reported, never spread over the keys.
+// (dt.*) keys were not billed. When all keys' do, they were. When the
+// custom keys' match only without the data points a Full-Stack host sent,
+// those are reported apart and built-in keys are not priced: some may be
+// on the bill, and no event says which. When nothing matches, tvt cannot
+// tell: every key stays priced by its own data points and the difference
+// is reported, never spread over the keys. Of several that match, the
+// closest wins.
 //
 // Log ingest and retention are billed per bucket and attributed to
 // buckets as billed. Log queries are billed per query and attributed to
 // the queries the query log holds under the same ID.
-func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend, m metricPoints, days int, tolerance float64, card *cost.PriceCard) ([]graph.Reconciliation, bool) {
+func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend, m metricPoints, days int, tolerance float64, card *cost.PriceCard) ([]graph.Reconciliation, bool, int64) {
 	if len(billed) == 0 {
 		// Nothing to check against: built-in keys stay priced, and say so.
-		return nil, true
+		return nil, true, 0
 	}
 	type sum struct {
 		key, unit string
@@ -704,7 +737,11 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend
 	}
 	sums := map[string]*sum{}
 	bucketed := map[string]float64{}
+	var hostPoints, setApart int64
 	for _, b := range billed {
+		if b.Capability == metricIngestCapability && b.MetricSource == hostMetricSource {
+			hostPoints += b.DataPoints
+		}
 		key, q, unit, ok := b.Quantity()
 		if !ok {
 			continue // listed unpriced in billed_usage: no unit to compare in
@@ -758,14 +795,39 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend
 		customOnly, all := float64(m.customPoints), float64(m.customPoints+m.builtInPoints)
 		counted := fmt.Sprintf("tvt counted %d data points on %s and %d on %s", m.customPoints, plural(m.customKeys, "custom metric key", "custom metric keys"),
 			m.builtInPoints, plural(m.builtInKeys, "built-in (dt.*) key", "built-in (dt.*) keys"))
-		closerCustom := math.Abs(s.quantity-customOnly) <= math.Abs(s.quantity-all)
-		switch {
-		case scan.Reconciles(s.quantity, customOnly, tolerance) && closerCustom:
+		rest := s.quantity - float64(hostPoints)
+		// The reading closest to the bill, of those within tolerance. On a
+		// tie the earlier one: setting points apart explains the least.
+		const (
+			none = iota
+			customKeys
+			allKeys
+			customAndHost
+		)
+		reading, off := none, math.Inf(1)
+		try := func(as int, billed, counted float64) {
+			if d := math.Abs(billed - counted); d < off && scan.Reconciles(billed, counted, tolerance) {
+				reading, off = as, d
+			}
+		}
+		try(customKeys, s.quantity, customOnly)
+		try(allKeys, s.quantity, all)
+		if hostPoints > 0 {
+			try(customAndHost, rest, customOnly)
+		}
+		switch reading {
+		case customKeys:
 			r.Attributed, builtInBilled = customOnly, false
 			r.Note = counted + ". The custom keys' count matches the bill, so the built-in keys were not billed and cost nothing here"
-		case scan.Reconciles(s.quantity, all, tolerance):
+		case allKeys:
 			r.Attributed = all
 			r.Note = counted + ". All keys together match the bill, so built-in keys are billed like custom ones"
+		case customAndHost:
+			r.Billed, r.Attributed, builtInBilled, setApart = rest, customOnly, false, hostPoints
+			r.Note = counted + fmt.Sprintf(". The custom keys' count matches the bill without the %d data points from host monitoring, which are compared apart. No billing event says which keys those are of, so the built-in keys are not priced", hostPoints)
+			host := float64(hostPoints)
+			out = append(out, scan.Reconcile(graph.Reconciliation{Capability: hostMetricCapability, Key: s.key, Unit: s.unit, Days: days, Billed: host, Attributed: host, Tolerance: tolerance,
+				Note: "Attributed to host monitoring, as the billing events name the source. They name no metric key, so it is not attributed further. Full-Stack Monitoring includes an allowance of data points, and the events do not say how many of these it covered"}, price(s.key)))
 		default:
 			r.Attributed = all
 			r.Note = counted + ". Neither the custom keys alone nor all keys together match the bill, so tvt cannot tell which built-in keys were billed: every key stays priced by its own data points, and the difference is unattributed"
@@ -774,7 +836,7 @@ func reconcileDynatrace(billed []dynatrace.BilledUsage, spend []graph.QuerySpend
 		out = append(out, scan.Reconcile(r, price(s.key)))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Capability < out[j].Capability })
-	return out, builtInBilled
+	return out, builtInBilled, setApart
 }
 
 // reconciliationLine is the scan's line on one capability.
@@ -782,6 +844,8 @@ func reconciliationLine(r graph.Reconciliation) string {
 	s := fmt.Sprintf("%s: billed %.6g %s in the last %d days, tvt attributes %.6g", r.Capability, r.Billed, r.Unit, r.Days, r.Attributed)
 	tol := fmt.Sprintf("%.3g%%", r.Tolerance*100)
 	switch {
+	case r.Capability == hostMetricCapability:
+		return fmt.Sprintf("%s: billed %.6g %s in the last %d days, from host monitoring and of no named metric key", r.Capability, r.Billed, r.Unit, r.Days)
 	case r.Unattributed == 0:
 		return s + ": they match"
 	case r.Billed <= 0:

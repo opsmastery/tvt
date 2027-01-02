@@ -30,8 +30,10 @@ What the tenant answered, and what changed for it:
 - **The settings hold no object** for the host. The value in effect is the default, `{"monitoringMode":"FULL_STACK"}` under schema 1.3, the version of the schema fixture the lever's snippet is checked against.
 - **The scrubber** gained IPv6 and MAC addresses. Its check, and so `go test ./pkg/dtfixture/`, now fails on an IP or MAC address outside the documentation ranges, an entity ID the scrubber did not number, and a host name under a host field that is not a fake.
 
+Metric ingest from the host, added Jan 1, 2027: the billing events show metric data points with `monitoring_source` `fullstack` and no metric key. Counted with the rest they kept the custom keys from matching the bill, so every built-in `dt.*` key was priced as if it were billed. They are now reconciled apart when the custom keys match without them, and the built-in keys are not priced then. Tested on the recorded host: 1,482 data points from it, 7,866 others, 8,093 counted on custom keys.
+
 ## Not built, and why
 
 - **The made-up answers stay** for what no tenant returned: a billing metric that names its hosts, and hosts in the other two modes. Each test says which it is.
 - **The other reads of a scan were not recaptured.** The scan test of the recorded host answers the metric inventory, the readers and the query log as on Dec 20 to 24.
-- **Metric ingest from the host is not judged apart.** The billing events now show metric data points with `monitoring_source` `fullstack`. They are stored and priced as metric ingest like the rest.
+- **The allowance of metric data points a Full-Stack host includes is not modeled.** The billing events do not say how many of the `fullstack` data points it covered, so that row of the billed usage is priced in full and says it can be too high.
