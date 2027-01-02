@@ -964,6 +964,10 @@ func reconciled(t *testing.T, cfg string) (string, map[string]graph.Reconciliati
 	}
 	byKey := map[string]graph.Reconciliation{}
 	for _, r := range recs {
+		if r.Capability == hostMetricCapability {
+			byKey[hostMetricCapability] = r // shares metric ingest's key
+			continue
+		}
 		byKey[r.Key] = r
 	}
 	cs, err := st.Costs(context.Background(), info.ID)
@@ -1028,6 +1032,92 @@ func TestScanDynatraceReconciliation(t *testing.T) {
 	}
 	if !strings.Contains(out, "reconcile    Log Management & Analytics - Retain: billed 0.00156772 GiB-days in the last 9 days, tvt attributes 0.00156772: they match") {
 		t.Errorf("output:\n%s", out)
+	}
+}
+
+// With a Full-Stack host the bill also holds the data points the host
+// sent, 1,482 on the recorded tenant, under no metric key. They are
+// reconciled apart, so the custom keys still match and no built-in key is
+// priced as if it were billed.
+func TestScanDynatraceReconciliationHost(t *testing.T) {
+	setNowAt(t, dynatraceScanTime)
+	f := newFakeDynatrace(t)
+	f.oneagent = true
+	f.billing = "query/oneagent_billing_usage_summary_result.json"
+	out, recs, costs := reconciled(t, "pricecard: dynatrace-dps\n")
+	m := recs["METRICS_INGEST"]
+	if m.Capability != metricIngestCapability || m.Billed != 7866 || m.Attributed != 8093 || !m.Within {
+		t.Errorf("metric ingest = %+v", m)
+	}
+	if !strings.Contains(m.Note, "without the 1482 data points from host monitoring") {
+		t.Errorf("note: %s", m.Note)
+	}
+	if h := recs[hostMetricCapability]; h.Billed != 1482 || h.Attributed != 1482 || !h.Within || !strings.Contains(h.Note, "name no metric key") {
+		t.Errorf("host metric ingest = %+v", h)
+	}
+	if got := builtInCost(costs); got != 0 {
+		t.Errorf("built-in keys cost %g a month: the bill does not say it holds them", got)
+	}
+	unpriced := 0
+	for id, c := range costs {
+		if strings.HasPrefix(id, "dt:metric:dt.") && strings.Contains(c.IntervalAssumed, "not priced: the custom keys' data points match the bill without the 1482 from host monitoring") {
+			unpriced++
+		}
+	}
+	if unpriced != 43 {
+		t.Errorf("%d built-in keys say why they are not priced, want 43", unpriced)
+	}
+	if costs["dt:metric:tvt.seed.unused.debug_counter"].MonthlyCost <= 0 {
+		t.Error("the custom keys lost their price")
+	}
+	for _, want := range []string{
+		"reconcile    Metrics - Ingest & Process: billed 7866 data points in the last 9 days, tvt attributes 8093: 2.9% more than was billed, within 5%",
+		"reconcile    Metrics - Ingest & Process (fullstack): billed 1482 data points in the last 9 days, from host monitoring and of no named metric key",
+		"43 built-in (dt.*), not priced: the bill holds 1482 data points from host monitoring",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// Which keys the bill holds, when some of it came from a Full-Stack host.
+func TestReconcileDynatraceHost(t *testing.T) {
+	card, err := cost.Load("dynatrace-dps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	metric := func(source string, points int64) dynatrace.BilledUsage {
+		return dynatrace.BilledUsage{Capability: metricIngestCapability, Bucket: "default_metrics", MetricSource: source, Events: 1, DataPoints: points, First: at, Last: at}
+	}
+	m := metricPoints{customKeys: 2, builtInKeys: 3, customPoints: 1000, builtInPoints: 9000}
+	for _, c := range []struct {
+		name               string
+		source             string
+		host, other        int64
+		builtInBilled      bool
+		within             bool
+		billed, attributed float64
+		setApart           int64
+	}{
+		{"custom keys and the host's points", "fullstack", 5000, 1010, false, true, 1010, 1000, 5000},
+		{"the host's points are the built-in keys'", "fullstack", 9000, 1000, true, true, 10000, 10000, 0},
+		{"the host sent the custom keys too", "fullstack", 600, 400, false, true, 1000, 1000, 0},
+		{"nothing matches", "fullstack", 5000, 3000, true, false, 8000, 10000, 0},
+		{"a source tvt does not know is not set apart", "infrastructure", 5000, 1000, true, false, 6000, 10000, 0},
+	} {
+		recs, builtInBilled, setApart := reconcileDynatrace([]dynatrace.BilledUsage{metric(c.source, c.host), metric("other", c.other)}, nil, m, 9, 0, &card)
+		want := 1
+		if c.setApart > 0 {
+			want = 2
+		}
+		if len(recs) != want {
+			t.Fatalf("%s: %d reconciliations, want %d: %+v", c.name, len(recs), want, recs)
+		}
+		if r := recs[0]; r.Capability != metricIngestCapability || builtInBilled != c.builtInBilled || setApart != c.setApart || r.Within != c.within || r.Billed != c.billed || r.Attributed != c.attributed {
+			t.Errorf("%s: built-in billed %v, %d set apart, %+v", c.name, builtInBilled, setApart, r)
+		}
 	}
 }
 
@@ -1102,7 +1192,7 @@ func TestReconcileDynatrace(t *testing.T) {
 		{"more than tvt saw", metric(20000), true, false, 10000},
 		{"less than the custom keys", metric(500), true, false, 10000},
 	} {
-		recs, builtInBilled := reconcileDynatrace(c.billed, nil, m, 9, 0, &card)
+		recs, builtInBilled, _ := reconcileDynatrace(c.billed, nil, m, 9, 0, &card)
 		if len(recs) != 1 {
 			t.Fatalf("%s: %+v", c.name, recs)
 		}
@@ -1111,25 +1201,25 @@ func TestReconcileDynatrace(t *testing.T) {
 		}
 	}
 	// No billing event at all: nothing to check against, nothing claimed.
-	if recs, builtInBilled := reconcileDynatrace(nil, nil, m, 9, 0, &card); len(recs) != 0 || !builtInBilled {
+	if recs, builtInBilled, _ := reconcileDynatrace(nil, nil, m, 9, 0, &card); len(recs) != 0 || !builtInBilled {
 		t.Errorf("no billing events: %+v, built-in billed %v", recs, builtInBilled)
 	}
 	// Billing events, none for metrics: the counted points have no bill.
 	logs := []dynatrace.BilledUsage{{Capability: "Log Management & Analytics - Query", Events: 1, Bytes: 1 << 30, First: at, Last: at}}
-	recs, builtInBilled := reconcileDynatrace(logs, nil, m, 9, 0, &card)
+	recs, builtInBilled, _ := reconcileDynatrace(logs, nil, m, 9, 0, &card)
 	if len(recs) != 2 || !builtInBilled || recs[1].Capability != metricIngestCapability || recs[1].Within || recs[1].Billed != 0 {
 		t.Errorf("no metric billing event: %+v, built-in billed %v", recs, builtInBilled)
 	}
 	// With few built-in points both readings fit: the closer one wins.
 	small := metricPoints{customKeys: 2, builtInKeys: 1, customPoints: 1000, builtInPoints: 20}
-	if _, builtInBilled := reconcileDynatrace(metric(1019), nil, small, 9, 0, &card); !builtInBilled {
+	if _, builtInBilled, _ := reconcileDynatrace(metric(1019), nil, small, 9, 0, &card); !builtInBilled {
 		t.Error("1,019 billed is closer to all keys' 1,020 than to the custom keys' 1,000")
 	}
-	if _, builtInBilled := reconcileDynatrace(metric(1001), nil, small, 9, 0, &card); builtInBilled {
+	if _, builtInBilled, _ := reconcileDynatrace(metric(1001), nil, small, 9, 0, &card); builtInBilled {
 		t.Error("1,001 billed is closer to the custom keys' 1,000")
 	}
 	// A capability with no recorded unit is not compared.
-	if recs, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, nil, metricPoints{}, 9, 0, &card); len(recs) != 0 {
+	if recs, _, _ := reconcileDynatrace([]dynatrace.BilledUsage{{Capability: "Full-Stack Monitoring", Events: 1, GiBHours: 4, First: at, Last: at}}, nil, metricPoints{}, 9, 0, &card); len(recs) != 0 {
 		t.Errorf("an unpriced capability was reconciled: %+v", recs)
 	}
 }

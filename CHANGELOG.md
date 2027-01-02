@@ -8,6 +8,10 @@ Notable changes to tvt. The format follows [Keep a Changelog](https://keepachang
 
 - `scripts/gated-nightly.sh`: a run whose `git pull` fails is now a FAIL, even when the tests pass on the checked-out commit. Before, it printed one line and could report PASS on a stale clone night after night.
 
+### Fixed
+
+- A Dynatrace scan of a tenant with a Full-Stack host no longer prices every built-in `dt.*` metric as if it were billed. The host's metric data points are on the bill under no metric key, and counting them with the rest kept the custom keys from matching it, so the cost and savings of built-in metrics were far too high. Those points now have a `reconcile` line of their own, and built-in keys are not priced when the custom keys match the bill without them (S26-2).
+
 ## [0.2.0-rc3] - 2026-12-29
 
 A release candidate. Changes since `v0.2.0-rc2`.

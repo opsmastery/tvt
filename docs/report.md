@@ -290,7 +290,7 @@ A Dynatrace scan adds two sections (version 12). Neither holds a recommendation 
 `billing`:
 
 - `usage` is one row per capability, bucket, metric source and host, from Dynatrace's billing usage events: `quantity` in `unit` (data points, GiB, GiB-days, GiB scanned), `cost` at the scan's price card for the window (not a month), `priced`, and `method`, which says how the figure was arrived at. The dearest row is first.
-- `reconciliation` is one row per capability: `billed`, `attributed` (what tvt gave to signals), `unattributed` (billed less attributed, negative when tvt's signals add up to more), `share`, `tolerance` and `within`. `unreconciled` counts the rows outside tolerance. See [scan.md](scan.md) for how metric ingest is compared.
+- `reconciliation` is one row per capability (metric ingest from a Full-Stack host can have a second, `Metrics - Ingest & Process (fullstack)`): `billed`, `attributed` (what tvt gave to signals), `unattributed` (billed less attributed, negative when tvt's signals add up to more), `share`, `tolerance` and `within`. `unreconciled` counts the rows outside tolerance. See [scan.md](scan.md) for how metric ingest is compared.
 - `note` says what the figures are: Dynatrace's own near real-time estimate of the bill, not the invoice.
 - `--price-card` does not reprice these rows. They keep the card the scan ran with.
 
